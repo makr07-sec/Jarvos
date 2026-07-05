@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Sans:wght@300;400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #060709; }
+  @keyframes jv-breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.055); } }
+  @keyframes jv-glow { 0%,100% { opacity: .5; } 50% { opacity: 1; } }
+  @keyframes jv-spin { to { transform: rotate(360deg); } }
+  @keyframes jv-spinr { to { transform: rotate(-360deg); } }
+  @keyframes jv-jitter { 0%{transform:scale(1);}20%{transform:scale(1.09);}40%{transform:scale(.97);}60%{transform:scale(1.07);}80%{transform:scale(1.0);}100%{transform:scale(1.04);} }
+  @keyframes jv-speak { 0%,100%{transform:scale(.97);}50%{transform:scale(1.05);} }
+  @keyframes jv-shake { 0%,100%{transform:translateX(0);}20%{transform:translateX(-3px);}40%{transform:translateX(3px);}60%{transform:translateX(-2px);}80%{transform:translateX(2px);} }
+  @keyframes jv-bloom { 0%{transform:scale(.92);filter:brightness(1);}45%{transform:scale(1.1);filter:brightness(1.45);}100%{transform:scale(1);filter:brightness(1);} }
+  @keyframes jv-drift { 0%{transform:translate(0,0);}50%{transform:translate(2%,-2%);}100%{transform:translate(0,0);} }
+  ::selection { background: rgba(95,227,240,0.25); }
+</style>
+</helmet>
+<div style="min-height:100vh;background:radial-gradient(120% 80% at 50% -10%, #0d1218 0%, #08090c 45%, #060709 100%);font-family:'IBM Plex Sans',sans-serif;color:#e6e9ef;-webkit-font-smoothing:antialiased;padding:0 24px 120px;">
+
+  <!-- ambient nebula -->
+  <div style="position:fixed;inset:0;pointer-events:none;background:radial-gradient(40% 50% at 22% 18%, rgba(41,182,216,0.10), transparent 70%),radial-gradient(45% 55% at 82% 78%, rgba(21,119,181,0.10), transparent 70%);animation:jv-drift 18s ease-in-out infinite;z-index:0;"></div>
+
+  <div style="position:relative;z-index:1;max-width:880px;margin:0 auto;">
+
+    <!-- HERO -->
+    <header style="padding:96px 0 60px;display:flex;flex-direction:column;align-items:center;text-align:center;">
+      <div style="position:relative;width:280px;height:280px;display:flex;align-items:center;justify-content:center;margin-bottom:52px;">
+        <!-- outer halo -->
+        <div style="position:absolute;width:280px;height:280px;border-radius:50%;background:radial-gradient(circle, rgba(41,182,216,0.45) 0%, rgba(21,119,181,0.12) 45%, transparent 70%);filter:blur(22px);animation:jv-glow 6s ease-in-out infinite;"></div>
+        <!-- waveform ring -->
+        <div style="position:absolute;width:212px;height:212px;border-radius:50%;border:1px solid rgba(95,227,240,0.28);border-top-color:rgba(95,227,240,0.7);border-right-color:rgba(95,227,240,0.05);animation:jv-spin 9s linear infinite;"></div>
+        <div style="position:absolute;width:186px;height:186px;border-radius:50%;border:1px solid rgba(95,227,240,0.10);border-bottom-color:rgba(95,227,240,0.4);animation:jv-spinr 13s linear infinite;"></div>
+        <!-- core orb -->
+        <div style="position:relative;width:150px;height:150px;border-radius:50%;background:radial-gradient(circle at 38% 32%, #d9faff 0%, #5fe3f0 24%, #29b6d8 56%, #1577b5 86%, #0d4f7a 100%);box-shadow:0 0 60px rgba(41,182,216,0.65), inset 0 0 40px rgba(255,255,255,0.25), inset -8px -10px 30px rgba(13,79,122,0.6);animation:jv-breathe 6s ease-in-out infinite;">
+          <div style="position:absolute;top:18px;left:26px;width:44px;height:30px;border-radius:50%;background:radial-gradient(circle, rgba(255,255,255,0.85), transparent 70%);filter:blur(3px);"></div>
+        </div>
+      </div>
+
+      <div style="font-family:'IBM Plex Mono',monospace;font-size:12px;letter-spacing:0.32em;text-transform:uppercase;color:#5fe3f0;margin-bottom:22px;">JarvOS · Interface Design Specification</div>
+      <h1 style="font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:50px;line-height:1.05;letter-spacing:-0.02em;max-width:660px;margin-bottom:24px;background:linear-gradient(180deg,#ffffff,#aeb8c4);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;">The Orb — A Single-Screen Voice Assistant</h1>
+      <p style="font-size:17px;line-height:1.65;color:#9aa3b0;max-width:560px;text-wrap:pretty;">A local-first desktop assistant whose entire interface is one living, reactive orb. No chat log. No settings. No history. The product's perceived intelligence lives entirely in how the orb moves, glows, and breathes.</p>
+
+      <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:34px;">
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:11.5px;letter-spacing:0.05em;color:#cdd4dd;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:999px;padding:7px 14px;">DESKTOP · FULL-SCREEN</span>
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:11.5px;letter-spacing:0.05em;color:#cdd4dd;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:999px;padding:7px 14px;">LOCAL LLM · OLLAMA</span>
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:11.5px;letter-spacing:0.05em;color:#cdd4dd;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:999px;padding:7px 14px;">v1.0 · 2026.06.13</span>
+      </div>
+    </header>
+
+    <div style="height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,0.12),transparent);margin:8px 0 64px;"></div>
+
+    <!-- ===== SECTION 1 ===== -->
+    <section style="margin-bottom:80px;">
+      <div style="display:flex;align-items:baseline;gap:16px;margin-bottom:26px;">
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:13px;color:#29b6d8;">01</span>
+        <h2 style="font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:30px;letter-spacing:-0.01em;color:#f2f5f8;">Screen Purpose &amp; User Goal</h2>
+      </div>
+      <div style="max-width:680px;display:flex;flex-direction:column;gap:18px;font-size:16px;line-height:1.7;color:#c2cad4;">
+        <p style="text-wrap:pretty;">JarvOS exists to make speaking to a computer feel like addressing a single, calm presence rather than operating an app. The user summons it with a hotkey or wake word, speaks a request in natural language, and watches the orb interpret, think, and act — then it dissolves back into ambient stillness. The interaction is conversational and fleeting; nothing is meant to be read, scrolled, or managed.</p>
+        <p style="text-wrap:pretty;">A single orb is the right interface because the assistant is <em style="color:#e6e9ef;font-style:normal;font-weight:500;">already</em> the screen of record — the OS, the file system, the launched apps are the real output surface. JarvOS only needs to communicate one thing at any moment: <span style="color:#5fe3f0;">what state am I in right now?</span> Am I asleep, hearing you, thinking, doing, or done? Motion answers that faster than any text, label, or panel could. By refusing chat logs and settings, the interface stays trustworthy and ambient: it never accumulates clutter, never demands attention when idle, and never makes the user feel they are inside a piece of software.</p>
+        <p style="text-wrap:pretty;">The emotional target is <span style="color:#e6e9ef;font-weight:500;">confident companionship</span>: the orb should feel alive but unhurried at rest, attentive when addressed, and quietly capable when working. Every state must be legible from across a room, at a glance, with peripheral vision.</p>
+      </div>
+    </section>
+
+    <!-- ===== SECTION 2 ===== -->
+    <section style="margin-bottom:80px;">
+      <div style="display:flex;align-items:baseline;gap:16px;margin-bottom:26px;">
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:13px;color:#29b6d8;">02</span>
+        <h2 style="font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:30px;letter-spacing:-0.01em;color:#f2f5f8;">Layout &amp; Composition</h2>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1.1fr 1fr;gap:28px;align-items:start;">
+        <div style="display:flex;flex-direction:column;gap:18px;font-size:16px;line-height:1.7;color:#c2cad4;">
+          <p style="text-wrap:pretty;"><span style="color:#5fe3f0;font-weight:500;">Orb placement &amp; proportion.</span> The orb is dead-centered both horizontally and vertically, sitting on the optical center (~48% from top) so it feels grounded rather than floating. Its core diameter occupies roughly <strong style="color:#e6e9ef;font-weight:600;">22–26% of the viewport's shorter edge</strong> — large enough to dominate, small enough that its full glow and particle field can bloom without clipping. Everything else is negative space.</p>
+          <p style="text-wrap:pretty;"><span style="color:#5fe3f0;font-weight:500;">Background &amp; negative space.</span> A near-black, subtly cool gradient field with a faint drifting nebula. No edges, frames, or chrome. The vast emptiness is intentional: it makes the orb the only thing to look at and lets the glow read against true darkness.</p>
+          <p style="text-wrap:pretty;"><span style="color:#5fe3f0;font-weight:500;">Vertical balance.</span> A three-band rhythm: empty upper third, orb + ring in the center band, and a reserved caption zone in the lower third. Text never crowds the orb.</p>
+        </div>
+
+        <!-- mini composition diagram -->
+        <div style="border:1px solid rgba(255,255,255,0.09);border-radius:14px;background:rgba(255,255,255,0.02);padding:18px;aspect-ratio:16/10;position:relative;overflow:hidden;">
+          <div style="position:absolute;inset:0;background:radial-gradient(circle at 50% 46%, rgba(41,182,216,0.10), transparent 60%);"></div>
+          <div style="position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);width:64px;height:64px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#5fe3f0,#1577b5);box-shadow:0 0 28px rgba(41,182,216,0.6);"></div>
+          <div style="position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);width:92px;height:92px;border-radius:50%;border:1px dashed rgba(95,227,240,0.4);"></div>
+          <div style="position:absolute;left:0;right:0;bottom:16%;text-align:center;font-family:'IBM Plex Mono',monospace;font-size:9px;letter-spacing:0.18em;color:rgba(230,233,239,0.85);">LISTENING…</div>
+          <div style="position:absolute;left:0;right:0;bottom:9%;text-align:center;font-family:'IBM Plex Mono',monospace;font-size:8px;letter-spacing:0.12em;color:rgba(154,163,176,0.7);">&ldquo;open my design files&rdquo;</div>
+          <div style="position:absolute;top:8px;left:12px;font-family:'IBM Plex Mono',monospace;font-size:8px;letter-spacing:0.1em;color:rgba(154,163,176,0.5);">CENTERED · 22–26% VW</div>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:28px;">
+        <div style="border:1px solid rgba(255,255,255,0.08);border-radius:14px;background:rgba(255,255,255,0.02);padding:24px;">
+          <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:0.18em;color:#29b6d8;margin-bottom:12px;">STATUS CAPTION</div>
+          <p style="font-size:15px;line-height:1.65;color:#c2cad4;text-wrap:pretty;">A single line, centered, ~120px below the orb's glow boundary. It states the current state in plain language — <span style="font-family:'IBM Plex Mono',monospace;font-size:13px;color:#cdd4dd;">Listening… · Thinking… · Opening Spotify…</span> It fades in over 200ms, holds, and cross-fades on state change. At rest (Idle) the caption is absent or a near-invisible hint. Never more than one line; never wraps.</p>
+        </div>
+        <div style="border:1px solid rgba(255,255,255,0.08);border-radius:14px;background:rgba(255,255,255,0.02);padding:24px;">
+          <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:0.18em;color:#29b6d8;margin-bottom:12px;">COMMAND ECHO</div>
+          <p style="font-size:15px;line-height:1.65;color:#c2cad4;text-wrap:pretty;">An optional second line directly below the caption, rendering what JarvOS heard in quotes at reduced weight and opacity (~60%). It appears only after transcription completes and persists through Thinking/Executing so the user can confirm intent. It auto-clears on return to Idle. This is the <em style="color:#e6e9ef;font-style:normal;">only</em> transcript the interface ever shows.</p>
+        </div>
+      </div>
+
+      <div style="border:1px solid rgba(95,227,240,0.18);border-radius:14px;background:rgba(41,182,216,0.04);padding:24px;margin-top:20px;">
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:0.18em;color:#29b6d8;margin-bottom:12px;">AUDIO-REACTIVE RING / ORB RELATIONSHIP</div>
+        <p style="font-size:15px;line-height:1.65;color:#c2cad4;text-wrap:pretty;max-width:760px;">The waveform is a concentric ring orbiting just outside the core (gap ≈ 12–16px). Its radius and per-segment amplitude are driven by live microphone input during <strong style="color:#e6e9ef;font-weight:600;">Listening</strong>, and by the TTS output envelope during <strong style="color:#e6e9ef;font-weight:600;">Speaking</strong>. The core orb owns identity and state color; the ring owns reactivity. They are visually coupled but never compete — when one is energetic, the other steadies. At idle the ring recedes to a faint, near-static halo.</p>
+      </div>
+    </section>
+
+    <!-- ===== SECTION 3 ===== -->
+    <section style="margin-bottom:34px;">
+      <div style="display:flex;align-items:baseline;gap:16px;margin-bottom:14px;">
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:13px;color:#29b6d8;">03</span>
+        <h2 style="font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:30px;letter-spacing:-0.01em;color:#f2f5f8;">Orb Visual State Machine</h2>
+      </div>
+      <p style="max-width:680px;font-size:16px;line-height:1.7;color:#9aa3b0;text-wrap:pretty;">The centerpiece. Nine states, each defined by form, color, glow/bloom, particle &amp; shader behavior, and motion. Every preview below is live; transition notes sit between the states.</p>
+    </section>
+
+    <div data-states="1" style="display:flex;flex-direction:column;gap:16px;margin-bottom:34px;">
+
+      <!-- 01 DORMANT -->
+      <div style="display:grid;grid-template-columns:168px 1fr;gap:26px;border:1px solid rgba(255,255,255,0.08);border-radius:16px;background:rgba(255,255,255,0.02);padding:26px;align-items:center;">
+        <div style="position:relative;height:124px;display:flex;align-items:center;justify-content:center;">
+          <div style="position:absolute;width:112px;height:112px;border-radius:50%;background:radial-gradient(circle,rgba(41,182,216,0.30),transparent 70%);filter:blur(14px);animation:jv-glow 7s ease-in-out infinite;"></div>
+          <div style="position:relative;width:76px;height:76px;border-radius:50%;background:radial-gradient(circle at 38% 32%,#bfeef5,#3fb4cf 55%,#1a6c9e 100%);box-shadow:0 0 24px rgba(41,182,216,0.4),inset -5px -6px 18px rgba(13,79,122,0.55);animation:jv-breathe 7s ease-in-out infinite;opacity:0.9;"></div>
+        </div>
+        <div>
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:3px;"><span style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#6b7280;">01</span><h3 style="font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:20px;color:#f2f5f8;">Dormant / Idle</h3></div>
+          <p style="font-size:14px;line-height:1.6;color:#8b94a0;margin-bottom:15px;">Slow ambient breathing — alive but asleep.</p>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px 24px;font-size:13px;line-height:1.5;">
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">FORM</span><span style="color:#c2cad4;">Smooth sphere, slightly dimmed. Smallest scale of any state.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">COLOR</span><span style="color:#c2cad4;">Muted cyan, ~70% saturation. Cool and restful.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">GLOW / BLOOM</span><span style="color:#c2cad4;">Soft low halo, gently pulsing in phase with the breath.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">PARTICLE / SHADER</span><span style="color:#c2cad4;">Field nearly still; faint internal nebula drift only.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">MOTION</span><span style="color:#c2cad4;">Scale 1.0 to 1.05, 6–8s ease-in-out, infinite.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">READS AS</span><span style="color:#c2cad4;">&ldquo;Here, resting. Not listening yet.&rdquo;</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:flex-start;gap:12px;padding:2px 8px;">
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:#5fe3f0;white-space:nowrap;padding-top:1px;">↳ IDLE → WAKE</span>
+        <span style="font-size:13px;color:#8b94a0;line-height:1.55;">350ms spring: scale 1.0→1.12 overshoot (cubic-bezier 0.34,1.56,0.64,1), glow ramps 0.5→1.0, color brightens, and one concentric ripple expands outward and fades.</span>
+      </div>
+
+      <!-- 02 WAKE -->
+      <div style="display:grid;grid-template-columns:168px 1fr;gap:26px;border:1px solid rgba(255,255,255,0.08);border-radius:16px;background:rgba(255,255,255,0.02);padding:26px;align-items:center;">
+        <div style="position:relative;height:124px;display:flex;align-items:center;justify-content:center;">
+          <div style="position:absolute;width:124px;height:124px;border-radius:50%;background:radial-gradient(circle,rgba(95,227,240,0.5),transparent 68%);filter:blur(12px);animation:jv-glow 1.6s ease-in-out infinite;"></div>
+          <div style="position:absolute;width:104px;height:104px;border-radius:50%;border:1px solid rgba(95,227,240,0.5);animation:jv-bloom 1.8s ease-out infinite;"></div>
+          <div style="position:relative;width:80px;height:80px;border-radius:50%;background:radial-gradient(circle at 38% 32%,#eafdff,#5fe3f0 48%,#1577b5 100%);box-shadow:0 0 36px rgba(95,227,240,0.8),inset -5px -6px 18px rgba(13,79,122,0.5);animation:jv-bloom 1.8s ease-out infinite;"></div>
+        </div>
+        <div>
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:3px;"><span style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#6b7280;">02</span><h3 style="font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:20px;color:#f2f5f8;">Wake / Activation</h3></div>
+          <p style="font-size:14px;line-height:1.6;color:#8b94a0;margin-bottom:15px;">The moment it is summoned — eyes open.</p>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px 24px;font-size:13px;line-height:1.5;">
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">FORM</span><span style="color:#c2cad4;">Brief scale overshoot, then settles to a crisper edge.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">COLOR</span><span style="color:#c2cad4;">Cyan jumps to full brightness; white-hot core highlight.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">GLOW / BLOOM</span><span style="color:#c2cad4;">Sharp bloom spike, then eases to a steady attentive glow.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">PARTICLE / SHADER</span><span style="color:#c2cad4;">One outward shockwave; particles flare then re-orbit.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">MOTION</span><span style="color:#c2cad4;">~350ms spring overshoot, settle ~250ms. Decisive.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">READS AS</span><span style="color:#c2cad4;">&ldquo;I'm awake and paying attention.&rdquo;</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:flex-start;gap:12px;padding:2px 8px;">
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:#5fe3f0;white-space:nowrap;padding-top:1px;">↳ WAKE → LISTENING</span>
+        <span style="font-size:13px;color:#8b94a0;line-height:1.55;">The bloom settles into a steady core as the reactive ring fades up from the halo over ~200ms and begins tracking microphone amplitude.</span>
+      </div>
+
+      <!-- 03 LISTENING -->
+      <div style="display:grid;grid-template-columns:168px 1fr;gap:26px;border:1px solid rgba(255,255,255,0.08);border-radius:16px;background:rgba(255,255,255,0.02);padding:26px;align-items:center;">
+        <div style="position:relative;height:124px;display:flex;align-items:center;justify-content:center;">
+          <div style="position:absolute;width:118px;height:118px;border-radius:50%;border:1.5px solid rgba(95,227,240,0.55);border-top-color:rgba(95,227,240,0.95);border-right-color:rgba(95,227,240,0.15);animation:jv-spin 3s linear infinite;"></div>
+          <div style="position:absolute;width:118px;height:118px;border-radius:50%;background:radial-gradient(circle,rgba(95,227,240,0.4),transparent 70%);filter:blur(13px);animation:jv-glow 2.4s ease-in-out infinite;"></div>
+          <div style="position:relative;width:74px;height:74px;border-radius:50%;background:radial-gradient(circle at 38% 32%,#eafdff,#5fe3f0 50%,#1577b5 100%);box-shadow:0 0 30px rgba(95,227,240,0.7),inset -5px -6px 18px rgba(13,79,122,0.5);animation:jv-breathe 2.4s ease-in-out infinite;"></div>
+        </div>
+        <div>
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:3px;"><span style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#6b7280;">03</span><h3 style="font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:20px;color:#f2f5f8;">Listening</h3></div>
+          <p style="font-size:14px;line-height:1.6;color:#8b94a0;margin-bottom:15px;">The reactive ring tracks your voice in real time.</p>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px 24px;font-size:13px;line-height:1.5;">
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">FORM</span><span style="color:#c2cad4;">Steady core with an active concentric waveform ring.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">COLOR</span><span style="color:#c2cad4;">Bright electric cyan — the signature &ldquo;attentive&rdquo; hue.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">GLOW / BLOOM</span><span style="color:#c2cad4;">Glow pulses subtly with input level; brighter on louder speech.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">PARTICLE / SHADER</span><span style="color:#c2cad4;">Ring segments extend per FFT band; particles lean outward.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">MOTION</span><span style="color:#c2cad4;">Amplitude-driven, 60fps. Silence → ring relaxes to a thin circle.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">READS AS</span><span style="color:#c2cad4;">&ldquo;I hear you — keep going.&rdquo;</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:flex-start;gap:12px;padding:2px 8px;">
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:#5fe3f0;white-space:nowrap;padding-top:1px;">↳ LISTENING → THINKING</span>
+        <span style="font-size:13px;color:#8b94a0;line-height:1.55;">On end-of-speech, the ring collapses inward into the core (~250ms) and the hue shifts cyan→indigo as particles begin to swirl.</span>
+      </div>
+
+      <!-- 04 THINKING -->
+      <div style="display:grid;grid-template-columns:168px 1fr;gap:26px;border:1px solid rgba(255,255,255,0.08);border-radius:16px;background:rgba(255,255,255,0.02);padding:26px;align-items:center;">
+        <div style="position:relative;height:124px;display:flex;align-items:center;justify-content:center;">
+          <div style="position:absolute;width:110px;height:110px;border-radius:50%;background:radial-gradient(circle,rgba(124,92,240,0.4),transparent 70%);filter:blur(14px);animation:jv-glow 3s ease-in-out infinite;"></div>
+          <div style="position:absolute;width:100px;height:100px;border-radius:50%;border:1px solid transparent;border-top-color:rgba(168,140,255,0.9);border-left-color:rgba(124,92,240,0.5);animation:jv-spin 1.4s linear infinite;"></div>
+          <div style="position:absolute;width:84px;height:84px;border-radius:50%;border:1px solid transparent;border-bottom-color:rgba(168,140,255,0.8);animation:jv-spinr 1s linear infinite;"></div>
+          <div style="position:relative;width:66px;height:66px;border-radius:50%;background:radial-gradient(circle at 38% 32%,#e9e2ff,#a88cff 48%,#5a3fc0 100%);box-shadow:0 0 28px rgba(124,92,240,0.7),inset -5px -6px 18px rgba(45,24,96,0.55);animation:jv-breathe 3s ease-in-out infinite;"></div>
+        </div>
+        <div>
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:3px;"><span style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#6b7280;">04</span><h3 style="font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:20px;color:#f2f5f8;">Thinking / Processing</h3></div>
+          <p style="font-size:14px;line-height:1.6;color:#8b94a0;margin-bottom:15px;">The local model is reasoning — internal energy, no output yet.</p>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px 24px;font-size:13px;line-height:1.5;">
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">FORM</span><span style="color:#c2cad4;">Core tightens slightly; energy turns inward and orbital.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">COLOR</span><span style="color:#c2cad4;">Indigo / violet — distinctly different from listening cyan.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">GLOW / BLOOM</span><span style="color:#c2cad4;">Medium glow, slow pulse — calm focus, not urgency.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">PARTICLE / SHADER</span><span style="color:#c2cad4;">Particles orbit the core in counter-rotating arcs.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">MOTION</span><span style="color:#c2cad4;">Two rings spin at differing speeds; continuous, non-looping feel.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">READS AS</span><span style="color:#c2cad4;">&ldquo;Working on it — give me a beat.&rdquo;</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:flex-start;gap:12px;padding:2px 8px;">
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:#5fe3f0;white-space:nowrap;padding-top:1px;">↳ THINKING → EXECUTING</span>
+        <span style="font-size:13px;color:#8b94a0;line-height:1.55;">Hue migrates indigo→amber and the orbiting particles straighten into a steady directional flow as a task is dispatched.</span>
+      </div>
+
+      <!-- 05 EXECUTING -->
+      <div style="display:grid;grid-template-columns:168px 1fr;gap:26px;border:1px solid rgba(255,255,255,0.08);border-radius:16px;background:rgba(255,255,255,0.02);padding:26px;align-items:center;">
+        <div style="position:relative;height:124px;display:flex;align-items:center;justify-content:center;">
+          <div style="position:absolute;width:114px;height:114px;border-radius:50%;background:radial-gradient(circle,rgba(245,178,74,0.38),transparent 70%);filter:blur(13px);animation:jv-glow 2s ease-in-out infinite;"></div>
+          <div style="position:absolute;width:102px;height:102px;border-radius:50%;border:2px solid transparent;border-top-color:rgba(255,196,92,0.95);border-right-color:rgba(255,196,92,0.35);animation:jv-spin 0.9s linear infinite;"></div>
+          <div style="position:relative;width:70px;height:70px;border-radius:50%;background:radial-gradient(circle at 38% 32%,#fff2d6,#ffc45c 46%,#d98a1f 100%);box-shadow:0 0 30px rgba(245,178,74,0.7),inset -5px -6px 18px rgba(120,68,8,0.5);animation:jv-breathe 2s ease-in-out infinite;"></div>
+        </div>
+        <div>
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:3px;"><span style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#6b7280;">05</span><h3 style="font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:20px;color:#f2f5f8;">Executing / Acting</h3></div>
+          <p style="font-size:14px;line-height:1.6;color:#8b94a0;margin-bottom:15px;">Carrying out the command — opening apps, running tasks.</p>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px 24px;font-size:13px;line-height:1.5;">
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">FORM</span><span style="color:#c2cad4;">Determined, slightly compressed core with a fast progress arc.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">COLOR</span><span style="color:#c2cad4;">Warm amber / gold — purposeful, action-coded.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">GLOW / BLOOM</span><span style="color:#c2cad4;">Brighter, tighter glow; small bloom pulse on each sub-task done.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">PARTICLE / SHADER</span><span style="color:#c2cad4;">A single bright arc sweeps the perimeter like a progress indicator.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">MOTION</span><span style="color:#c2cad4;">Fast confident rotation (~0.9s); subtle forward lean.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">READS AS</span><span style="color:#c2cad4;">&ldquo;On it — doing the thing now.&rdquo;</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:flex-start;gap:12px;padding:2px 8px;">
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:#5fe3f0;white-space:nowrap;padding-top:1px;">↳ EXECUTING → SPEAKING</span>
+        <span style="font-size:13px;color:#8b94a0;line-height:1.55;">If a spoken reply follows, amber warms toward cyan-white and the perimeter arc reforms into a symmetric ring driven by the TTS envelope.</span>
+      </div>
+
+      <!-- 06 SPEAKING -->
+      <div style="display:grid;grid-template-columns:168px 1fr;gap:26px;border:1px solid rgba(255,255,255,0.08);border-radius:16px;background:rgba(255,255,255,0.02);padding:26px;align-items:center;">
+        <div style="position:relative;height:124px;display:flex;align-items:center;justify-content:center;">
+          <div style="position:absolute;width:120px;height:120px;border-radius:50%;background:radial-gradient(circle,rgba(120,220,235,0.42),transparent 70%);filter:blur(12px);animation:jv-speak 0.5s ease-in-out infinite;"></div>
+          <div style="position:absolute;width:106px;height:106px;border-radius:50%;border:1.5px solid rgba(180,245,255,0.6);animation:jv-speak 0.42s ease-in-out infinite;"></div>
+          <div style="position:relative;width:76px;height:76px;border-radius:50%;background:radial-gradient(circle at 38% 32%,#f2feff,#7fe9f5 48%,#2a93c4 100%);box-shadow:0 0 32px rgba(140,230,245,0.75),inset -5px -6px 18px rgba(13,79,122,0.5);animation:jv-speak 0.42s ease-in-out infinite;"></div>
+        </div>
+        <div>
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:3px;"><span style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#6b7280;">06</span><h3 style="font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:20px;color:#f2f5f8;">Speaking / Responding</h3></div>
+          <p style="font-size:14px;line-height:1.6;color:#8b94a0;margin-bottom:15px;">Voicing a reply — the orb &ldquo;mouths&rdquo; the words.</p>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px 24px;font-size:13px;line-height:1.5;">
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">FORM</span><span style="color:#c2cad4;">Core pulses on syllables; ring expands/contracts with the voice.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">COLOR</span><span style="color:#c2cad4;">Soft luminous cyan-white — warmer and friendlier than listening.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">GLOW / BLOOM</span><span style="color:#c2cad4;">Glow swells on stressed syllables; gentle between words.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">PARTICLE / SHADER</span><span style="color:#c2cad4;">Ring amplitude tracks TTS output envelope, mirror of Listening.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">MOTION</span><span style="color:#c2cad4;">Quick rhythmic pulse synced to speech cadence; settles at pauses.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">READS AS</span><span style="color:#c2cad4;">&ldquo;I'm telling you something.&rdquo;</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:flex-start;gap:12px;padding:2px 8px;">
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:#5fe3f0;white-space:nowrap;padding-top:1px;">↳ ON COMPLETE → SUCCESS</span>
+        <span style="font-size:13px;color:#8b94a0;line-height:1.55;">When the task fully resolves, the orb flashes a brief green bloom (~400ms) with an expanding confirmation ripple before relaxing toward Idle.</span>
+      </div>
+
+      <!-- 07 SUCCESS -->
+      <div style="display:grid;grid-template-columns:168px 1fr;gap:26px;border:1px solid rgba(255,255,255,0.08);border-radius:16px;background:rgba(255,255,255,0.02);padding:26px;align-items:center;">
+        <div style="position:relative;height:124px;display:flex;align-items:center;justify-content:center;">
+          <div style="position:absolute;width:118px;height:118px;border-radius:50%;background:radial-gradient(circle,rgba(64,220,140,0.42),transparent 70%);filter:blur(13px);animation:jv-glow 2.4s ease-in-out infinite;"></div>
+          <div style="position:absolute;width:104px;height:104px;border-radius:50%;border:1px solid rgba(96,235,160,0.6);animation:jv-bloom 2.4s ease-out infinite;"></div>
+          <div style="position:relative;width:72px;height:72px;border-radius:50%;background:radial-gradient(circle at 38% 32%,#e3fff0,#56e6a0 48%,#1f9e62 100%);box-shadow:0 0 30px rgba(64,220,140,0.7),inset -5px -6px 18px rgba(10,80,48,0.5);animation:jv-bloom 2.4s ease-out infinite;"></div>
+        </div>
+        <div>
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:3px;"><span style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#6b7280;">07</span><h3 style="font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:20px;color:#f2f5f8;">Success / Confirmation</h3></div>
+          <p style="font-size:14px;line-height:1.6;color:#8b94a0;margin-bottom:15px;">A momentary green flourish — &ldquo;done.&rdquo;</p>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px 24px;font-size:13px;line-height:1.5;">
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">FORM</span><span style="color:#c2cad4;">Single satisfying bloom; perfectly round, fully resolved.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">COLOR</span><span style="color:#c2cad4;">Fresh green — used only here, so it always means success.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">GLOW / BLOOM</span><span style="color:#c2cad4;">One bright bloom + expanding ripple, then quick decay.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">PARTICLE / SHADER</span><span style="color:#c2cad4;">Particles burst gently outward then drift back home.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">MOTION</span><span style="color:#c2cad4;">~400ms one-shot; deliberately brief so it feels like a nod.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">READS AS</span><span style="color:#c2cad4;">&ldquo;Done — and it went well.&rdquo;</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:flex-start;gap:12px;padding:2px 8px;">
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:#5fe3f0;white-space:nowrap;padding-top:1px;">↳ ON FAILURE → ERROR</span>
+        <span style="font-size:13px;color:#8b94a0;line-height:1.55;">If a task fails instead, the orb desaturates toward red, gives a short horizontal shake, and the glow flickers once before steadying to explain.</span>
+      </div>
+
+      <!-- 08 ERROR -->
+      <div style="display:grid;grid-template-columns:168px 1fr;gap:26px;border:1px solid rgba(255,255,255,0.08);border-radius:16px;background:rgba(255,255,255,0.02);padding:26px;align-items:center;">
+        <div style="position:relative;height:124px;display:flex;align-items:center;justify-content:center;">
+          <div style="position:absolute;width:112px;height:112px;border-radius:50%;background:radial-gradient(circle,rgba(232,86,86,0.4),transparent 70%);filter:blur(14px);animation:jv-glow 1.4s ease-in-out infinite;"></div>
+          <div style="position:relative;width:72px;height:72px;border-radius:50%;background:radial-gradient(circle at 38% 32%,#ffe2e2,#ec6a6a 48%,#a32424 100%);box-shadow:0 0 28px rgba(232,86,86,0.6),inset -5px -6px 18px rgba(90,12,12,0.5);animation:jv-shake 0.5s ease-in-out infinite;"></div>
+        </div>
+        <div>
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:3px;"><span style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#6b7280;">08</span><h3 style="font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:20px;color:#f2f5f8;">Error / Failure</h3></div>
+          <p style="font-size:14px;line-height:1.6;color:#8b94a0;margin-bottom:15px;">Something went wrong — honest, brief, never alarming.</p>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px 24px;font-size:13px;line-height:1.5;">
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">FORM</span><span style="color:#c2cad4;">Sphere holds shape; a quick horizontal shake, no breakup.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">COLOR</span><span style="color:#c2cad4;">Desaturated red — reserved exclusively for failure.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">GLOW / BLOOM</span><span style="color:#c2cad4;">Glow flickers once on entry, then a steady low ember.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">PARTICLE / SHADER</span><span style="color:#c2cad4;">Particles scatter briefly, then settle — no chaotic noise.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">MOTION</span><span style="color:#c2cad4;">One ~500ms shake; then calm so the caption can be read.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">READS AS</span><span style="color:#c2cad4;">&ldquo;That didn't work — here's why.&rdquo;</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:flex-start;gap:12px;padding:2px 8px;">
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:#5fe3f0;white-space:nowrap;padding-top:1px;">↳ NEEDS INPUT → AWAITING</span>
+        <span style="font-size:13px;color:#8b94a0;line-height:1.55;">When JarvOS needs you to disambiguate, color returns to cyan but the orb tilts into a slow, patient, questioning sway instead of full attention.</span>
+      </div>
+
+      <!-- 09 AWAITING -->
+      <div style="display:grid;grid-template-columns:168px 1fr;gap:26px;border:1px solid rgba(255,255,255,0.08);border-radius:16px;background:rgba(255,255,255,0.02);padding:26px;align-items:center;">
+        <div style="position:relative;height:124px;display:flex;align-items:center;justify-content:center;">
+          <div style="position:absolute;width:112px;height:112px;border-radius:50%;background:radial-gradient(circle,rgba(95,227,240,0.3),transparent 70%);filter:blur(14px);animation:jv-glow 3.4s ease-in-out infinite;"></div>
+          <div style="position:absolute;width:100px;height:100px;border-radius:50%;border:1px dashed rgba(95,227,240,0.45);animation:jv-spin 14s linear infinite;"></div>
+          <div style="position:relative;width:72px;height:72px;border-radius:50%;background:radial-gradient(circle at 38% 32%,#eafdff,#5fe3f0 50%,#1577b5 100%);box-shadow:0 0 26px rgba(95,227,240,0.55),inset -5px -6px 18px rgba(13,79,122,0.5);animation:jv-breathe 3.4s ease-in-out infinite;"></div>
+        </div>
+        <div>
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:3px;"><span style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#6b7280;">09</span><h3 style="font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:20px;color:#f2f5f8;">Awaiting / Clarifying</h3></div>
+          <p style="font-size:14px;line-height:1.6;color:#8b94a0;margin-bottom:15px;">A patient pause — it needs one more thing from you.</p>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px 24px;font-size:13px;line-height:1.5;">
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">FORM</span><span style="color:#c2cad4;">Core gently sways; a thin dashed ring idles slowly around it.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">COLOR</span><span style="color:#c2cad4;">Cyan, but cooler and dimmer than active Listening.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">GLOW / BLOOM</span><span style="color:#c2cad4;">Slow, soft pulse — expectant rather than urgent.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">PARTICLE / SHADER</span><span style="color:#c2cad4;">Minimal drift; the dashed ring signals &ldquo;open question.&rdquo;</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">MOTION</span><span style="color:#c2cad4;">Slow questioning sway (~3.4s); re-arms mic for your reply.</span></div>
+            <div><span style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:0.14em;color:#29b6d8;display:block;margin-bottom:1px;">READS AS</span><span style="color:#c2cad4;">&ldquo;I need a little more to go on.&rdquo;</span></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ===== SECTION 4 ===== -->
+    <section style="margin:8px 0 80px;">
+      <div style="display:flex;align-items:baseline;gap:16px;margin-bottom:26px;">
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:13px;color:#29b6d8;">04</span>
+        <h2 style="font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:30px;letter-spacing:-0.01em;color:#f2f5f8;">Interactions &amp; Flow</h2>
+      </div>
+      <p style="max-width:680px;font-size:16px;line-height:1.7;color:#9aa3b0;margin-bottom:30px;text-wrap:pretty;">JarvOS is voice-first. The pointer and keyboard exist only as fallbacks. The canonical loop runs hands-free, end to end.</p>
+
+      <!-- flow loop -->
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:34px;">
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#bfeef5;background:rgba(41,182,216,0.10);border:1px solid rgba(41,182,216,0.3);border-radius:999px;padding:8px 15px;">Idle</span>
+        <span style="color:#5fe3f0;">→</span>
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#bfeef5;background:rgba(41,182,216,0.10);border:1px solid rgba(41,182,216,0.3);border-radius:999px;padding:8px 15px;">Wake</span>
+        <span style="color:#5fe3f0;">→</span>
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#bfeef5;background:rgba(41,182,216,0.10);border:1px solid rgba(41,182,216,0.3);border-radius:999px;padding:8px 15px;">Listening</span>
+        <span style="color:#5fe3f0;">→</span>
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#c9bdff;background:rgba(124,92,240,0.12);border:1px solid rgba(124,92,240,0.35);border-radius:999px;padding:8px 15px;">Thinking</span>
+        <span style="color:#5fe3f0;">→</span>
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#ffd79a;background:rgba(245,178,74,0.12);border:1px solid rgba(245,178,74,0.35);border-radius:999px;padding:8px 15px;">Executing</span>
+        <span style="color:#5fe3f0;">→</span>
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#bfeef5;background:rgba(41,182,216,0.10);border:1px solid rgba(41,182,216,0.3);border-radius:999px;padding:8px 15px;">Speaking</span>
+        <span style="color:#5fe3f0;">→</span>
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#9af0c4;background:rgba(64,220,140,0.12);border:1px solid rgba(64,220,140,0.35);border-radius:999px;padding:8px 15px;">Success</span>
+        <span style="color:#5fe3f0;">↺</span>
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#bfeef5;background:rgba(41,182,216,0.10);border:1px solid rgba(41,182,216,0.3);border-radius:999px;padding:8px 15px;">Idle</span>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+        <div style="border:1px solid rgba(255,255,255,0.08);border-radius:14px;background:rgba(255,255,255,0.02);padding:24px;">
+          <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:0.18em;color:#29b6d8;margin-bottom:14px;">INPUT METHODS</div>
+          <ul style="list-style:none;display:flex;flex-direction:column;gap:12px;font-size:14.5px;line-height:1.55;color:#c2cad4;">
+            <li style="padding-left:18px;position:relative;"><span style="position:absolute;left:0;color:#5fe3f0;">·</span><strong style="color:#e6e9ef;font-weight:500;">Wake word</strong> — &ldquo;Jarvis&rdquo; transitions Idle → Wake hands-free.</li>
+            <li style="padding-left:18px;position:relative;"><span style="position:absolute;left:0;color:#5fe3f0;">·</span><strong style="color:#e6e9ef;font-weight:500;">Global hotkey</strong> — a held key activates push-to-talk for noisy rooms.</li>
+            <li style="padding-left:18px;position:relative;"><span style="position:absolute;left:0;color:#5fe3f0;">·</span><strong style="color:#e6e9ef;font-weight:500;">Click the orb</strong> — pointer fallback to start/stop listening.</li>
+            <li style="padding-left:18px;position:relative;"><span style="position:absolute;left:0;color:#5fe3f0;">·</span><strong style="color:#e6e9ef;font-weight:500;">Esc / click-away</strong> — instantly dismisses back to Idle.</li>
+          </ul>
+        </div>
+        <div style="border:1px solid rgba(255,255,255,0.08);border-radius:14px;background:rgba(255,255,255,0.02);padding:24px;">
+          <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:0.18em;color:#29b6d8;margin-bottom:14px;">FEEDBACK PRINCIPLES</div>
+          <ul style="list-style:none;display:flex;flex-direction:column;gap:12px;font-size:14.5px;line-height:1.55;color:#c2cad4;">
+            <li style="padding-left:18px;position:relative;"><span style="position:absolute;left:0;color:#5fe3f0;">·</span><strong style="color:#e6e9ef;font-weight:500;">Always-on state.</strong> The orb is never ambiguous; one glance gives status.</li>
+            <li style="padding-left:18px;position:relative;"><span style="position:absolute;left:0;color:#5fe3f0;">·</span><strong style="color:#e6e9ef;font-weight:500;">Sub-100ms reaction.</strong> Visual response to voice must feel instantaneous.</li>
+            <li style="padding-left:18px;position:relative;"><span style="position:absolute;left:0;color:#5fe3f0;">·</span><strong style="color:#e6e9ef;font-weight:500;">Motion over text.</strong> Words confirm; motion carries the state.</li>
+            <li style="padding-left:18px;position:relative;"><span style="position:absolute;left:0;color:#5fe3f0;">·</span><strong style="color:#e6e9ef;font-weight:500;">Interruptible.</strong> Speaking again at any point returns the orb to Listening.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== SECTION 5 ===== -->
+    <section style="margin-bottom:80px;">
+      <div style="display:flex;align-items:baseline;gap:16px;margin-bottom:26px;">
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:13px;color:#29b6d8;">05</span>
+        <h2 style="font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:30px;letter-spacing:-0.01em;color:#f2f5f8;">Visual Direction</h2>
+      </div>
+      <p style="max-width:680px;font-size:16px;line-height:1.7;color:#9aa3b0;margin-bottom:30px;text-wrap:pretty;">Cinematic, calm, and futuristic — closer to a film HUD than a productivity app. Deep space darkness, a single luminous subject, and color used strictly as a state signal.</p>
+
+      <!-- state palette -->
+      <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:0.18em;color:#29b6d8;margin-bottom:14px;">STATE COLOR SYSTEM — each hue means exactly one thing</div>
+      <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:34px;">
+        <div><div style="height:60px;border-radius:10px;background:linear-gradient(135deg,#5fe3f0,#1577b5);box-shadow:0 0 22px rgba(41,182,216,0.45);"></div><div style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#cdd4dd;margin-top:8px;">Cyan</div><div style="font-size:11.5px;color:#8b94a0;">Listening / awake</div></div>
+        <div><div style="height:60px;border-radius:10px;background:linear-gradient(135deg,#a88cff,#5a3fc0);box-shadow:0 0 22px rgba(124,92,240,0.4);"></div><div style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#cdd4dd;margin-top:8px;">Indigo</div><div style="font-size:11.5px;color:#8b94a0;">Thinking</div></div>
+        <div><div style="height:60px;border-radius:10px;background:linear-gradient(135deg,#ffc45c,#d98a1f);box-shadow:0 0 22px rgba(245,178,74,0.4);"></div><div style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#cdd4dd;margin-top:8px;">Amber</div><div style="font-size:11.5px;color:#8b94a0;">Executing</div></div>
+        <div><div style="height:60px;border-radius:10px;background:linear-gradient(135deg,#56e6a0,#1f9e62);box-shadow:0 0 22px rgba(64,220,140,0.4);"></div><div style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#cdd4dd;margin-top:8px;">Green</div><div style="font-size:11.5px;color:#8b94a0;">Success</div></div>
+        <div><div style="height:60px;border-radius:10px;background:linear-gradient(135deg,#ec6a6a,#a32424);box-shadow:0 0 22px rgba(232,86,86,0.4);"></div><div style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#cdd4dd;margin-top:8px;">Red</div><div style="font-size:11.5px;color:#8b94a0;">Error</div></div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px;">
+        <div style="border:1px solid rgba(255,255,255,0.08);border-radius:14px;background:rgba(255,255,255,0.02);padding:22px;">
+          <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:0.16em;color:#29b6d8;margin-bottom:10px;">MOOD</div>
+          <p style="font-size:14px;line-height:1.6;color:#c2cad4;">Cinematic and serene. Slow ambient motion at rest; decisive motion under load. Nothing strobes or jitters without reason.</p>
+        </div>
+        <div style="border:1px solid rgba(255,255,255,0.08);border-radius:14px;background:rgba(255,255,255,0.02);padding:22px;">
+          <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:0.16em;color:#29b6d8;margin-bottom:10px;">MATERIAL</div>
+          <p style="font-size:14px;line-height:1.6;color:#c2cad4;">The orb reads as luminous plasma / glass: a hot inner core, soft volumetric bloom, and a faint internal nebula. Light, not plastic.</p>
+        </div>
+        <div style="border:1px solid rgba(255,255,255,0.08);border-radius:14px;background:rgba(255,255,255,0.02);padding:22px;">
+          <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:0.16em;color:#29b6d8;margin-bottom:10px;">TYPE</div>
+          <p style="font-size:14px;line-height:1.6;color:#c2cad4;"><span style="font-family:'Space Grotesk',sans-serif;">Space Grotesk</span> for the rare heading, <span style="font-family:'IBM Plex Mono',monospace;font-size:13px;">IBM Plex Mono</span> for status captions — technical, quiet, legible.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== SECTION 6 ===== -->
+    <section style="margin-bottom:80px;">
+      <div style="display:flex;align-items:baseline;gap:16px;margin-bottom:26px;">
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:13px;color:#29b6d8;">06</span>
+        <h2 style="font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:30px;letter-spacing:-0.01em;color:#f2f5f8;">Component Inventory</h2>
+      </div>
+      <p style="max-width:680px;font-size:16px;line-height:1.7;color:#9aa3b0;margin-bottom:28px;text-wrap:pretty;">The entire screen is built from five elements. There is intentionally nothing else to design.</p>
+
+      <div style="border:1px solid rgba(255,255,255,0.08);border-radius:14px;overflow:hidden;">
+        <div style="display:grid;grid-template-columns:200px 1fr;gap:0;background:rgba(95,227,240,0.05);border-bottom:1px solid rgba(255,255,255,0.08);padding:13px 22px;">
+          <span style="font-family:'IBM Plex Mono',monospace;font-size:10.5px;letter-spacing:0.16em;color:#29b6d8;">ELEMENT</span>
+          <span style="font-family:'IBM Plex Mono',monospace;font-size:10.5px;letter-spacing:0.16em;color:#29b6d8;">ROLE</span>
+        </div>
+        <div style="display:grid;grid-template-columns:200px 1fr;padding:16px 22px;border-bottom:1px solid rgba(255,255,255,0.05);font-size:14.5px;line-height:1.55;"><strong style="color:#e6e9ef;font-weight:500;">Core orb</strong><span style="color:#c2cad4;">Owns identity, state color, breathing, and bloom. The subject.</span></div>
+        <div style="display:grid;grid-template-columns:200px 1fr;padding:16px 22px;border-bottom:1px solid rgba(255,255,255,0.05);font-size:14.5px;line-height:1.55;"><strong style="color:#e6e9ef;font-weight:500;">Reactive ring</strong><span style="color:#c2cad4;">Audio-driven waveform for Listening and Speaking; recedes otherwise.</span></div>
+        <div style="display:grid;grid-template-columns:200px 1fr;padding:16px 22px;border-bottom:1px solid rgba(255,255,255,0.05);font-size:14.5px;line-height:1.55;"><strong style="color:#e6e9ef;font-weight:500;">Glow / particle field</strong><span style="color:#c2cad4;">Volumetric bloom and ambient particles conveying energy level.</span></div>
+        <div style="display:grid;grid-template-columns:200px 1fr;padding:16px 22px;border-bottom:1px solid rgba(255,255,255,0.05);font-size:14.5px;line-height:1.55;"><strong style="color:#e6e9ef;font-weight:500;">Status caption</strong><span style="color:#c2cad4;">One line of mono text naming the current state.</span></div>
+        <div style="display:grid;grid-template-columns:200px 1fr;padding:16px 22px;font-size:14.5px;line-height:1.55;"><strong style="color:#e6e9ef;font-weight:500;">Command echo</strong><span style="color:#c2cad4;">The transcribed request in quotes — the only transcript shown.</span></div>
+      </div>
+    </section>
+
+    <!-- ===== SECTION 7 ===== -->
+    <section style="margin-bottom:72px;">
+      <div style="display:flex;align-items:baseline;gap:16px;margin-bottom:26px;">
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:13px;color:#29b6d8;">07</span>
+        <h2 style="font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:30px;letter-spacing:-0.01em;color:#f2f5f8;">Accessibility &amp; Edge Cases</h2>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+        <div style="border:1px solid rgba(255,255,255,0.08);border-radius:14px;background:rgba(255,255,255,0.02);padding:24px;">
+          <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:0.16em;color:#29b6d8;margin-bottom:14px;">NON-COLOR REDUNDANCY</div>
+          <p style="font-size:14.5px;line-height:1.6;color:#c2cad4;text-wrap:pretty;">State is never carried by hue alone. Each state pairs a distinct <strong style="color:#e6e9ef;font-weight:500;">motion signature</strong> (breathing, spin, shake, bloom) and the text caption, so the interface stays legible for color-blind users and at a glance.</p>
+        </div>
+        <div style="border:1px solid rgba(255,255,255,0.08);border-radius:14px;background:rgba(255,255,255,0.02);padding:24px;">
+          <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:0.16em;color:#29b6d8;margin-bottom:14px;">REDUCED MOTION</div>
+          <p style="font-size:14.5px;line-height:1.6;color:#c2cad4;text-wrap:pretty;">Under <span style="font-family:'IBM Plex Mono',monospace;font-size:13px;">prefers-reduced-motion</span>, continuous animations become slow opacity cross-fades and the caption does heavier lifting; spins and shakes are disabled.</p>
+        </div>
+        <div style="border:1px solid rgba(255,255,255,0.08);border-radius:14px;background:rgba(255,255,255,0.02);padding:24px;">
+          <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:0.16em;color:#29b6d8;margin-bottom:14px;">MIC UNAVAILABLE</div>
+          <p style="font-size:14.5px;line-height:1.6;color:#c2cad4;text-wrap:pretty;">If permission is denied or no device is found, the orb settles to a dim neutral state with the caption explaining how to grant access — never a silent dead end.</p>
+        </div>
+        <div style="border:1px solid rgba(255,255,255,0.08);border-radius:14px;background:rgba(255,255,255,0.02);padding:24px;">
+          <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:0.16em;color:#29b6d8;margin-bottom:14px;">LONG-RUNNING TASKS</div>
+          <p style="font-size:14.5px;line-height:1.6;color:#c2cad4;text-wrap:pretty;">If Thinking or Executing exceeds a few seconds, the orb holds its state calmly and the caption updates with progress hints, so a pause never reads as a freeze.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- footer -->
+    <footer style="border-top:1px solid rgba(255,255,255,0.1);padding-top:28px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;">
+      <span style="font-family:'IBM Plex Mono',monospace;font-size:11.5px;letter-spacing:0.1em;color:#6b7280;">JarvOS · ORB INTERFACE SPEC · v1.0</span>
+      <span style="font-family:'IBM Plex Mono',monospace;font-size:11.5px;letter-spacing:0.1em;color:#6b7280;">One orb. Nine states. Zero clutter.</span>
+    </footer>
+
+  </div>
+</div>
+</x-dc>
+</body>
+</html>

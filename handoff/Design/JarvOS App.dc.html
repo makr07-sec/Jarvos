@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #050608; }
+  @keyframes jv-drift { 0%{transform:translate(0,0);} 50%{transform:translate(2.5%,-2%);} 100%{transform:translate(0,0);} }
+  ::selection { background: rgba(95,227,240,0.25); }
+</style>
+</helmet>
+<div ref="{{ rootRef }}" onClick="{{ onActivate }}" style="position:fixed;inset:0;width:100vw;height:100vh;cursor:pointer;font-family:'IBM Plex Mono',monospace;background:radial-gradient(130% 90% at 50% 38%, #0c121a 0%, #070a0e 48%, #050608 100%);overflow:hidden;user-select:none;">
+
+  <div style="position:absolute;inset:-10%;pointer-events:none;background:radial-gradient(38% 46% at 24% 26%, rgba(41,182,216,0.10), transparent 70%),radial-gradient(42% 52% at 80% 74%, rgba(40,90,200,0.09), transparent 70%);animation:jv-drift 22s ease-in-out infinite;z-index:0;"></div>
+
+  <canvas ref="{{ canvasRef }}" style="position:absolute;inset:0;width:100%;height:100%;z-index:1;display:block;"></canvas>
+
+  <div style="position:absolute;top:26px;left:30px;z-index:3;display:flex;align-items:center;gap:11px;pointer-events:none;">
+    <span ref="{{ dotRef }}" style="width:9px;height:9px;border-radius:50%;background:#5fe3f0;box-shadow:0 0 10px rgba(95,227,240,0.9);opacity:.25;transition:opacity .3s;"></span>
+    <span style="font-size:12px;letter-spacing:0.34em;color:#7d8794;">JARVOS</span>
+  </div>
+
+  <div ref="{{ stateRef }}" style="position:absolute;top:26px;right:30px;z-index:3;font-size:11px;letter-spacing:0.26em;color:#5fe3f0;opacity:.5;pointer-events:none;text-transform:uppercase;">Idle</div>
+
+  <div style="position:absolute;left:0;right:0;top:63%;z-index:3;display:flex;flex-direction:column;align-items:center;gap:14px;pointer-events:none;padding:0 24px;text-align:center;">
+    <div ref="{{ capRef }}" style="font-size:21px;letter-spacing:0.04em;color:#eaf1f6;opacity:0;transition:opacity .22s ease;min-height:28px;text-wrap:balance;max-width:680px;"></div>
+    <div ref="{{ echoRef }}" style="font-size:14.5px;letter-spacing:0.02em;color:#8b94a0;opacity:0;transition:opacity .22s ease;font-style:italic;min-height:20px;max-width:620px;"></div>
+  </div>
+
+  <div ref="{{ hintRef }}" style="position:absolute;left:0;right:0;bottom:30px;z-index:3;text-align:center;font-size:11.5px;letter-spacing:0.14em;color:#566070;opacity:.55;transition:opacity .3s;pointer-events:none;">PRESS SPACE OR CLICK THE ORB &nbsp;·&nbsp; ESC TO DISMISS</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  constructor(props){
+    super(props);
+    this.rootRef = React.createRef();
+    this.canvasRef = React.createRef();
+    this.capRef = React.createRef();
+    this.echoRef = React.createRef();
+    this.dotRef = React.createRef();
+    this.stateRef = React.createRef();
+    this.hintRef = React.createRef();
+
+    // per-state palette: inner, mid, outer, glow  (RGB)
+    this.COL = {
+      idle:      { inner:[191,238,245], mid:[63,180,207],  outer:[26,108,158], glow:[41,182,216] },
+      wake:      { inner:[234,253,255], mid:[120,230,245], outer:[21,119,181], glow:[120,230,245] },
+      listening: { inner:[234,253,255], mid:[95,227,240],  outer:[21,119,181], glow:[95,227,240] },
+      thinking:  { inner:[233,226,255], mid:[168,140,255], outer:[90,63,192],  glow:[124,92,240] },
+      executing: { inner:[255,242,214], mid:[255,196,92],  outer:[217,138,31], glow:[245,178,74] },
+      speaking:  { inner:[242,254,255], mid:[127,233,245], outer:[42,147,196], glow:[140,230,245] },
+      success:   { inner:[227,255,240], mid:[86,230,160],  outer:[31,158,98],  glow:[64,220,140] },
+      error:     { inner:[255,226,226], mid:[236,106,106], outer:[163,36,36],  glow:[232,86,86] },
+      awaiting:  { inner:[234,253,255], mid:[95,227,240],  outer:[21,119,181], glow:[95,227,240] },
+    };
+
+    // animated render state (eased toward targets each frame)
+    this.r = {
+      col: { inner:[191,238,245], mid:[63,180,207], outer:[26,108,158], glow:[41,182,216] },
+      scale: 1, glow: 0.5, ring: 0, spin: 0, energy: 0, jitter: 0,
+    };
+    this.target = { scale: 1, glow: 0.5, ring: 0, energy: 0, jitter: 0, ringSpeed: 0.15 };
+    this.state0 = 'idle';
+    this.particles = [];
+    this.t = 0;
+    this.busy = false;
+    this.timers = [];
+    this.bloomT = -999;   // success/wake one-shot bloom timestamp
+    this.scenarioIdx = 0;
+  }
+  componentDidMount(){
+    const cv = this.canvasRef.current;
+    this.ctx = cv.getContext('2d');
+    this.resize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      this.W = cv.clientWidth; this.H = cv.clientHeight;
+      cv.width = this.W * dpr; cv.height = this.H * dpr;
+      this.ctx.setTransform(dpr,0,0,dpr,0,0);
+    };
+    this.resize();
+    window.addEventListener('resize', this.resize);
+
+    // particle field
+    for (let i=0;i<70;i++){
+      const a = Math.random()*Math.PI*2, rad = 0.6 + Math.random()*1.7;
+      this.particles.push({ a, rad, baseRad: rad, spd: 0.1+Math.random()*0.5, sz: 0.6+Math.random()*1.8, ph: Math.random()*Math.PI*2 });
+    }
+
+    // expose activator + key handling
+    this.activate = () => { if (!this.busy) this.runScenario(); };
+    this.keyHandler = (e) => {
+      if (e.code === 'Space'){ e.preventDefault(); if (!this.busy) this.runScenario(); }
+      else if (e.code === 'Escape'){ this.dismiss(); }
+    };
+    window.addEventListener('keydown', this.keyHandler);
+
+    this.last = performance.now();
+    this.loop = (now) => {
+      const dt = Math.min(0.05, (now - this.last)/1000); this.last = now;
+      this.t += dt;
+      this.update(dt);
+      this.draw();
+      this.raf = requestAnimationFrame(this.loop);
+    };
+    this.raf = requestAnimationFrame(this.loop);
+    this.setState0('idle');
+  }
+
+  componentWillUnmount(){
+    cancelAnimationFrame(this.raf);
+    window.removeEventListener('resize', this.resize);
+    window.removeEventListener('keydown', this.keyHandler);
+    this.timers.forEach(clearTimeout);
+  }
+
+  // ---- helpers ----
+  after(ms, fn){ const id = setTimeout(fn, ms); this.timers.push(id); return id; }
+  clearTimers(){ this.timers.forEach(clearTimeout); this.timers = []; }
+
+  cap(text){ const el = this.capRef.current; if(!el) return; el.textContent = text || ''; el.style.opacity = text ? '1' : '0'; }
+  echo(text){ const el = this.echoRef.current; if(!el) return; el.textContent = text ? '\u201c'+text+'\u201d' : ''; el.style.opacity = text ? '1' : '0'; }
+  hint(show){ const el = this.hintRef.current; if(el) el.style.opacity = show ? '0.55' : '0'; }
+  dot(on){ const el = this.dotRef.current; if(el) el.style.opacity = on ? '1' : '0.25'; }
+  label(name){ const el = this.stateRef.current; if(el){ el.textContent = name; el.style.opacity = name==='Idle' ? '0.5' : '0.9'; } }
+
+  setState0(s){
+    this.state0 = s;
+    const c = this.COL[s];
+    this.target.colName = s;
+    const T = this.target;
+    const set = (scale,glow,ring,energy,jitter,ringSpeed)=>{ T.scale=scale;T.glow=glow;T.ring=ring;T.energy=energy;T.jitter=jitter;T.ringSpeed=ringSpeed; };
+    switch(s){
+      case 'idle':      set(1.0, 0.5, 0.0, 0.10, 0, 0.10); this.label('Idle'); this.dot(false); break;
+      case 'wake':      set(1.14,1.0, 0.5, 0.7,  0, 0.6);  this.label('Wake'); this.dot(true); this.bloomT=this.t; break;
+      case 'listening': set(1.04,0.85,1.0, 0.5,  0, 0.5);  this.label('Listening'); this.dot(true); break;
+      case 'thinking':  set(0.94,0.7, 0.0, 1.0,  0, 1.6);  this.label('Thinking'); this.dot(false); break;
+      case 'executing': set(1.02,0.95,0.0, 1.0,  0, 2.6);  this.label('Executing'); this.dot(false); break;
+      case 'speaking':  set(1.0, 0.9, 0.8, 0.6,  0, 0.4);  this.label('Speaking'); this.dot(false); break;
+      case 'success':   set(1.12,1.0, 0.4, 0.5,  0, 0.5);  this.label('Success'); this.dot(false); this.bloomT=this.t; break;
+      case 'error':     set(1.0, 0.7, 0.0, 0.4,  1, 0.3);  this.label('Error'); this.dot(false); this.jitterT=this.t; break;
+      case 'awaiting':  set(1.0, 0.6, 0.6, 0.3,  0, 0.18); this.label('Awaiting'); this.dot(true); break;
+    }
+  }
+
+  update(dt){
+    const r=this.r, T=this.target, c=this.COL[T.colName||'idle'];
+    const lerp=(a,b,k)=>a+(b-a)*k;
+    const k = 1 - Math.pow(0.0001, dt); // smooth approach
+    // color easing
+    ['inner','mid','outer','glow'].forEach(key=>{
+      for(let i=0;i<3;i++) r.col[key][i]=lerp(r.col[key][i], c[key][i], k);
+    });
+    // breathing / reactive modulation
+    let breath = 0, ring = T.ring;
+    const s=this.state0;
+    if(s==='idle')      breath = Math.sin(this.t*0.9)*0.03;
+    else if(s==='listening'){ this.mic = (this.mic||0)*0.86 + (Math.abs(Math.sin(this.t*7.3))*Math.abs(Math.sin(this.t*3.1))*0.5+Math.random()*0.18)*0.14; breath = this.mic*0.10; }
+    else if(s==='speaking'){ this.mic = (this.mic||0)*0.7 + (Math.abs(Math.sin(this.t*11))*0.6+Math.random()*0.25)*0.3; breath = this.mic*0.08; }
+    else if(s==='thinking')  breath = Math.sin(this.t*2.2)*0.02;
+    else if(s==='awaiting')  breath = Math.sin(this.t*1.1)*0.035;
+    else breath = Math.sin(this.t*2.4)*0.02;
+
+    // one-shot bloom (wake/success)
+    let bloom = 0;
+    const bt = this.t - this.bloomT;
+    if(bt>=0 && bt<0.6){ bloom = Math.sin((bt/0.6)*Math.PI)*0.16; }
+
+    r.scale += ((T.scale+breath+bloom) - r.scale)*k;
+    r.glow  += (T.glow - r.glow)*k;
+    r.ring  += (ring - r.ring)*k;
+    r.energy+= (T.energy - r.energy)*k;
+    r.spin  += T.ringSpeed*dt;
+    // mic level for ring amplitude
+    r.micLvl = (s==='listening'||s==='speaking') ? (this.mic||0) : (r.micLvl||0)*0.9;
+    // error jitter
+    let jx=0; const jt=this.t-(this.jitterT||-999);
+    if(s==='error' && jt>=0 && jt<0.5){ jx = Math.sin(jt*55)*(1-jt/0.5)*7; }
+    r.jx = jx;
+  }
+
+  draw(){
+    const ctx=this.ctx, W=this.W, H=this.H, r=this.r;
+    ctx.clearRect(0,0,W,H);
+    const cx = W/2 + (r.jx||0);
+    const cy = H*0.42;
+    const base = Math.min(W,H)*0.115;       // core radius baseline
+    const R = base * r.scale;
+    const rgb=(a)=>`rgb(${a[0]|0},${a[1]|0},${a[2]|0})`;
+    const rgba=(a,al)=>`rgba(${a[0]|0},${a[1]|0},${a[2]|0},${al})`;
+    const C=r.col;
+
+    // ---- outer volumetric glow ----
+    const gR = R*3.4;
+    const gg = ctx.createRadialGradient(cx,cy,R*0.4, cx,cy,gR);
+    gg.addColorStop(0, rgba(C.glow, 0.42*r.glow));
+    gg.addColorStop(0.35, rgba(C.glow, 0.14*r.glow));
+    gg.addColorStop(1, rgba(C.glow, 0));
+    ctx.fillStyle=gg; ctx.beginPath(); ctx.arc(cx,cy,gR,0,Math.PI*2); ctx.fill();
+
+    // ---- particle field ----
+    ctx.save();
+    for(const p of this.particles){
+      p.a += p.spd * (0.2 + r.energy*0.9) * 0.016 * (1 + (this.r.spin*0));
+      const wob = Math.sin(this.t*0.8 + p.ph)*0.06;
+      const rad = (p.baseRad + wob) * (1 + r.energy*0.15);
+      const px = cx + Math.cos(p.a)*R*rad;
+      const py = cy + Math.sin(p.a)*R*rad;
+      const al = (0.12 + 0.4*r.energy) * (0.5+0.5*Math.sin(this.t*1.5+p.ph));
+      ctx.fillStyle = rgba(C.mid, Math.max(0,al));
+      ctx.beginPath(); ctx.arc(px,py,p.sz,0,Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+
+    // ---- reactive ring (waveform) ----
+    if(r.ring>0.02){
+      const segs=72;
+      const ringR = R*1.5;
+      const amp = R*0.30*(0.25 + (r.micLvl||0)*2.2);
+      ctx.save();
+      ctx.lineWidth = Math.max(1.5, R*0.045);
+      ctx.strokeStyle = rgba(C.glow, 0.85*r.ring);
+      ctx.shadowColor = rgba(C.glow, 0.9*r.ring);
+      ctx.shadowBlur = R*0.5;
+      ctx.beginPath();
+      for(let i=0;i<=segs;i++){
+        const ang = (i/segs)*Math.PI*2 + r.spin;
+        const n = Math.sin(i*0.7 + this.t*6)*0.5 + Math.sin(i*1.9 - this.t*4)*0.5;
+        const rr = ringR + n*amp*r.ring;
+        const x=cx+Math.cos(ang)*rr, y=cy+Math.sin(ang)*rr;
+        i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+      }
+      ctx.closePath(); ctx.stroke();
+      ctx.restore();
+    }
+
+    // ---- thinking/executing spinner arcs ----
+    if(this.state0==='thinking' || this.state0==='executing'){
+      const arcs = this.state0==='executing' ? 1 : 2;
+      ctx.save();
+      ctx.lineCap='round';
+      for(let a=0;a<arcs;a++){
+        const rr = R*(1.42 + a*0.22);
+        const dir = a%2===0?1:-1;
+        const off = this.t*(this.state0==='executing'?5:(2.2+a)) * dir;
+        ctx.lineWidth=Math.max(2,R*0.05);
+        ctx.strokeStyle = rgba(C.glow, 0.9);
+        ctx.shadowColor=rgba(C.glow,0.8); ctx.shadowBlur=R*0.4;
+        ctx.beginPath();
+        ctx.arc(cx,cy,rr, off, off + (this.state0==='executing'?1.6:1.1));
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // ---- awaiting dashed ring ----
+    if(this.state0==='awaiting'){
+      ctx.save();
+      ctx.setLineDash([R*0.12, R*0.16]);
+      ctx.lineWidth=Math.max(1,R*0.03);
+      ctx.strokeStyle=rgba(C.glow,0.5);
+      ctx.beginPath(); ctx.arc(cx,cy,R*1.45, r.spin, r.spin+Math.PI*2); ctx.stroke();
+      ctx.restore();
+    }
+
+    // ---- core orb ----
+    const og = ctx.createRadialGradient(cx-R*0.32, cy-R*0.36, R*0.05, cx, cy, R);
+    og.addColorStop(0, rgb(C.inner));
+    og.addColorStop(0.32, rgb(C.mid));
+    og.addColorStop(0.82, rgb(C.outer));
+    og.addColorStop(1, rgba(C.outer, 0.92));
+    ctx.save();
+    ctx.shadowColor = rgba(C.glow, 0.8*r.glow); ctx.shadowBlur = R*0.9;
+    ctx.fillStyle=og; ctx.beginPath(); ctx.arc(cx,cy,R,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+
+    // inner shadow rim for volume
+    const rim = ctx.createRadialGradient(cx,cy,R*0.55, cx,cy,R);
+    rim.addColorStop(0,'rgba(0,0,0,0)');
+    rim.addColorStop(1, rgba(C.outer,0.55));
+    ctx.fillStyle=rim; ctx.beginPath(); ctx.arc(cx,cy,R,0,Math.PI*2); ctx.fill();
+
+    // specular highlight
+    const hl = ctx.createRadialGradient(cx-R*0.34, cy-R*0.4, 1, cx-R*0.34, cy-R*0.4, R*0.6);
+    hl.addColorStop(0,'rgba(255,255,255,0.85)');
+    hl.addColorStop(0.5,'rgba(255,255,255,0.12)');
+    hl.addColorStop(1,'rgba(255,255,255,0)');
+    ctx.fillStyle=hl; ctx.beginPath(); ctx.arc(cx-R*0.32, cy-R*0.36, R*0.55,0,Math.PI*2); ctx.fill();
+  }
+
+  // ---- typewriter for live transcription ----
+  typeEcho(text, total, done){
+    this.echo('');
+    const el = this.echoRef.current; if(el) el.style.opacity='1';
+    let i=0; const step = Math.max(18, total/Math.max(1,text.length));
+    const tick = ()=>{
+      i++; if(el) el.textContent='\u201c'+text.slice(0,i)+'\u201d';
+      if(i<text.length) this.after(step, tick); else if(done) this.after(260, done);
+    };
+    tick();
+  }
+
+  dismiss(){
+    if(!this.busy && this.state0==='idle') return;
+    this.clearTimers(); this.busy=false;
+    this.cap(''); this.echo(''); this.hint(true);
+    this.setState0('idle');
+  }
+
+  runScenario(){
+    this.busy = true; this.clearTimers(); this.hint(false);
+    const sc = this.SCENARIOS[this.scenarioIdx % this.SCENARIOS.length];
+    this.scenarioIdx++;
+
+    // WAKE
+    this.setState0('wake'); this.cap('Yes?'); this.echo('');
+    this.after(620, ()=>{
+      // LISTENING
+      this.setState0('listening'); this.cap('Listening\u2026');
+      this.after(420, ()=>{
+        this.typeEcho(sc.cmd, sc.typeMs || 1500, ()=>{
+          // THINKING
+          this.setState0('thinking'); this.cap('Thinking\u2026');
+          this.after(sc.thinkMs || 1300, ()=>{
+            if(sc.type==='clarify'){
+              this.setState0('awaiting'); this.cap(sc.clarify);
+              this.after(2600, ()=>{
+                this.setState0('listening'); this.cap('Listening\u2026'); this.echo('');
+                this.typeEcho(sc.followup, 1100, ()=>{
+                  this.setState0('thinking'); this.cap('Thinking\u2026');
+                  this.after(1100, ()=> this.doExecute(sc));
+                });
+              });
+            } else {
+              this.doExecute(sc);
+            }
+          });
+        });
+      });
+    });
+  }
+
+  doExecute(sc){
+    if(sc.type==='error'){
+      this.setState0('error'); this.cap(sc.errCap); this.echo('');
+      this.after(2600, ()=> this.endIdle());
+      return;
+    }
+    // EXECUTING
+    this.setState0('executing'); this.cap(sc.exec); this.echo('');
+    this.after(sc.execMs || 1500, ()=>{
+      // SPEAKING
+      this.setState0('speaking'); this.cap(sc.reply);
+      const dur = Math.max(1600, sc.reply.length*45);
+      this.after(dur, ()=>{
+        // SUCCESS
+        this.setState0('success'); this.cap(sc.done || 'Done.');
+        this.after(1100, ()=> this.endIdle());
+      });
+    });
+  }
+
+  endIdle(){
+    this.cap(''); this.echo('');
+    this.setState0('idle');
+    this.after(450, ()=>{ this.busy=false; this.hint(true); });
+  }
+
+  get SCENARIOS(){
+    return [
+      { cmd:'Open my design files', exec:'Opening Finder \u2192 Design', reply:'Here are your design files.', done:'Done.', typeMs:1300, thinkMs:1100, execMs:1500 },
+      { cmd:'What\u2019s on my calendar this afternoon?', exec:'Checking your calendar', reply:'You have three meetings, starting with a design review at 2.', done:'That\u2019s your afternoon.', typeMs:1700, thinkMs:1400, execMs:1400 },
+      { type:'clarify', cmd:'Play some music', clarify:'Which playlist \u2014 Focus or Evening?', followup:'Focus', exec:'Starting Focus on Spotify', reply:'Playing your Focus playlist.', done:'Enjoy.', typeMs:1100, thinkMs:900, execMs:1400 },
+      { cmd:'Summarize the doc I just opened', exec:'Reading \u2192 summarizing', reply:'It\u2019s a 4-page interface spec for a single-orb assistant.', done:'Summary ready.', typeMs:1700, thinkMs:1700, execMs:1900 },
+      { type:'error', cmd:'Email this to the whole company', errCap:'I can\u2019t \u2014 no mail account is connected.', typeMs:1700, thinkMs:1300 },
+    ];
+  }
+
+  renderVals(){
+    return {
+      rootRef: this.rootRef, canvasRef: this.canvasRef, capRef: this.capRef,
+      echoRef: this.echoRef, dotRef: this.dotRef, stateRef: this.stateRef,
+      hintRef: this.hintRef,
+      onActivate: () => { if (this.activate) this.activate(); },
+    };
+  }
+}
+</script>
+</body>
+</html>
