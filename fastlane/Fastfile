@@ -1,0 +1,26 @@
+# fastlane lanes for {{PROJECT_NAME}} store releases.
+# Build the web bundle + sync Capacitor first:  npm --prefix frontend run build && npx --prefix frontend cap sync
+# Generate native projects first:  npx cap add android && npx cap add ios
+
+default_platform(:android)
+
+platform :android do
+  desc "Build + upload to Play Console internal track"
+  lane :internal do
+    gradle(project_dir: "android", task: "bundle", build_type: "Release")
+    upload_to_play_store(track: "internal", aab: "android/app/build/outputs/bundle/release/app-release.aab")
+  end
+
+  desc "Promote internal -> production"
+  lane :production do
+    upload_to_play_store(track: "production", skip_upload_aab: true)
+  end
+end
+
+platform :ios do
+  desc "Build + upload to TestFlight"
+  lane :beta do
+    build_app(workspace: "ios/App/App.xcworkspace", scheme: "App", export_method: "app-store")
+    upload_to_testflight(skip_waiting_for_build_processing: true)
+  end
+end

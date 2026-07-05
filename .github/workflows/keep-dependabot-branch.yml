@@ -1,0 +1,23 @@
+name: Keep refactor/dependabot branch
+
+# Free-plan private repos cannot protect a branch from deletion, and
+# "auto-delete head branch on merge" is enabled repo-wide. This recreates
+# refactor/dependabot from main the moment it is deleted (e.g. after it is
+# merged into main), so the dependabot collection branch is effectively permanent.
+on:
+  delete:
+
+permissions:
+  contents: write
+
+jobs:
+  recreate:
+    if: ${{ github.event.ref_type == 'branch' && github.event.ref == 'refactor/dependabot' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Recreate refactor/dependabot from main
+        run: git push origin HEAD:refs/heads/refactor/dependabot

@@ -1,0 +1,42 @@
+# Node / frontend
+node_modules/
+frontend/dist/
+*.tsbuildinfo
+
+# Tauri / Rust
+src-tauri/target/
+src-tauri/gen/
+Cargo.lock
+
+# Capacitor native projects (generated via `npx cap add`)
+android/
+ios/
+
+# Python (optional backend)
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Test artifacts
+playwright-report/
+test-results/
+
+# fastlane
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/test_output/
+*.mobileprovision
+*.p12
+*.keystore
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# OS
+.DS_Store

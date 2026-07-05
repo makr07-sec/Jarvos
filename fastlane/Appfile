@@ -1,0 +1,10 @@
+# Fill these in (keep secrets out of git — use CI secrets / .env).
+app_identifier("org.helveticlabs.{{PROJECT_NAME}}")
+
+# Android: path to the Play service-account JSON (provide via CI secret at runtime).
+# json_key_file(ENV["PLAY_JSON_KEY_FILE"])
+
+# iOS: App Store Connect.
+# apple_id(ENV["APPLE_ID"])
+# itc_team_id(ENV["ITC_TEAM_ID"])
+# team_id(ENV["DEV_PORTAL_TEAM_ID"])

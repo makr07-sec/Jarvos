@@ -1,0 +1,12 @@
+{
+  "slug": "app-template",
+  "name": "App Template",
+  "description": "Desktop (Tauri) + mobile (Capacitor) starter sharing one React/TypeScript frontend, with an optional FastAPI backend.",
+  "url": "https://github.com/makr07-sec/app-template",
+  "repo": "https://github.com/makr07-sec/app-template",
+  "tagline": "One frontend, every platform.",
+  "status": "template",
+  "stack": ["Vite", "React", "TypeScript", "Tauri", "Capacitor", "Rust", "FastAPI"],
+  "surfaces": {},
+  "added_at": "2026-06-12"
+}
