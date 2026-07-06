@@ -1,3 +1,10 @@
+# 1.0.0 (2026-07-06)
+
+
+### Features
+
+* implement JarvOS local-first voice assistant ([#1](https://github.com/makr07-sec/Jarvos/issues/1)) ([70a68f2](https://github.com/makr07-sec/Jarvos/commit/70a68f2a00d786cce37dd2ccfd6a5dcdd3ea74c7))
+
 # [1.1.0](https://github.com/makr07-sec/app-template/compare/v1.0.0...v1.1.0) (2026-06-13)
 
 
