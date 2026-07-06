@@ -1,4 +1,4 @@
-"""{{PROJECT_NAME}} optional FastAPI backend.
+"""JarvOS optional FastAPI backend.
 
 Same canon as web-template: `GET /health` -> {"status":"ok"}. Native shells
 (Tauri/Capacitor) call it over https when sync/billing is needed.
@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.routes.helvetic_oauth_stub import router as helvetic_oauth_router
 
-app = FastAPI(title="{{PROJECT_NAME}}")
+app = FastAPI(title="JarvOS")
 
 app.add_middleware(
     CORSMiddleware,

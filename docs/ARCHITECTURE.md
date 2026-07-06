@@ -1,4 +1,4 @@
-# Architecture — {{PROJECT_NAME}}
+# Architecture — JarvOS
 
 ## One UI, three shells
 

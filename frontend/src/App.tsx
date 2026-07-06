@@ -1,18 +1,18 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Orb from "./screens/Orb";
+import Settings from "./screens/Settings";
+import { getWindowLabel } from "./platform/platform";
 
-// Replace when instantiating the template.
-const PROJECT_NAME = "{{PROJECT_NAME}}";
-
+// Two surfaces only (spec §6): the orb overlay (window "main") and a
+// conventional Settings window ("settings"). In the browser preview the
+// settings surface lives at #/settings.
 export default function App() {
-  const [count, setCount] = useState(0);
+  const [label, setLabel] = useState<string | null>(null);
 
-  return (
-    <main className="app">
-      <h1>{PROJECT_NAME}</h1>
-      <p>Shared desktop (Tauri) + mobile (Capacitor) shell.</p>
-      <button type="button" onClick={() => setCount((c) => c + 1)}>
-        count is {count}
-      </button>
-    </main>
-  );
+  useEffect(() => {
+    void getWindowLabel().then(setLabel);
+  }, []);
+
+  if (label === null) return null;
+  return label === "settings" ? <Settings /> : <Orb />;
 }

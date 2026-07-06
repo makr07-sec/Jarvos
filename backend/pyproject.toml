@@ -5,9 +5,9 @@ build-backend = "setuptools.build_meta"
 [project]
 # OPTIONAL backend — only needed when the app needs server/sync/billing.
 # Same canon as web-template. Delete this dir if your app is fully local.
-name = "{{PROJECT_NAME}}-backend"
+name = "jarvos-backend"
 version = "0.1.0"
-description = "{{PROJECT_NAME}} optional sync/API backend — FastAPI"
+description = "JarvOS optional sync/API backend — FastAPI (unused: the app is fully local)"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115.0",

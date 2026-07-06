@@ -1,4 +1,4 @@
-# Store listing — {{PROJECT_NAME}}
+# Store listing — JarvOS
 
 Stub checklists for the Play Store, App Store, and desktop distribution. Fill before submitting.
 

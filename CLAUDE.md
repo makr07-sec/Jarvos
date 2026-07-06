@@ -1,12 +1,16 @@
-# CLAUDE.md — {{PROJECT_NAME}}
+# CLAUDE.md — JarvOS
 
 Project memory for Claude sessions. Generated from `app-template`.
 
 ## What this is
 
-{{PROJECT_NAME}} — a **desktop + mobile app** sharing one React/TS frontend.
-Desktop via **Tauri** (Rust shell), mobile via **Capacitor** (Android/iOS). Optional FastAPI
-backend for sync/billing.
+JarvOS — a **local-first desktop voice assistant** whose entire interface is a single
+reactive orb. Desktop via **Tauri** (Rust shell); the Capacitor mobile shell from the
+template is retained but unused (the product is desktop-only). Core loop is fully
+on-device: wake word/hotkey → on-device STT → local LLM (Ollama) intent resolution →
+OS action dispatch (launch app / open URL / run registered script) → TTS reply.
+No chat log, no history persistence, zero network egress (Ollama is localhost).
+Spec: `handoff/JarvOS-spec.md`; visual reference: `handoff/Design/`.
 
 ## Tech stack
 

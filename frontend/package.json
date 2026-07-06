@@ -1,5 +1,5 @@
 {
-  "name": "{{PROJECT_NAME}}-frontend",
+  "name": "jarvos-frontend",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -21,7 +21,10 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "@capacitor/core": "^8.0.0",
-    "@capacitor/app": "^8.0.0"
+    "@capacitor/app": "^8.0.0",
+    "@tauri-apps/api": "^2.0.0",
+    "@fontsource/ibm-plex-mono": "^5.1.0",
+    "@fontsource/space-grotesk": "^5.1.0"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.0.0",

@@ -1,4 +1,4 @@
-# Deployment — {{PROJECT_NAME}}
+# Deployment — jarvos
 
 Project-specific reference. Fleet ground truth: [`00_infra/DEPLOYMENT.md`](../../00_infra/DEPLOYMENT.md).
 
@@ -19,7 +19,7 @@ Push-to-main cuts the tag; the tag fans out to the three platform builds.
 ## Optional backend deploy
 
 If `backend/` is kept: add the canonical `deploy.yml` from web-template, set
-`/opt/apps/{{PROJECT_NAME}}/` on the VPS, Caddy `reverse_proxy {{PROJECT_NAME}}:{{PORT}}`, and a
+`/opt/apps/jarvos/` on the VPS, Caddy `reverse_proxy jarvos:8000`, and a
 DNS A-record for `api.{{DOMAIN}}`. Health: `GET /health` → `{"status":"ok"}`.
 
 ## Manual / one-time setup

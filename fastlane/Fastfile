@@ -1,4 +1,4 @@
-# fastlane lanes for {{PROJECT_NAME}} store releases.
+# fastlane lanes for JarvOS store releases.
 # Build the web bundle + sync Capacitor first:  npm --prefix frontend run build && npx --prefix frontend cap sync
 # Generate native projects first:  npx cap add android && npx cap add ios
 
