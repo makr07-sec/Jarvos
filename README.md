@@ -1,51 +1,72 @@
-# app-template
+# JarvOS
 
-Canonical starter for a HelveticLabs **desktop *and* mobile app** from one shared React/TS
-codebase: **Tauri** (desktop) + **Capacitor** (mobile), with an optional FastAPI backend
-(web-template canon) for sync/billing. Full CI + semantic-release-driven platform releases.
+A **local-first desktop voice assistant** whose entire interface is a single living orb.
+Summon it by wake word or global hotkey, speak a request, and a **local LLM** (Ollama)
+resolves your intent and executes real actions on your machine — launching apps, opening
+dashboards, running registered scripts — while speaking a reply back. The core loop
+(speech → reasoning → dispatch → voice) runs entirely on-device: zero network egress,
+no telemetry, no chat log, no history.
 
-## What you get
+Spec: [`handoff/JarvOS-spec.md`](handoff/JarvOS-spec.md) · Design:
+[`handoff/Design/`](handoff/Design/) — one orb, nine states, zero clutter.
 
-- `frontend/` — shared Vite + React + **TypeScript (strict)** UI (Vitest + Playwright).
-- `src-tauri/` — Tauri 2 desktop shell → macOS / Windows / Linux bundles.
-- `frontend/capacitor.config.ts` + `fastlane/` — mobile (Android/iOS) → Play / TestFlight.
-- `backend/` — **optional** FastAPI (`/health`, Dockerfile, pyproject). Delete if fully local.
-- `.github/workflows/` — `ci`, `release` (semantic-release), `desktop-release`, `android-release`, `ios-release`, `security`; `dependabot.yml`.
+## How it works
 
-## How to instantiate
+- **Orb overlay** (Tauri, full-screen, always-on-top, chrome-free): a canvas-rendered
+  plasma orb with 9 visual states — Idle, Wake, Listening, Thinking, Executing, Speaking,
+  Success, Error, Awaiting — each with its own color, motion signature, and caption.
+- **Voice pipeline**: wake word / hotkey → on-device STT → structured intent from the
+  local model (Ollama structured outputs, never free-text parsing) → allowlist/policy
+  check → OS dispatch → TTS reply.
+- **Skills**: a CRUD registry (Settings → Skills) of `launch_app` / `open_url` /
+  `run_script` actions — the allowlist is the permission surface. Strict mode rejects
+  anything unregistered; prompt mode asks for a voice confirmation.
+- **Daemon**: lives in the system tray; the overlay dissolves back to the tray on Esc,
+  click-away, or when done.
 
-### Base setup
+## Requirements
 
-- Create the repo under `makr07-sec`; copy this template in.
-- Replace placeholders `{{PROJECT_NAME}}` (lowercase id), `{{DOMAIN}}` (if using the backend), `{{PORT}}`:
+- Windows (MVP target — macOS/Linux adapters are stubs behind the same interface)
+- [Ollama](https://ollama.com) running locally with at least one model pulled
+  (e.g. `ollama pull llama3.2`), reachable at `http://127.0.0.1:11434`
+- Rust toolchain + Node 20 for building
 
-  ```bash
-  grep -rl '{{PROJECT_NAME}}' . | xargs sed -i 's/{{PROJECT_NAME}}/myapp/g'
-  ```
+## Run it
 
-- Frontend: `cd frontend && npm install && npm run typecheck && npm test` (commit `package-lock.json`).
+```bash
+cd frontend && npm ci
+npm run tauri:dev      # desktop app (orb overlay + tray + hotkey: Ctrl+Shift+J)
+npm run dev            # browser preview of the shared UI (limited: URLs only)
+```
 
-### Desktop path (Tauri)
+Then pick your model in tray → Settings → Model, and say the wake word ("jarvis") or hit
+the hotkey.
 
-- Install Rust (`rustup`) + platform deps (see `desktop-release.yml`).
-- `npm run tauri:dev` to run; `npm run tauri:build` to bundle.
-- Icons: `npm run tauri icon path/to/icon-1024.png`.
-- Desktop signing certs → CI secrets (macOS notarization, Windows code-sign).
+## Develop
 
-### Mobile path (Capacitor)
+```bash
+cd frontend
+npm run typecheck && npm test   # TS strict + vitest (state machine, intent policy, dispatch)
+npm run e2e                     # Playwright against the web preview
+npm run tauri:build             # desktop bundles
+```
 
-- `npm run build && npx cap add android && npx cap add ios && npx cap sync`.
-- App icons/splash via `@capacitor/assets`; store metadata in `docs/STORE_LISTING.md`.
-- Fill `fastlane/Appfile`; add `ANDROID_KEYSTORE`, `PLAY_JSON_KEY_FILE`, `APP_STORE_CONNECT_API_KEY`, `MATCH_PASSWORD` to CI secrets.
+Configuration is env-free at runtime; `VITE_OLLAMA_BASE_URL` (see `.env.example`)
+overrides the local Ollama address at build time. All user settings (wake word, hotkey,
+devices, model, permissions, skills, accessibility) live in the Settings window and
+persist to a single local JSON document.
 
-### Optional backend
+## Layout
 
-- Keep `backend/` and wire web-template's `deploy.yml` (GHCR + compose on the VPS), or delete `backend/` for a fully local app.
+```text
+frontend/    shared Vite/React/TS SPA — orb renderer, state machine, voice pipeline, settings
+src-tauri/   Tauri 2 shell — tray daemon, global hotkey, overlay/settings windows, OS dispatch
+handoff/     product spec + design references (source of truth)
+backend/     OPTIONAL FastAPI scaffold from the template — unused; JarvOS is fully local
+docs/        architecture, runbook, deployment
+```
 
 ## Release model
 
-Push to `main` → semantic-release tags `vX.Y.Z` → that tag triggers desktop + Android + iOS
-builds. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and [CLAUDE.md](CLAUDE.md).
-
-> Native `android/` and `ios/` projects are generated (gitignored) — regenerate from
-> `capacitor.config.ts` with `npx cap add`. The template ships everything else ready to go.
+Push to `main` → `release.yml` (semantic-release) tags `vX.Y.Z` → the tag triggers
+`desktop-release.yml` (Tauri bundles). See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).

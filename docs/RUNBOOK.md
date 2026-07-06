@@ -1,4 +1,4 @@
-# Runbook — {{PROJECT_NAME}}
+# Runbook — JarvOS
 
 ## Build & run
 

@@ -49,6 +49,6 @@ jobs:
           projectPath: .
           tauriScript: npm --prefix frontend run tauri
           tagName: ${{ github.ref_name }}
-          releaseName: "{{PROJECT_NAME}} ${{ github.ref_name }}"
+          releaseName: "JarvOS ${{ github.ref_name }}"
           releaseDraft: true
           args: ${{ matrix.args }}

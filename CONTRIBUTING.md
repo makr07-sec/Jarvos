@@ -1,4 +1,4 @@
-# Contributing — {{PROJECT_NAME}}
+# Contributing — JarvOS
 
 ## Conventional Commits (required)
 

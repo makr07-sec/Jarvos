@@ -1,5 +1,5 @@
 # Fill these in (keep secrets out of git — use CI secrets / .env).
-app_identifier("org.helveticlabs.{{PROJECT_NAME}}")
+app_identifier("org.helveticlabs.jarvos")
 
 # Android: path to the Play service-account JSON (provide via CI secret at runtime).
 # json_key_file(ENV["PLAY_JSON_KEY_FILE"])

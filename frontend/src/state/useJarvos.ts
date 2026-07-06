@@ -1,0 +1,541 @@
+// Session orchestrator: drives the 9-state orb engine through the full loop
+// wake → listen → transcribe → resolve (local LLM) → dispatch/confirm → speak.
+// Timing constants mirror the design reference (handoff/Design/JarvOS App.dc.html).
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Config, IntentDecision, OrbState, Skill } from "../types";
+import { DEFAULT_CONFIG } from "../types";
+import { OrbMachine } from "./orbMachine";
+import { decide, parseConfirmation } from "../llm/intent";
+import { resolveIntent, type ClarifyContext } from "../llm/ollama";
+import { executeAction } from "../dispatch/dispatch";
+import { startMicMonitor, MicUnavailableError, type MicMonitor } from "../audio/mic";
+import { sttEngine, type SttSession } from "../audio/stt";
+import { speak, type TtsPlayback } from "../audio/tts";
+import { startWakeWordListener, wakeWordAvailable, type WakeWordListener } from "../audio/wakeword";
+import {
+  hideOverlay,
+  isTauri,
+  loadConfig,
+  loadSkills,
+  onSettingsChanged,
+  onShellEvent,
+} from "../platform/platform";
+
+const WAKE_SETTLE_MS = 620;
+const SUCCESS_HOLD_MS = 1100;
+const ERROR_HOLD_MS = 2600;
+const LISTEN_TIMEOUT_MS = 9000;
+const AWAITING_TIMEOUT_MS = 14000;
+const THINKING_HINT_MS = 4000;
+const HIDE_AFTER_IDLE_MS = 900;
+
+type PendingAction = Extract<IntentDecision, { type: "confirm" }>["pending"];
+
+interface AwaitingContext {
+  mode: "confirm" | "clarify";
+  question: string;
+  original: string;
+  pending?: PendingAction;
+}
+
+export interface JarvosView {
+  orb: OrbState;
+  caption: string;
+  echo: string;
+  hintVisible: boolean;
+  micUnavailable: string | null;
+  /** True when no speech recognizer exists — typed fallback input is shown. */
+  typedFallback: boolean;
+  awaitingTyped: boolean;
+  config: Config;
+  skills: Skill[];
+}
+
+export interface JarvosActions {
+  summon: () => void;
+  dismiss: () => void;
+  submitTyped: (text: string) => void;
+  /** Click within the orb activates; click-away dismisses (§8.5 + design). */
+  clickAt: (xFrac: number, yFrac: number) => void;
+  levelSource: () => number;
+  reloadSettings: () => Promise<void>;
+}
+
+export function useJarvos(): JarvosView & JarvosActions {
+  const machineRef = useRef<OrbMachine | null>(null);
+  if (machineRef.current === null) machineRef.current = new OrbMachine();
+  const machine = machineRef.current;
+
+  const [orb, setOrb] = useState<OrbState>("idle");
+  const [caption, setCaption] = useState("");
+  const [echo, setEcho] = useState("");
+  const [hintVisible, setHintVisible] = useState(true);
+  const [micUnavailable, setMicUnavailable] = useState<string | null>(null);
+  const [awaitingTyped, setAwaitingTyped] = useState(false);
+  const [config, setConfig] = useState<Config>(DEFAULT_CONFIG);
+  const [skills, setSkills] = useState<Skill[]>([]);
+
+  const configRef = useRef(config);
+  const skillsRef = useRef(skills);
+  const micRef = useRef<MicMonitor | null>(null);
+  const sttRef = useRef<SttSession | null>(null);
+  const ttsRef = useRef<TtsPlayback | null>(null);
+  const wakeRef = useRef<WakeWordListener | null>(null);
+  const awaitingRef = useRef<AwaitingContext | null>(null);
+  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const sessionRef = useRef(0);
+
+  const typedFallback = !sttEngine.available;
+
+  useEffect(() => {
+    machine.subscribe(setOrb);
+  }, [machine]);
+
+  const after = useCallback((ms: number, fn: () => void) => {
+    const session = sessionRef.current;
+    const id = setTimeout(() => {
+      if (sessionRef.current === session) fn();
+    }, ms);
+    timersRef.current.push(id);
+  }, []);
+
+  const clearTimers = useCallback(() => {
+    timersRef.current.forEach(clearTimeout);
+    timersRef.current = [];
+  }, []);
+
+  const reloadSettings = useCallback(async () => {
+    const [cfg, sk] = await Promise.all([loadConfig(), loadSkills()]);
+    configRef.current = cfg;
+    skillsRef.current = sk;
+    setConfig(cfg);
+    setSkills(sk);
+  }, []);
+
+  useEffect(() => {
+    void reloadSettings();
+    let cleanup: (() => void) | undefined;
+    void onSettingsChanged(() => void reloadSettings()).then((fn) => {
+      cleanup = fn;
+    });
+    return () => cleanup?.();
+  }, [reloadSettings]);
+
+  const levelSource = useCallback((): number => {
+    const state = machineRef.current?.state;
+    if (state === "speaking") return ttsRef.current?.level ?? 0;
+    if (state === "listening" || state === "awaiting") return micRef.current?.level ?? 0;
+    return 0;
+  }, []);
+
+  // ---------- session teardown ----------
+
+  const stopAudio = useCallback(() => {
+    sttRef.current?.abort();
+    sttRef.current = null;
+    ttsRef.current?.cancel();
+    ttsRef.current = null;
+  }, []);
+
+  const returnToIdle = useCallback(
+    (hide: boolean) => {
+      clearTimers();
+      sessionRef.current++;
+      stopAudio();
+      awaitingRef.current = null;
+      setAwaitingTyped(false);
+      setCaption("");
+      setEcho("");
+      setHintVisible(true);
+      machine.dismiss();
+      if (hide && isTauri()) {
+        after(HIDE_AFTER_IDLE_MS, () => void hideOverlay());
+      }
+    },
+    [after, clearTimers, machine, stopAudio],
+  );
+
+  const dismiss = useCallback(() => {
+    if (machine.state === "idle") {
+      if (isTauri()) void hideOverlay();
+      return;
+    }
+    returnToIdle(true);
+  }, [machine, returnToIdle]);
+
+  // ---------- error / success settles ----------
+
+  const toError = useCallback(
+    (message: string, thenAwait?: AwaitingContext) => {
+      machine.transition("error");
+      setCaption(message);
+      setEcho("");
+      if (configRef.current.tts_enabled) {
+        // Spoken so a hands-free failure is never silent; the orb stays in the
+        // red Error state (Speaking is reserved for successful replies).
+        ttsRef.current = speak(message, configRef.current.tts_voice, configRef.current.language);
+      }
+      if (thenAwait) {
+        after(ERROR_HOLD_MS, () => {
+          awaitingRef.current = thenAwait;
+          machine.transition("awaiting");
+          setCaption(thenAwait.question);
+          armReply();
+        });
+      } else {
+        after(ERROR_HOLD_MS, () => returnToIdle(true));
+      }
+    },
+    [after, machine, returnToIdle],
+  );
+
+  const toSuccess = useCallback(
+    (doneCaption: string) => {
+      machine.transition("success");
+      setCaption(doneCaption);
+      after(SUCCESS_HOLD_MS, () => returnToIdle(true));
+    },
+    [after, machine, returnToIdle],
+  );
+
+  // ---------- execution ----------
+
+  const runPending = useCallback(
+    (pending: PendingAction) => {
+      machine.transition("executing");
+      const label = pending.skill ? pending.skill.name : pending.target;
+      setCaption(`Opening ${label}…`);
+      if (pending.action_type === "run_script") setCaption(`Running ${label}…`);
+      setEcho("");
+      const session = sessionRef.current;
+      void executeAction(pending.action_type, pending.target).then((result) => {
+        if (sessionRef.current !== session) return;
+        if (!result.ok) {
+          toError(result.error ?? "That didn't work.");
+          return;
+        }
+        if (configRef.current.tts_enabled && pending.speech) {
+          machine.transition("speaking");
+          setCaption(pending.speech);
+          const playback = speak(
+            pending.speech,
+            configRef.current.tts_voice,
+            configRef.current.language,
+          );
+          ttsRef.current = playback;
+          void playback.done.then(() => {
+            if (sessionRef.current !== session) return;
+            if (machine.state === "speaking") toSuccess("Done.");
+          });
+        } else {
+          toSuccess("Done.");
+        }
+      });
+    },
+    [machine, toError, toSuccess],
+  );
+
+  // ---------- intent resolution ----------
+
+  const applyDecision = useCallback(
+    (decision: IntentDecision, transcript: string) => {
+      switch (decision.type) {
+        case "execute":
+          awaitingRef.current = null;
+          runPending(decision);
+          break;
+        case "clarify":
+          awaitingRef.current = {
+            mode: "clarify",
+            question: decision.question,
+            original: awaitingRef.current?.original ?? transcript,
+          };
+          machine.transition("awaiting");
+          setCaption(decision.question);
+          if (configRef.current.tts_enabled) {
+            ttsRef.current = speak(
+              decision.question,
+              configRef.current.tts_voice,
+              configRef.current.language,
+            );
+          }
+          armReply();
+          break;
+        case "confirm":
+          awaitingRef.current = {
+            mode: "confirm",
+            question: decision.question,
+            original: transcript,
+            pending: decision.pending,
+          };
+          machine.transition("awaiting");
+          setCaption(decision.question);
+          if (configRef.current.tts_enabled) {
+            ttsRef.current = speak(
+              decision.question,
+              configRef.current.tts_voice,
+              configRef.current.language,
+            );
+          }
+          armReply();
+          break;
+        case "error":
+          awaitingRef.current = null;
+          toError(decision.message);
+          break;
+      }
+    },
+    [machine, runPending, toError],
+  );
+
+  const think = useCallback(
+    (transcript: string, context?: ClarifyContext) => {
+      machine.transition("thinking");
+      setCaption("Thinking…");
+      const session = sessionRef.current;
+      after(THINKING_HINT_MS, () => {
+        if (machine.state === "thinking") setCaption("Still thinking…");
+      });
+      resolveIntent(transcript, skillsRef.current, configRef.current, context)
+        .then((intent) => {
+          if (sessionRef.current !== session || machine.state !== "thinking") return;
+          applyDecision(decide(intent, skillsRef.current, configRef.current), transcript);
+        })
+        .catch((e: unknown) => {
+          if (sessionRef.current !== session || machine.state !== "thinking") return;
+          const msg = e instanceof Error ? e.message : String(e);
+          toError(
+            msg.includes("fetch") || msg.includes("Ollama")
+              ? "I can't reach the local model — is Ollama running?"
+              : msg,
+          );
+        });
+    },
+    [after, applyDecision, machine, toError],
+  );
+
+  // ---------- transcript handling (fresh command or awaiting reply) ----------
+
+  const handleTranscript = useCallback(
+    (text: string) => {
+      const trimmed = text.trim();
+      const ctx = awaitingRef.current;
+      if (!trimmed) {
+        toError("Didn't catch that.");
+        return;
+      }
+      setEcho(`“${trimmed}”`);
+      if (ctx?.mode === "confirm" && ctx.pending) {
+        const answer = parseConfirmation(trimmed);
+        machine.transition("thinking");
+        setCaption("");
+        if (answer === "yes") {
+          const pending = ctx.pending;
+          awaitingRef.current = null;
+          runPending(pending);
+        } else if (answer === "no") {
+          awaitingRef.current = null;
+          machine.dismiss();
+          setCaption("Cancelled.");
+          setEcho("");
+          after(SUCCESS_HOLD_MS, () => returnToIdle(true));
+        } else {
+          machine.transition("awaiting");
+          setCaption(`${ctx.question} — yes or no?`);
+          armReply();
+        }
+        return;
+      }
+      if (ctx?.mode === "clarify") {
+        const context: ClarifyContext = { question: ctx.question, original: ctx.original };
+        awaitingRef.current = null;
+        think(trimmed, context);
+        return;
+      }
+      think(trimmed);
+    },
+    [after, machine, returnToIdle, runPending, think, toError],
+  );
+
+  // ---------- listening ----------
+
+  const ensureMic = useCallback(async (): Promise<boolean> => {
+    if (micRef.current) return true;
+    try {
+      micRef.current = await startMicMonitor(configRef.current.mic_device_id || undefined);
+      setMicUnavailable(null);
+      return true;
+    } catch (e) {
+      const msg =
+        e instanceof MicUnavailableError ? e.message : "Couldn't open the microphone.";
+      setMicUnavailable(msg);
+      return false;
+    }
+  }, []);
+
+  const startListening = useCallback(
+    (asReply: boolean) => {
+      if (!asReply) {
+        machine.transition("listening");
+        setCaption("Listening…");
+        setEcho("");
+      }
+      void ensureMic();
+      if (!sttEngine.available) {
+        // Keyboard fallback: overlay shows a typed command field.
+        setAwaitingTyped(true);
+        after(AWAITING_TIMEOUT_MS * 2, () => {
+          if (machine.state === "listening" || machine.state === "awaiting") returnToIdle(true);
+        });
+        return;
+      }
+      const session = sessionRef.current;
+      const stt = sttEngine.start(configRef.current.language);
+      sttRef.current = stt;
+      after(asReply ? AWAITING_TIMEOUT_MS : LISTEN_TIMEOUT_MS, () => {
+        if (sttRef.current === stt) stt.stop();
+      });
+      void stt.result.then((text) => {
+        if (sessionRef.current !== session || sttRef.current !== stt) return;
+        sttRef.current = null;
+        if (machine.state !== "listening" && machine.state !== "awaiting") return;
+        if (!text && machine.state === "listening" && !awaitingRef.current) {
+          // Pure silence timeout at first listen → back to rest (§8.5).
+          returnToIdle(true);
+          return;
+        }
+        handleTranscript(text);
+      });
+    },
+    [after, ensureMic, handleTranscript, machine, returnToIdle],
+  );
+
+  /** Re-arm the mic for an Awaiting reply (§6.2 state 09). */
+  const armReply = useCallback(() => {
+    startListening(true);
+  }, [startListening]);
+
+  // ---------- summon ----------
+
+  const summon = useCallback(() => {
+    if (machine.state === "listening") {
+      // Second activation while listening = end-of-speech (push-to-talk feel).
+      sttRef.current?.stop();
+      return;
+    }
+    if (machine.state !== "idle") return;
+    sessionRef.current++;
+    clearTimers();
+    setHintVisible(false);
+    machine.transition("wake");
+    setCaption("Yes?");
+    setEcho("");
+    after(WAKE_SETTLE_MS, () => {
+      if (machine.state === "wake") startListening(false);
+    });
+  }, [after, clearTimers, machine, startListening]);
+
+  const submitTyped = useCallback(
+    (text: string) => {
+      if (machine.state !== "listening" && machine.state !== "awaiting") return;
+      setAwaitingTyped(false);
+      handleTranscript(text);
+    },
+    [handleTranscript, machine],
+  );
+
+  const clickAt = useCallback(
+    (xFrac: number, yFrac: number) => {
+      // Orb sits at (0.5, 0.42); clicks within its glow activate, clicks in
+      // the empty field dismiss (§8.5 click-away).
+      const dx = xFrac - 0.5;
+      const dy = yFrac - 0.42;
+      const withinOrb = Math.sqrt(dx * dx + dy * dy) < 0.22;
+      if (withinOrb) summon();
+      else dismiss();
+    },
+    [dismiss, summon],
+  );
+
+  // ---------- interruption (§8.5: speaking during Thinking/Speaking) ----------
+
+  useEffect(() => {
+    if (orb !== "speaking") return;
+    const id = setInterval(() => {
+      const lvl = micRef.current?.level ?? 0;
+      if (lvl > 0.6) {
+        ttsRef.current?.cancel();
+        ttsRef.current = null;
+        if (machine.transition("listening")) {
+          setCaption("Listening…");
+          setEcho("");
+          startListening(true);
+        }
+      }
+    }, 150);
+    return () => clearInterval(id);
+  }, [orb, machine, startListening]);
+
+  // ---------- wake word (idle only) ----------
+
+  useEffect(() => {
+    if (orb !== "idle" || !config.wake_word_enabled || !wakeWordAvailable()) return;
+    if (micUnavailable) return;
+    const listener = startWakeWordListener(config.wake_word, config.language, () => {
+      summon();
+    });
+    wakeRef.current = listener;
+    return () => {
+      listener.stop();
+      wakeRef.current = null;
+    };
+  }, [orb, config.wake_word, config.wake_word_enabled, config.language, micUnavailable, summon]);
+
+  // ---------- shell events (global hotkey, tray summon) ----------
+
+  useEffect(() => {
+    let cleanup: (() => void) | undefined;
+    void onShellEvent({
+      onHotkey: (phase) => {
+        if (phase === "pressed") {
+          summon();
+        } else if (phase === "released" && configRef.current.push_to_talk) {
+          sttRef.current?.stop();
+        }
+      },
+      onSummon: () => summon(),
+    }).then((fn) => {
+      cleanup = fn;
+    });
+    return () => cleanup?.();
+  }, [summon]);
+
+  // ---------- mic probe at startup (mic-unavailable is a first-class state) ----------
+
+  useEffect(() => {
+    void ensureMic();
+    return () => {
+      micRef.current?.stop();
+      micRef.current = null;
+    };
+  }, [ensureMic]);
+
+  return {
+    orb,
+    caption,
+    echo,
+    hintVisible,
+    micUnavailable,
+    typedFallback,
+    awaitingTyped,
+    config,
+    skills,
+    summon,
+    dismiss,
+    submitTyped,
+    clickAt,
+    levelSource,
+    reloadSettings,
+  };
+}
