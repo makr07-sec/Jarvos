@@ -1,3 +1,10 @@
+# [1.1.0](https://github.com/makr07-sec/Jarvos/compare/v1.0.0...v1.1.0) (2026-08-06)
+
+
+### Features
+
+* close production-readiness gaps for local voice pipeline and release hardening ([50914c7](https://github.com/makr07-sec/Jarvos/commit/50914c7f475acf0796fd83882cc2c7798c39f4ac))
+
 # 1.0.0 (2026-07-06)
 
 
