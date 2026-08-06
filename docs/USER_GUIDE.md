@@ -1,0 +1,121 @@
+# User Guide — JarvOS
+
+Everything JarvOS does runs on your machine. No cloud, no account, no history log. This
+guide covers day-to-day use: how to summon it, what the orb is telling you, what the
+permission modes mean, and how to fix the common problems.
+
+## Summoning JarvOS
+
+Two ways to start a request. Both work anywhere — JarvOS lives in the system tray and
+listens globally, no need to click into a window first.
+
+- **Wake word** — say the configured phrase (default `"jarvis"`, set in Settings →
+  Activation) and the orb appears listening. Good for fully hands-free use. Only a fixed
+  set of phrases is supported and it needs its models installed (see `docs/WAKEWORD.md`
+  and Troubleshooting if the option is greyed out).
+- **Global hotkey** (default `Ctrl+Shift+J`) — press it to summon the orb. If
+  **push-to-talk** is on, hold the hotkey down while you speak and release when done;
+  otherwise one press opens listening and it closes on silence, same as wake word.
+
+Use the hotkey in noisy rooms or open-plan spaces where the wake word might mis-trigger
+or get missed. Use the wake word when your hands are busy.
+
+To dismiss at any time: press **Esc** or click away from the orb. This cancels
+immediately, no matter what state it's in.
+
+## Reading the orb — 9 states
+
+The orb never relies on color alone — every state pairs a distinct color, a motion
+signature, *and* a text caption, so it's readable at a glance and for color-blind users.
+
+| # | State | What it looks like | What it means |
+|---|---|---|---|
+| 1 | **Idle** | Muted cyan, slow breathing | At rest. No active request. |
+| 2 | **Wake** | Cyan flares full-bright, one ripple | Just activated (wake word / hotkey caught). |
+| 3 | **Listening** | Electric cyan, ring pulses with your voice | Recording. Speak now. Ring thins during silence. |
+| 4 | **Thinking** | Indigo/violet, counter-rotating rings | Your speech is being transcribed and reasoned about locally. |
+| 5 | **Executing** | Amber/gold, bright rotating arc | An action was resolved and is being carried out. |
+| 6 | **Speaking** | Cyan-white, pulses with the reply | JarvOS is talking back (TTS). |
+| 7 | **Success** | Green bloom + ripple | Action completed. Returns to Idle. |
+| 8 | **Error** | Desaturated red, shake, low ember | Something failed, wasn't understood, or wasn't permitted. |
+| 9 | **Awaiting** | Cool/dim cyan, slow sway, dashed ring | Needs more from you — a clarification or a yes/no confirmation. |
+
+**Awaiting is voice-driven.** There's no button to click — when the orb sways in this
+state, just answer out loud ("yes"/"no", or restate what you meant). Esc still cancels.
+
+If your system has **reduced motion** turned on (or you've set it in Settings →
+Accessibility), the spins/shakes/breathing become gentle opacity fades instead — the
+caption carries more of the meaning at that point.
+
+## Permission modes, explained simply
+
+JarvOS won't run just anything it hears — it checks two settings first, both in
+**Settings → Permissions & Safety**. Think of these as how cautious JarvOS should be.
+
+### Allowlist mode — controls apps and links
+
+- **Strict (default, recommended)** — JarvOS only ever opens things you've explicitly
+  added under Settings → Skills. Anything else it doesn't recognize → **Error**, nothing
+  runs. Safest option; if it says it doesn't know how to do something, add it as a skill.
+- **Prompt** — unrecognized apps or URLs aren't blocked outright; instead the orb goes to
+  **Awaiting** and asks you to confirm out loud before running them. More flexible, but
+  it means a misheard command *could* get a "yes" it shouldn't. Use if you frequently
+  want JarvOS to try new things without pre-registering them first.
+
+### Script policy — controls running scripts/commands (highest-risk surface)
+
+- **Registered only (default, recommended)** — only scripts you've added as Skills can
+  run. No free-form shell commands from voice, ever.
+- **Prompt** — an unregistered script can run, but only after you confirm by voice.
+- **Off** — scripts are disabled entirely; JarvOS can still launch apps/URLs.
+
+**Rule of thumb:** leave both on their strict/registered-only defaults unless you have a
+specific reason to loosen them, and tighten back up if you're ever unsure what a spoken
+command might trigger. Settings will warn you when you relax either one.
+
+## Troubleshooting
+
+### Microphone is blocked or missing
+- The orb goes to a dim, neutral state and the caption explains the problem — it's
+  designed to never fail silently.
+- Check Settings → Audio & Voice → **Microphone**: if the saved device is unplugged,
+  JarvOS falls back to your system default and shows a note saying so.
+- Use **Test mic** in Settings to confirm the input level bar moves when you speak.
+- On Windows, check that microphone access is allowed for desktop apps: **Settings →
+  Privacy & security → Microphone**.
+- If wake word / hotkey capture never enters Listening at all, confirm no other
+  application is holding the mic exclusively.
+
+### Ollama is down
+- Settings → Model shows: *"Can't reach Ollama at `http://127.0.0.1:11434` — is it
+  running? (ollama serve)"*
+- Start it: run `ollama serve`, or just open the Ollama app if it's installed as a
+  background service.
+- Click **Refresh** in Settings → Model once it's up; the model list should populate.
+- Every voice request needs Ollama reachable — without it, requests will fail at the
+  Thinking step and land in **Error**.
+
+### Model isn't pulled locally
+- Settings → Model shows: *"`<model>` isn't present locally — pull it first (`ollama
+  pull <model>`)."*
+- Run that exact command in a terminal, e.g. `ollama pull llama3.2`. Wait for the
+  download to finish.
+- Back in Settings → Model, click **Refresh** and select it from the dropdown.
+- JarvOS won't silently substitute a different model — pick one that's actually pulled.
+
+### Other quick checks
+- **Nothing happens on wake word**: three possible causes, and Settings → Activation
+  tells you which — the on-device engine only runs in the desktop app (not the browser
+  preview); your configured phrase isn't one of the fixed set the engine supports; or
+  that phrase's model files aren't installed yet (see `docs/WAKEWORD.md`). The hotkey
+  always works regardless.
+- **Command misunderstood repeatedly**: check the skill's trigger description and
+  aliases in Settings → Skills; the local model matches against those, so vague or
+  overlapping descriptions cause bad matches.
+- **Browser preview vs desktop app**: Settings → About tells you if you're in the browser
+  preview — OS actions (launching apps, running scripts) only work in the desktop app.
+
+---
+
+Nothing you say is stored. The only transcript ever shown is the transient command echo
+during a session — it clears automatically and is never written to disk.

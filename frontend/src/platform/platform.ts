@@ -4,6 +4,7 @@
 
 import type { ActionType, Config, DispatchResult, Skill } from "../types";
 import { DEFAULT_CONFIG } from "../types";
+import type { Update } from "@tauri-apps/plugin-updater";
 
 export const OLLAMA_BASE_URL: string =
   (import.meta.env.VITE_OLLAMA_BASE_URL as string | undefined) ?? "http://127.0.0.1:11434";
@@ -128,10 +129,11 @@ export async function saveSkills(skills: Skill[]): Promise<void> {
 export async function dispatchAction(
   actionType: ActionType,
   target: string,
+  skillId?: string,
 ): Promise<DispatchResult> {
   if (isTauri()) {
     try {
-      await invoke("dispatch_action", { actionType, target });
+      await invoke("dispatch_action", { actionType, target, skillId });
       return { ok: true };
     } catch (e) {
       return { ok: false, error: String(e) };
@@ -190,6 +192,12 @@ export async function hideOverlay(): Promise<void> {
   if (isTauri()) await invoke("hide_overlay");
 }
 
+/** Native tray toast for a hands-free failure (spec: overlay hidden + os_notifications on).
+ *  Visibility/toggle checks happen Rust-side (single source of truth on window state). */
+export async function notifyFailure(message: string): Promise<void> {
+  if (isTauri()) await invoke("notify_failure", { message });
+}
+
 export async function openSettingsWindow(): Promise<void> {
   if (isTauri()) {
     await invoke("open_settings");
@@ -201,6 +209,56 @@ export async function openSettingsWindow(): Promise<void> {
 
 export async function applyHotkey(hotkey: string): Promise<void> {
   if (isTauri()) await invoke("register_hotkey", { hotkey });
+}
+
+/** Settings → Permissions "Clear log" — wipes the local audit log and its rotated backups. */
+export async function clearAuditLog(): Promise<void> {
+  if (isTauri()) await invoke("clear_audit_log");
+}
+
+// ---------- file logging (opt-in, local file only, warn+) ----------
+
+/** Settings → Logging toggle. Flips the live logger on/off immediately —
+ *  call alongside persisting `Config.log_to_file` so the change takes effect
+ *  without restarting the app. */
+export async function setFileLogging(enabled: boolean): Promise<void> {
+  if (isTauri()) await invoke("set_file_logging", { enabled });
+}
+
+/** Records `message` as an error-level line in the local log file, if
+ *  Settings → Logging is on (no-op otherwise — gated Rust-side). */
+export async function logToFile(message: string): Promise<void> {
+  if (isTauri()) await invoke("log_frontend_error", { message });
+}
+
+/** Opens the OS file manager at the log folder. */
+export async function revealLogFolder(): Promise<void> {
+  if (isTauri()) await invoke("reveal_log_folder");
+}
+
+// ---------- settings backup export/import (native file dialog, desktop only) ----------
+
+/** Opens a native "Save As" dialog and writes `text` there; no-ops (including
+ *  on user cancel) outside the desktop app — callers fall back to a browser
+ *  download instead. */
+export async function exportBackupToFile(text: string, suggestedName: string): Promise<void> {
+  if (!isTauri()) return;
+  const { save } = await import("@tauri-apps/plugin-dialog");
+  const { writeTextFile } = await import("@tauri-apps/plugin-fs");
+  const path = await save({ defaultPath: suggestedName, filters: [{ name: "JSON", extensions: ["json"] }] });
+  if (!path) return;
+  await writeTextFile(path, text);
+}
+
+/** Opens a native "Open" dialog and returns the picked file's text, or null
+ *  if cancelled or outside the desktop app. */
+export async function importBackupFromFile(): Promise<string | null> {
+  if (!isTauri()) return null;
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const { readTextFile } = await import("@tauri-apps/plugin-fs");
+  const selected = await open({ multiple: false, filters: [{ name: "JSON", extensions: ["json"] }] });
+  if (!selected || Array.isArray(selected)) return null;
+  return readTextFile(selected);
 }
 
 // ---------- settings-changed broadcast (settings window → overlay) ----------
@@ -225,6 +283,46 @@ export async function onSettingsChanged(cb: () => void): Promise<() => void> {
   };
   window.addEventListener("storage", handler);
   return () => window.removeEventListener("storage", handler);
+}
+
+// ---------- app updates (tauri-plugin-updater + tauri-plugin-process) ----------
+
+export interface PendingUpdate {
+  version: string;
+  currentVersion: string;
+  notes?: string;
+}
+
+// Holds the live Update handle between checkForUpdate() and installUpdate()
+// — it carries the download/install methods, so it can't be flattened into
+// PendingUpdate's plain data without losing them.
+let pendingUpdateHandle: Update | null = null;
+
+/** Returns null on the web preview, when already current, or on a failed check. */
+export async function checkForUpdate(): Promise<PendingUpdate | null> {
+  if (!isTauri()) return null;
+  const { check } = await import("@tauri-apps/plugin-updater");
+  const update = await check();
+  pendingUpdateHandle = update;
+  if (!update?.available) return null;
+  return { version: update.version, currentVersion: update.currentVersion, notes: update.body };
+}
+
+/** Downloads + installs the update found by checkForUpdate(), then relaunches the app. */
+export async function installUpdate(): Promise<void> {
+  if (!pendingUpdateHandle) throw new Error("No update ready to install — check for updates first.");
+  await pendingUpdateHandle.downloadAndInstall();
+  const { relaunch } = await import("@tauri-apps/plugin-process");
+  await relaunch();
+}
+
+/** Fires when the Rust-side background check (on launch) finds an update —
+ *  the callback should re-run checkForUpdate() to populate the installable
+ *  handle, since the Update object itself can't cross the event boundary. */
+export async function onUpdateAvailable(cb: () => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen("jarvos://update-available", cb);
 }
 
 // ---------- shell events (hotkey / tray summon) ----------

@@ -1,5 +1,8 @@
 # Contributing — JarvOS
 
+Participation in this project is governed by our
+[Code of Conduct](CODE_OF_CONDUCT.md); by contributing you agree to abide by it.
+
 ## Conventional Commits (required)
 
 semantic-release reads commit messages: `feat` (minor), `fix`/`perf` (patch),

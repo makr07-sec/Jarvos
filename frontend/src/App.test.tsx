@@ -30,7 +30,7 @@ describe("App", () => {
       "Accessibility",
       "About",
     ]) {
-      expect(screen.getByRole("heading", { level: 2, name: section })).toBeDefined();
+      expect(screen.getByRole("group", { name: section })).toBeDefined();
     }
   });
 });

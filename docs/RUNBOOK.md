@@ -13,8 +13,10 @@
 ## Release
 
 1. Merge to `main` → semantic-release tags `vX.Y.Z`.
-2. Tag triggers `desktop-release.yml` (draft GitHub Release with bundles), `android-release.yml`
-   (Play internal), `ios-release.yml` (TestFlight).
+2. Tag triggers `desktop-release.yml` (draft GitHub Release with bundles for Windows, macOS, Linux),
+   `android-release.yml` (Play internal), `ios-release.yml` (TestFlight).
+   macOS/Linux bundles are named `*-preview.*` — `src-tauri/src/os.rs` only has a real
+   `OsAdapter` for Windows, the others are stubs until those adapters land.
 3. Promote: publish the GitHub Release draft; `fastlane android production`; submit the iOS build.
 
 ## Common issues

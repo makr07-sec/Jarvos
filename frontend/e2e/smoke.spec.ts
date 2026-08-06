@@ -1,4 +1,5 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
+import type { Config, Intent, Skill } from "../src/types";
 
 test("orb overlay loads with brand, canvas and hint", async ({ page }) => {
   await page.goto("/");
@@ -18,9 +19,15 @@ test("settings window exposes every spec section", async ({ page }) => {
     "Permissions & Safety",
     "Skills",
     "Accessibility",
+    "Notifications",
+    "Backup",
+    "Reset",
+    "Diagnostics",
     "About",
   ]) {
-    await expect(page.getByRole("heading", { level: 2, name: section })).toBeVisible();
+    // Sections are <fieldset>/<legend> pairs (a11y grouping), not headings —
+    // fieldset's implicit ARIA role is "group", named by its legend.
+    await expect(page.getByRole("group", { name: section })).toBeVisible();
   }
 });
 
@@ -32,4 +39,175 @@ test("skill validation rejects a bad URL target inline", async ({ page }) => {
   await page.getByLabel("Target").fill("not-a-url");
   await page.getByRole("button", { name: "Save skill" }).click();
   await expect(page.getByText(/must be a full http/)).toBeVisible();
+});
+
+// ---------- voice loop scenarios ----------
+//
+// The web preview has no Ollama and no native speech recognizer, so these
+// tests build a deterministic stand-in for both:
+//  - `window.SpeechRecognition`/`webkitSpeechRecognition` are removed before
+//    the app boots, which forces the orchestrator's typed-command fallback
+//    (spec: keyboard fallback) instead of real mic capture, and also
+//    disables the wake-word listener (same recognizer check).
+//  - `POST /api/chat` to the local Ollama base URL is intercepted and
+//    fulfilled with a canned structured-output response, so intent
+//    resolution never touches the network.
+//  - `window.open` is stubbed so the browser-preview's only real dispatch
+//    path (open_url) always succeeds, independent of popup-blocker timing.
+
+const OLLAMA_CHAT_URL = "http://127.0.0.1:11434/api/chat";
+
+const DEFAULT_INTENT: Intent = {
+  kind: "none",
+  skill_id: null,
+  action_type: null,
+  target: null,
+  params: {},
+  confidence: 0,
+  speech: "",
+  question: null,
+};
+
+const OPEN_URL_SKILL: Skill = {
+  id: "example-site",
+  name: "Example Site",
+  description: "Open example.com",
+  aliases: ["example", "the site"],
+  action_type: "open_url",
+  target: "https://example.com",
+  parameters: [],
+  requires_confirmation: false,
+  enabled: true,
+};
+
+async function gotoWithVoiceLoop(
+  page: Page,
+  config: Partial<Config> = {},
+  skills: Skill[] = [OPEN_URL_SKILL],
+): Promise<void> {
+  await page.addInitScript(
+    ({ config, skills }: { config: Partial<Config>; skills: Skill[] }) => {
+      window.localStorage.setItem("jarvos.config", JSON.stringify(config));
+      window.localStorage.setItem("jarvos.skills", JSON.stringify(skills));
+      const w = window as unknown as Record<string, unknown>;
+      w.SpeechRecognition = undefined;
+      w.webkitSpeechRecognition = undefined;
+      window.open = () => window;
+    },
+    {
+      config: {
+        model_id: "smoke-test-model",
+        tts_enabled: false,
+        wake_word_enabled: false,
+        onboarding_completed: true,
+        ...config,
+      },
+      skills,
+    },
+  );
+  await page.goto("/");
+}
+
+async function mockOllama(page: Page, intent: Partial<Intent>): Promise<void> {
+  await page.route(OLLAMA_CHAT_URL, (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({ message: { content: JSON.stringify({ ...DEFAULT_INTENT, ...intent }) } }),
+    }),
+  );
+}
+
+async function summon(page: Page): Promise<void> {
+  await page.keyboard.press("Space");
+}
+
+async function submitTypedCommand(page: Page, text: string): Promise<void> {
+  const input = page.getByLabel("Type your request");
+  await expect(input).toBeVisible();
+  await input.fill(text);
+  await input.press("Enter");
+}
+
+test.describe("voice loop", () => {
+  test("summon → typed command → executing → success", async ({ page }) => {
+    await gotoWithVoiceLoop(page);
+    await mockOllama(page, {
+      kind: "skill",
+      skill_id: "example-site",
+      confidence: 0.95,
+      speech: "Opening Example Site.",
+    });
+
+    await expect(page.getByText("Idle", { exact: true })).toBeVisible();
+    await summon(page);
+    await expect(page.getByText("Listening", { exact: true })).toBeVisible();
+
+    await submitTypedCommand(page, "open the example site");
+
+    await expect(page.getByText("Executing", { exact: true })).toBeVisible();
+    await expect(page.getByText(/Opening Example Site/)).toBeVisible();
+    await expect(page.getByText("Success", { exact: true })).toBeVisible();
+  });
+
+  test("ambiguous command → Awaiting → clarify", async ({ page }) => {
+    await gotoWithVoiceLoop(page);
+    await mockOllama(page, {
+      kind: "clarify",
+      question: "Did you mean Notepad or the Calculator?",
+    });
+
+    await summon(page);
+    await submitTypedCommand(page, "open the thing");
+
+    await expect(page.getByText("Awaiting", { exact: true })).toBeVisible();
+    await expect(page.getByText("Did you mean Notepad or the Calculator?")).toBeVisible();
+    // Re-armed for the clarifying reply — typed fallback shows the input again.
+    await expect(page.getByLabel("Type your request")).toBeVisible();
+  });
+
+  test("strict-mode rejection → Error", async ({ page }) => {
+    // allowlist_mode defaults to "strict" — an adhoc target outside the
+    // registry is rejected outright instead of prompting to confirm.
+    await gotoWithVoiceLoop(page);
+    await mockOllama(page, {
+      kind: "adhoc",
+      action_type: "launch_app",
+      target: "Random Unregistered App",
+      confidence: 0.9,
+      speech: "Opening it.",
+    });
+
+    await summon(page);
+    await submitTypedCommand(page, "open random unregistered app");
+
+    await expect(page.getByText("Error", { exact: true })).toBeVisible();
+    await expect(page.getByText("That's not on your allowlist.")).toBeVisible();
+  });
+
+  test("Escape dismisses an active session back to Idle", async ({ page }) => {
+    await gotoWithVoiceLoop(page);
+
+    await summon(page);
+    await expect(page.getByText("Listening", { exact: true })).toBeVisible();
+
+    await page.keyboard.press("Escape");
+
+    await expect(page.getByText("Idle", { exact: true })).toBeVisible();
+    await expect(page.getByText(/ESC TO DISMISS/)).toBeVisible();
+  });
+
+  test("clicking away from the orb dismisses an active session", async ({ page }) => {
+    await gotoWithVoiceLoop(page);
+    const viewport = page.viewportSize();
+    if (!viewport) throw new Error("Expected a configured viewport for the click-away test.");
+
+    // Click the orb (center of its glow at 50%/42% of the viewport, per the
+    // design reference) to summon, then click far into an empty corner.
+    await page.mouse.click(viewport.width * 0.5, viewport.height * 0.42);
+    await expect(page.getByText("Listening", { exact: true })).toBeVisible();
+
+    await page.mouse.click(10, 10);
+
+    await expect(page.getByText("Idle", { exact: true })).toBeVisible();
+  });
 });

@@ -8,9 +8,11 @@ interface OrbCanvasProps {
    *  Speaking. Sampled every animation frame. */
   levelSource: () => number;
   reducedMotion: boolean;
+  /** Accessible label describing the orb's current state. */
+  label: string;
 }
 
-export default function OrbCanvas({ state, levelSource, reducedMotion }: OrbCanvasProps) {
+export default function OrbCanvas({ state, levelSource, reducedMotion, label }: OrbCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<OrbRenderer | null>(null);
   const levelRef = useRef(levelSource);
@@ -60,5 +62,5 @@ export default function OrbCanvas({ state, levelSource, reducedMotion }: OrbCanv
     };
   }, []);
 
-  return <canvas ref={canvasRef} className="orb-canvas" aria-hidden="true" />;
+  return <canvas ref={canvasRef} className="orb-canvas" role="img" aria-label={label} />;
 }

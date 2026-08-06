@@ -24,7 +24,20 @@ DNS A-record for `api.{{DOMAIN}}`. Health: `GET /health` → `{"status":"ok"}`.
 
 ## Manual / one-time setup
 
-- **Desktop signing:** macOS notarization (Apple cert), Windows code-signing cert → CI secrets.
+- **Desktop signing:**
+  - **Windows:** wired into `desktop-release.yml` — the `windows-latest` job imports a
+    code-signing cert and passes its thumbprint to the Tauri bundler before build. Set two
+    repo secrets:
+    - `WINDOWS_CERT` — your code-signing `.pfx`, base64-encoded. PowerShell:
+      `[Convert]::ToBase64String([IO.File]::ReadAllBytes("cert.pfx")) | Set-Content cert.b64`
+      then paste `cert.b64`'s contents as the secret value.
+    - `WINDOWS_CERT_PASSWORD` — the `.pfx` export password.
+
+    If either secret is unset, the workflow logs it and ships an unsigned Windows bundle —
+    the build does not fail.
+  - **macOS notarization: follow-up, not yet wired up.** macOS bundles currently ship
+    unsigned/unnotarized (Gatekeeper will warn on first launch). Needs an Apple Developer ID
+    cert + `notarytool` step added to the same job.
 - **Android:** upload keystore + Play service-account JSON → `ANDROID_KEYSTORE`, `PLAY_JSON_KEY_FILE`.
 - **iOS:** App Store Connect API key + fastlane match → `APP_STORE_CONNECT_API_KEY`, `MATCH_PASSWORD`.
 - Generate native projects once: `npx cap add android && npx cap add ios`.

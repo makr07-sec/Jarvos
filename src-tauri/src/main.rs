@@ -7,12 +7,18 @@
 
 mod os;
 mod storage;
+mod wakeword;
+mod stt;
+mod tts;
 
 use serde_json::Value;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+use tauri_plugin_log::{Target, TargetKind};
+use tauri_plugin_notification::NotificationExt;
+use tauri_plugin_updater::UpdaterExt;
 
 const DEFAULT_HOTKEY: &str = "Ctrl+Shift+J";
 
@@ -40,15 +46,122 @@ fn set_skills(app: AppHandle, skills: Value) -> Result<(), String> {
 
 // ---------- action dispatch (through the OS adapter) ----------
 
+/// `config.json`'s `script_policy` (spec §7 Config, §10), read fresh on
+/// every dispatch rather than cached — the value the webview last saw could
+/// be stale relative to what Settings just wrote. Missing/unreadable config
+/// falls back to `registered_only`, the safe default (spec §8.3), never to
+/// `off`/`prompt` which would either brick a fresh install or silently
+/// widen the permission surface.
+fn script_policy(app: &AppHandle) -> String {
+    storage::read_json(app, "config.json")
+        .ok()
+        .flatten()
+        .and_then(|v| {
+            v.get("script_policy")
+                .and_then(|s| s.as_str().map(String::from))
+        })
+        .unwrap_or_else(|| "registered_only".to_string())
+}
+
+/// `config.json`'s `audit_log_enabled` (opt-in, default off — spec §11
+/// "no interaction written to durable history by default"). Read fresh per
+/// dispatch, same reasoning as `script_policy` above.
+fn audit_log_enabled(app: &AppHandle) -> bool {
+    storage::read_json(app, "config.json")
+        .ok()
+        .flatten()
+        .and_then(|v| v.get("audit_log_enabled").and_then(|b| b.as_bool()))
+        .unwrap_or(false)
+}
+
 #[tauri::command]
-async fn dispatch_action(action_type: String, target: String) -> Result<(), String> {
+async fn dispatch_action(
+    app: AppHandle,
+    action_type: String,
+    target: String,
+    skill_id: Option<String>,
+) -> Result<(), String> {
     let adapter = os::adapter();
-    match action_type.as_str() {
+    let result = match action_type.as_str() {
         "launch_app" => adapter.launch_app(&target),
         "open_url" => adapter.open_url(&target),
-        "run_script" => adapter.run_script(&target),
+        // Re-checked in Rust (os::run_script_guarded), not trusted from the
+        // caller: dispatch_action is a Tauri command the webview can invoke
+        // directly, so the frontend's script_policy gate in
+        // frontend/src/llm/intent.ts is not sufficient on its own (spec §10).
+        "run_script" => os::run_script_guarded(&script_policy(&app), &target),
         other => Err(format!("Unknown action type: {other}")),
+    };
+    if audit_log_enabled(&app) {
+        let record = serde_json::json!({
+            "timestamp": chrono::Utc::now().to_rfc3339(),
+            "skill_id": skill_id,
+            "action_type": action_type,
+            "target": target,
+            "result": match &result {
+                Ok(()) => "ok".to_string(),
+                Err(e) => e.clone(),
+            },
+        });
+        let _ = storage::append_audit_log(&app, &record);
     }
+    result
+}
+
+/// Settings → Permissions "Clear log" — wipes the live file and all rotated
+/// backups. Available regardless of the toggle so a previously-recorded log
+/// can still be purged after audit logging is turned back off.
+#[tauri::command]
+fn clear_audit_log(app: AppHandle) -> Result<(), String> {
+    storage::clear_audit_log(&app)
+}
+
+// ---------- file logging (opt-in, local file only, warn+ — spec §11) ----------
+//
+// tauri-plugin-log is registered once at startup with a fixed Warn threshold
+// and a single LogDir target (no stdout/webview/network sinks). The
+// Settings toggle doesn't reconfigure the plugin — it flips the `log` crate's
+// global max level between Off (default) and Warn, so nothing is written
+// unless the user has opted in, in either direction, without restarting.
+
+/// `config.json`'s `log_to_file` (default off). Read once at startup so the
+/// logger starts in the state Settings last saved, same pattern as
+/// `stored_hotkey` above.
+fn log_to_file_enabled(app: &AppHandle) -> bool {
+    storage::read_json(app, "config.json")
+        .ok()
+        .flatten()
+        .and_then(|v| v.get("log_to_file").and_then(|b| b.as_bool()))
+        .unwrap_or(false)
+}
+
+#[tauri::command]
+fn set_file_logging(enabled: bool) -> Result<(), String> {
+    log::set_max_level(if enabled {
+        log::LevelFilter::Warn
+    } else {
+        log::LevelFilter::Off
+    });
+    Ok(())
+}
+
+/// Called from the overlay's `toError` (frontend/src/state/useJarvos.ts).
+/// Goes through the standard `log` crate macros (not the plugin's raw
+/// `log()` command) so the global max-level toggle above is what actually
+/// gates whether anything reaches the file.
+#[tauri::command]
+fn log_frontend_error(message: String) {
+    log::error!(target: "jarvos::frontend", "{message}");
+}
+
+#[tauri::command]
+fn reveal_log_folder(app: AppHandle) -> Result<(), String> {
+    let dir = app
+        .path()
+        .app_log_dir()
+        .map_err(|e| format!("No log dir: {e}"))?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Couldn't create log dir: {e}"))?;
+    os::adapter().reveal_path(&dir)
 }
 
 // ---------- Ollama proxy (localhost only — zero network egress) ----------
@@ -120,6 +233,39 @@ async fn hide_overlay(app: AppHandle) -> Result<(), String> {
         w.hide().map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+// ---------- error notifications (tray toast when the overlay is hidden) ----------
+
+fn notifications_enabled(app: &AppHandle) -> bool {
+    storage::read_json(app, "config.json")
+        .ok()
+        .flatten()
+        .and_then(|v| v.get("os_notifications").and_then(|b| b.as_bool()))
+        .unwrap_or(true)
+}
+
+fn overlay_visible(app: &AppHandle) -> bool {
+    app.get_webview_window("main")
+        .map(|w| w.is_visible().unwrap_or(true))
+        .unwrap_or(false)
+}
+
+/// Called from the overlay's `toError` (frontend/src/state/useJarvos.ts) so a
+/// hands-free failure that happens while the orb is hidden (e.g. a wake-word
+/// command) isn't silently lost. Skipped when the overlay is already showing
+/// the same message, or when the user has turned notifications off.
+#[tauri::command]
+fn notify_failure(app: AppHandle, message: String) -> Result<(), String> {
+    if !notifications_enabled(&app) || overlay_visible(&app) {
+        return Ok(());
+    }
+    app.notification()
+        .builder()
+        .title("JarvOS")
+        .body(message)
+        .show()
+        .map_err(|e| e.to_string())
 }
 
 fn open_settings_impl(app: &AppHandle) -> Result<(), String> {
@@ -210,10 +356,73 @@ fn register_hotkey(app: AppHandle, hotkey: String) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(test)]
+mod hotkey_tests {
+    use super::normalize_hotkey;
+
+    #[test]
+    fn normalizes_modifiers_and_letter_key() {
+        assert_eq!(normalize_hotkey("Ctrl+Shift+J"), "ctrl+shift+KeyJ");
+        assert_eq!(normalize_hotkey("Cmd+A"), "cmd+KeyA");
+    }
+
+    #[test]
+    fn maps_digit_keys() {
+        assert_eq!(normalize_hotkey("Alt+5"), "alt+Digit5");
+    }
+
+    #[test]
+    fn maps_named_keys() {
+        assert_eq!(normalize_hotkey("Ctrl+Space"), "ctrl+Space");
+        assert_eq!(normalize_hotkey("Alt+Esc"), "alt+Escape");
+        assert_eq!(normalize_hotkey("Ctrl+Escape"), "ctrl+Escape");
+        assert_eq!(normalize_hotkey("Shift+Enter"), "shift+Enter");
+        assert_eq!(normalize_hotkey("Shift+Return"), "shift+Enter");
+        assert_eq!(normalize_hotkey("Ctrl+Tab"), "ctrl+Tab");
+        assert_eq!(normalize_hotkey("Ctrl+Up"), "ctrl+ArrowUp");
+        assert_eq!(normalize_hotkey("Ctrl+Down"), "ctrl+ArrowDown");
+        assert_eq!(normalize_hotkey("Ctrl+Left"), "ctrl+ArrowLeft");
+        assert_eq!(normalize_hotkey("Ctrl+Right"), "ctrl+ArrowRight");
+    }
+
+    #[test]
+    fn maps_function_keys() {
+        assert_eq!(normalize_hotkey("Ctrl+F5"), "ctrl+F5");
+        assert_eq!(normalize_hotkey("Ctrl+f12"), "ctrl+F12");
+    }
+
+    #[test]
+    fn trims_whitespace_around_parts() {
+        assert_eq!(normalize_hotkey(" Ctrl + Shift + J "), "ctrl+shift+KeyJ");
+    }
+
+    #[test]
+    fn passes_through_unrecognized_tokens_unchanged() {
+        assert_eq!(normalize_hotkey("Ctrl+Weird"), "ctrl+Weird");
+    }
+}
+
 // ---------- main ----------
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            // Second launch: summon the existing overlay, don't spawn anew.
+            summon_overlay(app);
+        }))
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
+        .plugin(
+            // File-only sink; level fixed at Warn here, actual on/off gating
+            // happens via log::set_max_level (see set_file_logging / setup below).
+            tauri_plugin_log::Builder::new()
+                .level(log::LevelFilter::Warn)
+                .targets([Target::new(TargetKind::LogDir { file_name: None })])
+                .build(),
+        )
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _shortcut, event| match event.state() {
@@ -238,8 +447,21 @@ fn main() {
             show_overlay,
             hide_overlay,
             open_settings,
-            register_hotkey
+            register_hotkey,
+            notify_failure,
+            clear_audit_log,
+            set_file_logging,
+            log_frontend_error,
+            reveal_log_folder,
+            stt::stt_status,
+            stt::stt_transcribe,
+            tts::tts_status,
+            tts::tts_speak,
+            wakeword::wakeword_check_phrase,
+            wakeword::wakeword_start,
+            wakeword::wakeword_stop
         ])
+        .manage(wakeword::WakewordState::default())
         .setup(|app| {
             let handle = app.handle().clone();
 
@@ -261,7 +483,7 @@ fn main() {
                     "summon" => summon_overlay(app),
                     "settings" => {
                         if let Err(e) = open_settings_impl(app) {
-                            eprintln!("{e}");
+                            log::warn!("{e}");
                         }
                     }
                     "quit" => app.exit(0),
@@ -283,11 +505,54 @@ fn main() {
             match parse_shortcut(&stored_hotkey(&handle)) {
                 Ok(shortcut) => {
                     if let Err(e) = handle.global_shortcut().register(shortcut) {
-                        eprintln!("Global hotkey registration failed: {e}");
+                        log::warn!("Global hotkey registration failed: {e}");
                     }
                 }
-                Err(e) => eprintln!("{e}"),
+                Err(e) => log::warn!("{e}"),
             }
+
+            // File logging starts wherever Settings last left it (default off —
+            // the plugin itself always registers at Warn; see set_file_logging).
+            log::set_max_level(if log_to_file_enabled(&handle) {
+                log::LevelFilter::Warn
+            } else {
+                log::LevelFilter::Off
+            });
+
+            // Auto-updater: check once on launch and emit an event for the
+            // frontend to react to (Settings → About update banner) instead
+            // of tauri's own dialog — `plugins.updater.dialog` is `false`.
+            let updater_handle = handle.clone();
+            tauri::async_runtime::spawn(async move {
+                let updater = match updater_handle.updater() {
+                    Ok(u) => u,
+                    Err(e) => {
+                        log::warn!("Updater unavailable: {e}");
+                        return;
+                    }
+                };
+                match updater.check().await {
+                    Ok(Some(update)) => {
+                        let _ = updater_handle.emit(
+                            "jarvos://update-available",
+                            serde_json::json!({
+                                "version": update.version,
+                                "notes": update.body.clone().unwrap_or_default(),
+                            }),
+                        );
+                        if notifications_enabled(&updater_handle) {
+                            let _ = updater_handle
+                                .notification()
+                                .builder()
+                                .title("JarvOS")
+                                .body(format!("JarvOS {} is available.", update.version))
+                                .show();
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(e) => log::warn!("Update check failed: {e}"),
+                }
+            });
 
             Ok(())
         })

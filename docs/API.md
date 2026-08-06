@@ -1,0 +1,404 @@
+# API — JarvOS
+
+Spec [§9](../handoff/JarvOS-spec.md#9-api-surface-conceptual-operations) defines JarvOS's
+"API" as **in-process TypeScript operations**, not network endpoints — everything below runs
+inside the `frontend/` SPA, calling out to Tauri commands or Web APIs only at the edges. Data
+shapes referenced throughout are defined in [`frontend/src/types.ts`](../frontend/src/types.ts).
+
+| Spec §9 operation | Module | Export |
+| --- | --- | --- |
+| `detectWakeWord(audioStream) → wakeEvent` | [`audio/wakeword.ts`](../frontend/src/audio/wakeword.ts) | `startWakeWordListener`, `wakeWordAvailable` |
+| `startListening()` / `stopListening()` | [`audio/stt.ts`](../frontend/src/audio/stt.ts) | `sttEngine.start()` → `SttSession.stop/abort` |
+| `transcribe(audio) → text` | [`audio/stt.ts`](../frontend/src/audio/stt.ts) | `SttSession.result: Promise<string>` |
+| `resolveIntent(text, skillRegistry, context) → intent` | [`llm/ollama.ts`](../frontend/src/llm/ollama.ts) | `resolveIntent` |
+| `listSkills()` / `registerSkill()` / `updateSkill()` / `removeSkill()` | [`platform/platform.ts`](../frontend/src/platform/platform.ts), [`screens/Settings.tsx`](../frontend/src/screens/Settings.tsx) | `loadSkills`/`saveSkills`, `persistSkills` |
+| `executeAction(intent) → result \| error` | [`dispatch/dispatch.ts`](../frontend/src/dispatch/dispatch.ts) | `executeAction` |
+| `speak(text) → playbackEnvelope` | [`audio/tts.ts`](../frontend/src/audio/tts.ts) | `speak` |
+| `getConfig()` / `setConfig(patch)` | [`platform/platform.ts`](../frontend/src/platform/platform.ts) | `loadConfig`, `saveConfig` |
+| `setOrbState(state, payload)` | [`state/orbMachine.ts`](../frontend/src/state/orbMachine.ts), [`state/useJarvos.ts`](../frontend/src/state/useJarvos.ts) | `OrbMachine.transition`, `useJarvos` |
+| `confirm(prompt) → yes\|no` | [`llm/intent.ts`](../frontend/src/llm/intent.ts) | `parseConfirmation` |
+
+The branching between these ops (confidence threshold, allowlist/script policy, ambiguous-skill
+disambiguation — spec §8.2/§8.3/§10) lives in `llm/intent.ts`'s `decide()`, not in any single
+op below; it's covered in its own section.
+
+---
+
+## `detectWakeWord`
+
+**Module:** [`frontend/src/audio/wakeword.ts`](../frontend/src/audio/wakeword.ts)
+
+```ts
+function wakeWordAvailable(): boolean
+function startWakeWordListener(phrase: string, lang: string, onWake: () => void): WakeWordListener
+async function checkWakeWordPhrase(phrase: string): Promise<WakeWordPhraseStatus>
+
+interface WakeWordListener { stop(): void }
+interface WakeWordPhraseStatus { supported: boolean; modelInstalled: boolean; candidates: string[] }
+```
+
+On-device, not a webview API: `startWakeWordListener` invokes the `wakeword_start` Tauri command
+([`src-tauri/src/wakeword.rs`](../src-tauri/src/wakeword.rs)), which captures the mic with `cpal`
+and runs an openWakeWord-style ONNX pipeline (melspectrogram → embedding → per-phrase classifier,
+via `ort`) locally. A detection emits the `jarvos://wake-detected` event; the listener stops
+itself on the first hit (mirrors the old recognizer's self-abort) and fires `onWake()` — no
+structured `wakeEvent` payload, same as before. `wakeWordAvailable()` is `isTauri()`: there's no
+browser-preview equivalent, so `useJarvos` never starts the listener outside the desktop app —
+the global hotkey (`Config.hotkey`) is the only activation path there.
+
+openWakeWord ships one trained model per phrase, not a phrase-independent recognizer, so only a
+fixed catalog is detectable (`SUPPORTED_PHRASES` in `wakeword.rs`). `checkWakeWordPhrase` (backed
+by `wakeword_check_phrase`) reports whether the configured `Config.wake_word` is in that catalog
+and whether its model files are installed; `Settings.tsx`'s Activation section calls it on every
+`wake_word` change and surfaces both failure modes distinctly, rather than the wake word just
+silently never firing (spec §12's open question on custom-phrase support, resolved: no). See
+[`docs/WAKEWORD.md`](WAKEWORD.md).
+
+Driven only while `OrbState === "idle"` (see `state/useJarvos.ts`'s wake-word `useEffect`).
+
+---
+
+## `startListening` / `stopListening`
+
+**Module:** [`frontend/src/audio/stt.ts`](../frontend/src/audio/stt.ts) (engine), orchestrated
+by [`frontend/src/state/useJarvos.ts`](../frontend/src/state/useJarvos.ts)
+
+```ts
+type SttEngineKind = "local" | "web-speech" | "none";
+
+interface SttEngine {
+  readonly available: boolean;
+  readonly kind: SttEngineKind;
+  start(lang: string): SttSession;
+}
+interface SttSession {
+  result: Promise<string>;
+  stop(): void;   // force end-of-speech (push-to-talk release)
+  abort(): void;  // cancel without a result
+}
+const sttEngine: SttEngine
+const sttEngineReady: Promise<void>  // resolves once the local-engine probe completes
+function sttEngineLabel(): string    // human label for Settings → About / diagnostics
+```
+
+There's no free-standing `startListening()`/`stopListening()` export — the spec op maps to
+`useJarvos`'s internal `startListening(asReply: boolean)`, which calls `sttEngine.start(lang)`
+and stores the returned `SttSession`. `stopListening()` is `SttSession.stop()`, invoked when the
+hotkey is released in push-to-talk mode or on a second summon while already listening. A silence
+timeout (`LISTEN_TIMEOUT_MS` / `AWAITING_TIMEOUT_MS`) calls `stop()` automatically. When
+`sttEngine.available` is `false`, `useJarvos` sets `awaitingTyped = true` instead and the typed
+fallback (`submitTyped`) substitutes for both ops.
+
+`sttEngine` is a composite over two concrete engines, tried in order (see `docs/STT.md`):
+
+1. **`local`** — a `LocalSttEngine` backed by the Tauri commands `stt_status`/`stt_transcribe`
+   (`src-tauri/src/stt.rs`), which shell out to a bundled `whisper.cpp` binary. Genuinely
+   on-device: audio never leaves the process. `sttEngineReady` resolves once its one-time
+   `stt_status` probe completes; `sttEngine.available`/`.kind` read the cached result
+   synchronously after that.
+2. **`web-speech`** — the pre-existing `WebSpeechSttEngine`, used only when `local` isn't
+   available.
+
+`sttEngine.kind` is `"none"` only when neither engine is available, at which point
+`sttEngine.available` is `false` and the typed-fallback path above applies.
+
+---
+
+## `transcribe`
+
+**Module:** [`frontend/src/audio/stt.ts`](../frontend/src/audio/stt.ts)
+
+```ts
+SttSession.result: Promise<string>  // "" = nothing intelligible
+```
+
+Not a standalone function — `transcribe(audio)` is folded into `SttSession`: starting a session
+*is* starting transcription, and `result` resolves with the final transcript once
+`onresult`/`onend` fire. An empty string is a legitimate result (mapped by `useJarvos` to the
+"Didn't catch that" Error state per spec §6.3, without ever calling `resolveIntent`).
+
+---
+
+## `resolveIntent`
+
+**Module:** [`frontend/src/llm/ollama.ts`](../frontend/src/llm/ollama.ts)
+
+```ts
+interface ClarifyContext {
+  question: string;   // the question JarvOS asked in Awaiting
+  original: string;    // the transcript that led to it
+}
+
+async function resolveIntent(
+  transcript: string,
+  skills: Skill[],
+  config: Config,
+  context?: ClarifyContext,
+): Promise<Intent>
+```
+
+```ts
+// frontend/src/types.ts
+interface Intent {
+  kind: "skill" | "adhoc" | "clarify" | "none";
+  skill_id: string | null;
+  action_type: ActionType | null;   // "launch_app" | "open_url" | "run_script"
+  target: string | null;
+  params: Record<string, string>;
+  confidence: number;               // 0..1
+  speech: string;                   // spoken reply on success
+  question: string | null;          // clarification question when kind = "clarify"
+}
+```
+
+Builds a system prompt embedding the enabled subset of `skills` (id/name/description/aliases/
+action_type/parameters) as the model's allowlist of invokable operations, appends the
+`ClarifyContext` turn (if resuming an Awaiting reply) and the new `transcript`, then POSTs to
+Ollama's `/api/chat` via `platform.ollamaChat` with `format: INTENT_SCHEMA` — structured JSON
+output only, never free-text parsing. `coerceIntent()` defensively re-validates every field
+against the `Intent` shape before returning. Throws if `config.model_id` is unset or Ollama
+returns no/invalid content; `useJarvos.think()` catches this and maps fetch/Ollama errors to
+"I can't reach the local model — is Ollama running?".
+
+---
+
+## Intent branching (`decide`) and `confirm`
+
+**Module:** [`frontend/src/llm/intent.ts`](../frontend/src/llm/intent.ts)
+
+```ts
+const CONFIDENCE_THRESHOLD = 0.6;
+
+function matchSkills(ref: string, skills: Skill[]): Skill[]
+function applyParams(target: string, params: Record<string, string>): string
+function decide(intent: Intent, skills: Skill[], config: Config): IntentDecision
+function parseConfirmation(text: string): "yes" | "no" | null
+```
+
+```ts
+// frontend/src/types.ts
+type IntentDecision =
+  | { type: "execute"; action_type: ActionType; target: string; params: Record<string,string>; speech: string; skill: Skill | null }
+  | { type: "clarify"; question: string }
+  | { type: "confirm"; question: string; pending: { action_type; target; params; speech; skill } }
+  | { type: "error"; message: string };
+```
+
+Pure, no I/O — this is where spec §8.2/§8.3/§10 policy lives, between `resolveIntent` and
+`executeAction`:
+
+- `kind: "none"` or `confidence < CONFIDENCE_THRESHOLD` → `clarify`.
+- `kind: "skill"` → resolves `skill_id` through `matchSkills` (id, then name, then alias);
+  zero matches → `error`, multiple matches → `clarify` ("Which one — X or Y?"), missing
+  required `SkillParameter`s → `clarify`.
+- A matched skill with `requires_confirmation: true`, or an `adhoc`/off-allowlist action, or a
+  `run_script` under `script_policy: "prompt"` → `confirm`, carrying a `pending` action for
+  `executeAction` to run once confirmed.
+- `script_policy: "off"` or `"registered_only"` (for `adhoc` scripts) → hard `error`, never
+  reaches confirmation — spec §10's "highest-risk surface" rule.
+
+`confirm(prompt) → yes|no` (spec §9) is `parseConfirmation(text)`: a regex classifier over the
+re-armed transcript, called from `useJarvos.handleTranscript` when `awaitingRef.current.mode ===
+"confirm"`. Returns `null` (neither) to re-prompt "— yes or no?" without leaving Awaiting.
+
+---
+
+## `listSkills` / `registerSkill` / `updateSkill` / `removeSkill`
+
+**Module:** [`frontend/src/platform/platform.ts`](../frontend/src/platform/platform.ts) (storage),
+[`frontend/src/screens/Settings.tsx`](../frontend/src/screens/Settings.tsx) (CRUD UI)
+
+```ts
+async function loadSkills(): Promise<Skill[]>
+async function saveSkills(skills: Skill[]): Promise<void>
+```
+
+```ts
+// frontend/src/types.ts
+interface Skill {
+  id: string;
+  name: string;
+  description: string;      // NL trigger guidance fed to the LLM
+  aliases: string[];
+  action_type: ActionType;
+  target: string;            // app id/path, URL, or script — may contain {param} placeholders
+  parameters: SkillParameter[];
+  requires_confirmation: boolean;
+  enabled: boolean;
+}
+interface SkillParameter { name: string; type: "string" | "number" | "boolean"; required: boolean }
+```
+
+There's a single persistence pair, not four ops: `listSkills()` is `loadSkills()` (Tauri
+`get_skills` command, or `localStorage["jarvos.skills"]` in browser preview; seeds
+`DEFAULT_SKILLS` — Notepad, Calculator, File Explorer — on first run). `registerSkill`,
+`updateSkill`, and `removeSkill` are all read-modify-write call sites in `Settings.tsx` around
+`persistSkills(next: Skill[])`, which calls `saveSkills` then `notifySettingsChanged()` to
+broadcast the change to the overlay window:
+
+- register: `saveDraft()` when `draft.id` is empty → `[...skills, skill]`
+- update: `saveDraft()` when editing → `skills.map(s => s.id === draft.id ? skill : s)`
+- remove: the "Remove" button → `skills.filter(x => x.id !== s.id)`
+
+`validateDraft()` enforces the uniqueness (name/alias must not clash with another skill) and
+shape rules (URL targets need `https?://`, required params must appear as `{name}` in `target`)
+before a draft becomes a `Skill`.
+
+---
+
+## `executeAction`
+
+**Module:** [`frontend/src/dispatch/dispatch.ts`](../frontend/src/dispatch/dispatch.ts), OS
+adapter in [`frontend/src/platform/platform.ts`](../frontend/src/platform/platform.ts)
+
+```ts
+const ACTION_TIMEOUT_MS = 15_000;
+
+async function executeAction(
+  actionType: ActionType,
+  target: string,
+  timeoutMs: number = ACTION_TIMEOUT_MS,
+): Promise<DispatchResult>
+```
+
+```ts
+// frontend/src/types.ts
+interface DispatchResult { ok: boolean; error?: string }
+```
+
+Takes the resolved `action_type`/`target` off an `IntentDecision.pending` (not the raw `Intent`
+— params are already substituted into `target` via `applyParams` by this point). Races
+`platform.dispatchAction(actionType, target)` against a `setTimeout` that resolves
+`{ ok: false, error: "The action timed out." }` — spec §8.3's every-action-times-out-to-Error
+guarantee. `platform.dispatchAction` is the OS-abstraction boundary: in Tauri it invokes the
+Rust `dispatch_action` command ([`src-tauri/src/main.rs`](../src-tauri/src/main.rs)); in the
+browser preview only `open_url` genuinely works (`window.open`), `launch_app`/`run_script`
+return a fixed "needs the desktop app" error.
+
+---
+
+## `speak`
+
+**Module:** [`frontend/src/audio/tts.ts`](../frontend/src/audio/tts.ts)
+
+```ts
+function ttsAvailable(): boolean
+function listVoices(): SpeechSynthesisVoice[]
+function speak(text: string, voiceName: string, lang: string): TtsPlayback
+
+interface TtsPlayback {
+  readonly level: number;  // 0..1 envelope, read every frame while Speaking
+  done: Promise<void>;
+  cancel(): void;
+}
+```
+
+Wraps `window.speechSynthesis`. `speak()` is the `playbackEnvelope` constructor from spec §9:
+`level` starts at `0.7` on `onstart`, pulses to `0.55–1.0` on each `onboundary` (word boundary)
+event, and decays by `0.08` every 33ms via `setInterval` — this is what drives the orb ring's
+Speaking-state animation (`useJarvos.levelSource()` reads `ttsRef.current?.level`). `cancel()`
+stops synthesis and resolves `done` immediately, used both for interruption (spec §8.5: user
+speaks during Speaking) and session teardown.
+
+---
+
+## `getConfig` / `setConfig`
+
+**Module:** [`frontend/src/platform/platform.ts`](../frontend/src/platform/platform.ts)
+
+```ts
+async function loadConfig(): Promise<Config>
+async function saveConfig(config: Config): Promise<void>
+```
+
+```ts
+// frontend/src/types.ts (abbreviated — see file for full field list)
+interface Config {
+  wake_word: string; wake_word_enabled: boolean; hotkey: string; push_to_talk: boolean;
+  mic_device_id: string; output_device_id: string; language: string; model_id: string;
+  tts_enabled: boolean; tts_voice: string;
+  allowlist_mode: "strict" | "prompt";
+  script_policy: "registered_only" | "prompt" | "off";
+  reduced_motion_override: "auto" | "on" | "off";
+  onboarding_completed: boolean;
+}
+```
+
+`getConfig()` is `loadConfig()` — Tauri `get_config` command, or `localStorage["jarvos.config"]`
+in browser preview — always normalized against `DEFAULT_CONFIG` (`{ ...DEFAULT_CONFIG, ...raw
+}`) so new fields backfill silently on upgrade. `setConfig(patch)` in the spec is a **whole-object
+replace** in the implementation, not a partial patch: `saveConfig(config: Config)` persists the
+full object. The patch semantics live one layer up, in `Settings.tsx`'s `set(key, value)` /
+`persist(next)`, which spread the change onto the current `cfg` before calling `saveConfig`.
+Every write also calls `notifySettingsChanged()` (Tauri event `jarvos://settings-changed`, or a
+`localStorage` ping) so the overlay window's `useJarvos` picks it up via `onSettingsChanged` →
+`reloadSettings()`.
+
+---
+
+## `setOrbState`
+
+**Module:** [`frontend/src/state/orbMachine.ts`](../frontend/src/state/orbMachine.ts) (state),
+[`frontend/src/state/useJarvos.ts`](../frontend/src/state/useJarvos.ts) (payload/binding)
+
+```ts
+type OrbState = "idle" | "wake" | "listening" | "thinking" | "executing"
+              | "speaking" | "success" | "error" | "awaiting";
+
+class OrbMachine {
+  get state(): OrbState;
+  subscribe(fn: (state: OrbState) => void): () => void;
+  transition(to: OrbState): boolean;  // false + no-op if illegal per EXITS table
+  dismiss(): boolean;                 // any state → idle (Esc / click-away, §8.5)
+}
+```
+
+`OrbMachine` enforces the spec §6.2/§8.1 transition table (`EXITS`) verbatim and carries no
+payload itself — it's a pure state machine over `OrbState`. The `payload` half of
+`setOrbState(state, payload)` (captions, echoed transcript, mic-unavailable message) is carried
+alongside each `machine.transition(...)` call as ordinary React state in `useJarvos`
+(`setCaption`, `setEcho`, `setMicUnavailable`, `setAwaitingTyped`) — see e.g. `toError()`,
+`toSuccess()`, `runPending()`, `applyDecision()`. `OrbCanvas`/`Orb.tsx` subscribe to both the
+`orb` state and these payload fields to render.
+
+---
+
+## Config/skill storage backend (Tauri commands)
+
+**Module:** [`src-tauri/src/main.rs`](../src-tauri/src/main.rs)
+
+Underlies `getConfig`/`setConfig`/`listSkills`/register-update-removeSkill and `resolveIntent`
+when running under the desktop shell (`platform.isTauri()`):
+
+| Command | Rust fn | Called from |
+| --- | --- | --- |
+| `get_config` / `set_config` | `get_config` / `set_config` | `platform.loadConfig` / `saveConfig` |
+| `get_skills` / `set_skills` | `get_skills` / `set_skills` | `platform.loadSkills` / `saveSkills` |
+| `dispatch_action` | `dispatch_action` | `platform.dispatchAction` (backs `executeAction`) |
+| `ollama_get` / `ollama_post` | `ollama_get` / `ollama_post` | `platform.ollamaListModels` / `ollamaChat` (backs `resolveIntent`) |
+| `hide_overlay` / `open_settings` / `register_hotkey` | same | `platform.hideOverlay` / `openSettingsWindow` / `applyHotkey` |
+| `stt_status` / `stt_transcribe` | `stt::stt_status` / `stt::stt_transcribe` (`src-tauri/src/stt.rs`) | `audio/stt.ts`'s `LocalSttEngine` (backs `sttEngine`/`sttEngineReady`) |
+| `tts_status` / `tts_speak` | `tts::tts_status` / `tts::tts_speak` (`src-tauri/src/tts.rs`) | `audio/tts.ts`'s `LocalTtsEngine` (backs `ttsEngineKind`/`ttsEngineReady`) |
+
+`get_config`/`get_skills`/`set_config`/`set_skills` persist to `config.json`/`skills.json` via
+`storage::read_json`/`write_json`; `dispatch_action` fans out to `os::adapter()`'s
+`launch_app`/`open_url`/`run_script`; `ollama_get`/`ollama_post` reject any `base_url` that
+isn't `127.0.0.1`/`localhost`/`::1` (`ensure_local`) — the enforcement point for spec §1's
+zero-network-egress claim. In the browser preview (`!isTauri()`), config/skills fall back to
+`localStorage` and `dispatch_action`/Ollama calls go straight to `fetch` — see each op's section
+above.
+
+`stt_status` reports `{ available, engine, detail }` by checking whether a `whisper-cli`
+binary and GGML model exist (bundled resources, or `JARVOS_WHISPER_BIN`/`JARVOS_WHISPER_MODEL`
+overrides) — no process is spawned just to check. `stt_transcribe` takes the 16kHz mono PCM
+bytes the webview already resampled, wraps them in a WAV header, runs `whisper-cli` against the
+temp file, and deletes that temp file immediately after (win or lose) before returning the
+transcript — see `docs/STT.md`.
+
+`tts_status` reports `{ available, engine, detail }` the same way, checking for a `piper`
+binary plus a `<voice>.onnx`/`<voice>.onnx.json` pair (bundled resources, or
+`JARVOS_PIPER_BIN`/`JARVOS_PIPER_MODEL` overrides). `tts_speak` takes the reply text, runs
+`piper` against a temp WAV file, reads the synthesized audio back into memory, deletes the
+temp file immediately after (win or lose), and returns the raw WAV bytes for the webview to
+play from a `Blob` — used only when the webview itself has no offline voice to speak with —
+see `docs/TTS.md`.

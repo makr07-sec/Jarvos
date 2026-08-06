@@ -8,9 +8,9 @@ import { DEFAULT_CONFIG } from "../types";
 import { OrbMachine } from "./orbMachine";
 import { decide, parseConfirmation } from "../llm/intent";
 import { resolveIntent, type ClarifyContext } from "../llm/ollama";
-import { executeAction } from "../dispatch/dispatch";
+import { ACTION_TIMEOUT_MS, executeAction } from "../dispatch/dispatch";
 import { startMicMonitor, MicUnavailableError, type MicMonitor } from "../audio/mic";
-import { sttEngine, type SttSession } from "../audio/stt";
+import { sttEngine, sttEngineReady, type SttSession } from "../audio/stt";
 import { speak, type TtsPlayback } from "../audio/tts";
 import { startWakeWordListener, wakeWordAvailable, type WakeWordListener } from "../audio/wakeword";
 import {
@@ -18,6 +18,8 @@ import {
   isTauri,
   loadConfig,
   loadSkills,
+  logToFile,
+  notifyFailure,
   onSettingsChanged,
   onShellEvent,
 } from "../platform/platform";
@@ -75,6 +77,10 @@ export function useJarvos(): JarvosView & JarvosActions {
   const [awaitingTyped, setAwaitingTyped] = useState(false);
   const [config, setConfig] = useState<Config>(DEFAULT_CONFIG);
   const [skills, setSkills] = useState<Skill[]>([]);
+  // Bumped once the local-engine availability probe resolves, purely to
+  // force a re-render — `typedFallback` below reads `sttEngine.available`
+  // fresh each render rather than being derived state itself.
+  const [, setSttReadyTick] = useState(0);
 
   const configRef = useRef(config);
   const skillsRef = useRef(skills);
@@ -91,6 +97,10 @@ export function useJarvos(): JarvosView & JarvosActions {
   useEffect(() => {
     machine.subscribe(setOrb);
   }, [machine]);
+
+  useEffect(() => {
+    void sttEngineReady.then(() => setSttReadyTick((n) => n + 1));
+  }, []);
 
   const after = useCallback((ms: number, fn: () => void) => {
     const session = sessionRef.current;
@@ -171,6 +181,8 @@ export function useJarvos(): JarvosView & JarvosActions {
       machine.transition("error");
       setCaption(message);
       setEcho("");
+      if (isTauri()) void notifyFailure(message);
+      if (isTauri()) void logToFile(message);
       if (configRef.current.tts_enabled) {
         // Spoken so a hands-free failure is never silent; the orb stays in the
         // red Error state (Speaking is reserved for successful replies).
@@ -209,7 +221,7 @@ export function useJarvos(): JarvosView & JarvosActions {
       if (pending.action_type === "run_script") setCaption(`Running ${label}…`);
       setEcho("");
       const session = sessionRef.current;
-      void executeAction(pending.action_type, pending.target).then((result) => {
+      void executeAction(pending.action_type, pending.target, ACTION_TIMEOUT_MS, pending.skill?.id).then((result) => {
         if (sessionRef.current !== session) return;
         if (!result.ok) {
           toError(result.error ?? "That didn't work.");

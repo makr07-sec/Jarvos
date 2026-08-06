@@ -8,6 +8,7 @@ on:
     paths:
       - "frontend/package-lock.json"
       - "backend/pyproject.toml"
+      - "src-tauri/Cargo.lock"
 
 jobs:
   frontend-audit:
@@ -24,7 +25,9 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      - run: npm audit --audit-level=high || true
+      - name: npm audit (high+ severity)
+        continue-on-error: true
+        run: npm audit --audit-level=high
 
   backend-audit:
     name: pip-audit (backend, optional)
@@ -38,4 +41,24 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install --upgrade pip pip-audit
-      - run: pip-audit --desc || true
+      - name: pip-audit
+        continue-on-error: true
+        run: pip-audit --desc
+
+  rust-audit:
+    name: cargo audit (src-tauri)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src-tauri
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: cargo audit
+        continue-on-error: true
+        run: |
+          cargo install cargo-audit --locked
+          cargo audit

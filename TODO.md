@@ -38,6 +38,10 @@ Everything the build can't do for you, in the order you'll hit it.
       came with the template but the product is desktop-only. Leave them dormant or strip them
       (and their workflows) — your call.
 - [ ] `MASTERPROMPT.md` shows as deleted in `git status` — commit that deletion or restore it.
+- [ ] **Fill `docs/IMPRINT.md`**: still a placeholder draft (`[Full legal name…]`, `[Address…]`, etc.)
+      with an unchecked "Open items before this can ship" list. Supply your real operator legal
+      name, address, jurisdiction, and contact email before the landing-site footer can honestly
+      link it — don't invent these.
 
 ## 4. Commit & release
 
@@ -45,9 +49,25 @@ Everything the build can't do for you, in the order you'll hit it.
       then PR → `main`. Conventional Commits — semantic-release cuts the tag.
 - [ ] First push to `main` triggers `release.yml` → tag → `desktop-release.yml` builds
       Tauri bundles. **Rust compiles for the first time in CI there** — watch that run.
+- [ ] **Add updater signing secrets** (required — `tauri-plugin-updater` is wired in and
+      `desktop-release.yml` already reads these): repo Settings → Secrets and variables →
+      Actions → add `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+      Keypair is already generated at `.keys-tmp/jarvos-updater.key` (+ `.key.pub`), gitignored;
+      the public key is already pasted into `src-tauri/tauri.conf.json`. The key has no
+      password — set the secret's value to empty. Once both secrets are saved, delete or
+      relocate `.keys-tmp/` (it holds the only copy of the private key outside GitHub).
 - [ ] Optional: **Windows code-signing cert** (and macOS notarization if you ever build mac)
       → CI secrets, per `docs/DEPLOYMENT.md`. Unsigned bundles are fine for personal use;
-      SmartScreen will warn.
+      SmartScreen will warn. Manual steps:
+      - [ ] Buy/obtain a code-signing `.pfx` cert (e.g. from a CA, or export one you already
+            own) — need the file + its export password.
+      - [ ] Base64-encode it (PowerShell):
+            `[Convert]::ToBase64String([IO.File]::ReadAllBytes("cert.pfx")) | Set-Content cert.b64`
+      - [ ] Repo → Settings → Secrets and variables → Actions → add secret `WINDOWS_CERT`,
+            value = contents of `cert.b64`.
+      - [ ] Add secret `WINDOWS_CERT_PASSWORD` = the `.pfx` export password.
+      - [ ] Delete `cert.b64` / `cert.pfx` locally once secrets are saved (don't commit them).
+            `desktop-release.yml` already reads both — nothing else to wire up.
 - [ ] Skip Android/iOS secrets (`ANDROID_KEYSTORE`, `PLAY_JSON_KEY_FILE`, …) unless you decide
       to ship mobile after all.
 

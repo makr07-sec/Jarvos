@@ -8,7 +8,16 @@ dashboards, running registered scripts — while speaking a reply back. The core
 no telemetry, no chat log, no history.
 
 Spec: [`handoff/JarvOS-spec.md`](handoff/JarvOS-spec.md) · Design:
-[`handoff/Design/`](handoff/Design/) — one orb, nine states, zero clutter.
+[`handoff/Design/`](handoff/Design/) — one orb, nine states, zero clutter. Using it day
+to day? See the [User Guide](docs/USER_GUIDE.md). Privacy:
+[`PRIVACY.md`](PRIVACY.md) · Security: [`SECURITY.md`](SECURITY.md) · Community:
+[`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
+
+![JarvOS orb states — all 9 real, captured live from the running app: Idle, Wake, Listening, Thinking, Executing, Speaking, Success, Error, and Awaiting, each with its own color and motion signature](docs/media/orb-states-screenshot.png)
+
+_[Watch a full voice-loop run](docs/media/orb-demo.webm) (wake → listening → thinking →
+executing → speaking → success, plus a clarify and a rejected command) · individual state
+captures live in [`docs/media/`](docs/media/) (`orb-idle.png`, `orb-wake.png`, …)._
 
 ## How it works
 
@@ -63,7 +72,7 @@ frontend/    shared Vite/React/TS SPA — orb renderer, state machine, voice pip
 src-tauri/   Tauri 2 shell — tray daemon, global hotkey, overlay/settings windows, OS dispatch
 handoff/     product spec + design references (source of truth)
 backend/     OPTIONAL FastAPI scaffold from the template — unused; JarvOS is fully local
-docs/        architecture, runbook, deployment
+docs/        architecture, runbook, deployment, user guide
 ```
 
 ## Release model

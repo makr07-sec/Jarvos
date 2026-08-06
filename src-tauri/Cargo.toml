@@ -10,12 +10,27 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-single-instance = "2"
 tauri-plugin-global-shortcut = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Audit-log timestamps only (storage::append_audit_log).
+chrono = "0.4"
 # Local Ollama proxy (plain HTTP to 127.0.0.1 — no TLS needed, keeps the
 # webview CSP closed and avoids Ollama CORS restrictions).
 reqwest = { version = "0.12", default-features = false, features = ["json"] }
+tauri-plugin-log = "2.9.0"
+log = "0.4.33"
+# On-device wake-word engine (src-tauri/src/wakeword.rs): cpal captures the
+# mic, ort runs the openWakeWord ONNX pipeline. ort has no stable 2.x release
+# yet, so it's pinned to an exact rc rather than left as a caret range.
+cpal = "0.18"
+ort = "=2.0.0-rc.13"
 
 [features]
 # Enabled by tauri CLI; do not change manually.

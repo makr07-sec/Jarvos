@@ -1,0 +1,115 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import Settings from "./Settings";
+
+vi.mock("../platform/platform", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../platform/platform")>();
+  return {
+    ...actual,
+    ollamaListModels: vi.fn().mockResolvedValue(["llama3"]),
+  };
+});
+
+class FakeAnalyser {
+  fftSize = 512;
+  smoothingTimeConstant = 0.6;
+  connect() {}
+  getByteTimeDomainData() {}
+}
+
+class FakeAudioContext {
+  createMediaStreamSource() {
+    return { connect() {} };
+  }
+  createAnalyser() {
+    return new FakeAnalyser();
+  }
+  close() {
+    return Promise.resolve();
+  }
+}
+
+beforeEach(() => {
+  window.localStorage.clear();
+  (window as unknown as { AudioContext: unknown }).AudioContext = FakeAudioContext;
+  Object.defineProperty(navigator, "mediaDevices", {
+    configurable: true,
+    value: {
+      getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop: vi.fn() }] }),
+      enumerateDevices: vi.fn().mockResolvedValue([]),
+    },
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+});
+
+describe("Settings — first-run onboarding", () => {
+  it("shows the 3-step onboarding modal on first launch, with no dismissible checklist", async () => {
+    render(<Settings />);
+    expect(await screen.findByRole("dialog")).toBeDefined();
+    expect(screen.getByText("Get started (1 of 3)")).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Got it, don't show this again" })).toBeNull();
+  });
+
+  it("does not show the modal once onboarding_completed is already true", async () => {
+    window.localStorage.setItem("jarvos.config", JSON.stringify({ onboarding_completed: true }));
+    render(<Settings />);
+    await screen.findByRole("heading", { level: 1, name: /JarvOS Settings/ });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("gates completion on all 3 steps and persists onboarding_completed only once all are done", async () => {
+    // Start with no skills so the starter-skill step isn't already satisfied by the seeded defaults.
+    window.localStorage.setItem("jarvos.skills", JSON.stringify([]));
+    render(<Settings />);
+
+    const dialog = await screen.findByRole("dialog");
+    const modelSelect = await screen.findByLabelText("Onboarding model");
+    await waitFor(() => expect(within(dialog).getByRole("option", { name: "llama3" })).toBeDefined());
+    fireEvent.change(modelSelect, { target: { value: "llama3" } });
+
+    // Finish isn't reachable/enabled yet — still on step 1.
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByText("Get started (2 of 3)")).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "Test microphone" }));
+    await screen.findByRole("button", { name: "Microphone verified" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByText("Get started (3 of 3)")).toBeDefined();
+
+    const finishBefore = screen.getByRole("button", { name: "Finish" });
+    expect(finishBefore).toHaveProperty("disabled", true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Enable a starter skill" }));
+    await screen.findByRole("button", { name: "Starter skill enabled" });
+
+    const finish = screen.getByRole("button", { name: "Finish" });
+    expect(finish).toHaveProperty("disabled", false);
+    fireEvent.click(finish);
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => {
+      const saved = JSON.parse(window.localStorage.getItem("jarvos.config") ?? "{}");
+      expect(saved.onboarding_completed).toBe(true);
+    });
+  });
+
+  it("supports Back navigation without losing already-completed step state", async () => {
+    render(<Settings />);
+    const dialog = await screen.findByRole("dialog");
+    const modelSelect = await screen.findByLabelText("Onboarding model");
+    await waitFor(() => expect(within(dialog).getByRole("option", { name: "llama3" })).toBeDefined());
+    fireEvent.change(modelSelect, { target: { value: "llama3" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByText("Get started (2 of 3)")).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByText("Get started (1 of 3)")).toBeDefined();
+    expect(screen.getByText(/✓ Pick a model/)).toBeDefined();
+  });
+});

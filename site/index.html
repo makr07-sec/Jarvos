@@ -1,0 +1,1161 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+
+    <title>JarvOS — a local-first desktop voice assistant that lives in one orb</title>
+    <meta
+      name="description"
+      content="JarvOS is a local-first desktop voice assistant whose entire interface is a single reactive orb. Speech, reasoning, and actions run entirely on your machine — zero network egress, no telemetry, no history. Download for Windows, macOS, and Linux."
+    />
+    <meta name="theme-color" content="#050608" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#eef3f7" media="(prefers-color-scheme: light)" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="canonical" href="https://makr07-sec.github.io/Jarvos/" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="JarvOS" />
+    <meta property="og:title" content="JarvOS — one orb, nine states, zero clutter" />
+    <meta
+      property="og:description"
+      content="A local-first desktop voice assistant whose entire interface is a single living orb. On-device speech, reasoning, and action dispatch. No cloud, no telemetry, no history."
+    />
+    <meta property="og:url" content="https://makr07-sec.github.io/Jarvos/" />
+    <meta property="og:image" content="https://makr07-sec.github.io/Jarvos/og-image.png" />
+    <meta property="og:image:alt" content="The JarvOS orb — a luminous cyan plasma sphere on near-black." />
+
+    <!-- Twitter card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="JarvOS — one orb, nine states, zero clutter" />
+    <meta
+      name="twitter:description"
+      content="A local-first desktop voice assistant whose entire interface is a single living orb. Everything runs on-device — zero network egress."
+    />
+    <meta name="twitter:image" content="https://makr07-sec.github.io/Jarvos/og-image.png" />
+
+    <!-- Self-hosted inline SVG favicon (no third-party requests) -->
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3CradialGradient id='g' cx='38%25' cy='32%25' r='70%25'%3E%3Cstop offset='0' stop-color='%23eafdff'/%3E%3Cstop offset='0.5' stop-color='%235fe3f0'/%3E%3Cstop offset='0.85' stop-color='%231577b5'/%3E%3Cstop offset='1' stop-color='%230d4f7a'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='7' fill='%23050608'/%3E%3Ccircle cx='16' cy='16' r='9' fill='url(%23g)'/%3E%3C/svg%3E"
+    />
+
+    <style>
+      /* ---- design tokens (from handoff/Design) ---- */
+      :root {
+        --cyan: #5fe3f0;
+        --cyan-mid: #29b6d8;
+        --cyan-deep: #1577b5;
+        --indigo: #7c5cf0;
+        --amber: #f5b24a;
+        --green: #40dc8c;
+        --red: #e85656;
+
+        --font-display: "Space Grotesk", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+        --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas,
+          monospace;
+
+        --maxw: 960px;
+
+        /* hero orb, themed per state via JS */
+        --orb-c1: #bfeef5;
+        --orb-c2: #3fb4cf;
+        --orb-c3: #1a6c9e;
+        --orb-glow: 41, 182, 216;
+        --orb-spin: 9s;
+      }
+
+      /* dark (signature) */
+      :root,
+      :root[data-theme="dark"] {
+        --bg-0: #050608;
+        --bg-1: #070a0e;
+        --bg-2: #0c121a;
+        --panel: rgba(255, 255, 255, 0.02);
+        --panel-brd: rgba(255, 255, 255, 0.08);
+        --panel-brd-hi: rgba(95, 227, 240, 0.28);
+        --text-hi: #eaf1f6;
+        --text: #c2cad4;
+        --text-mid: #8b94a0;
+        --text-dim: #7d8794;
+        --text-faint: #566070;
+        --accent: var(--cyan);
+      }
+
+      /* light (legible variant; orb stays luminous) */
+      :root[data-theme="light"] {
+        --bg-0: #eef3f7;
+        --bg-1: #e7edf2;
+        --bg-2: #dde6ee;
+        --panel: rgba(12, 26, 40, 0.03);
+        --panel-brd: rgba(12, 40, 66, 0.12);
+        --panel-brd-hi: rgba(21, 119, 181, 0.4);
+        --text-hi: #0d1a24;
+        --text: #33424f;
+        --text-mid: #5a6b78;
+        --text-dim: #6b7a86;
+        --text-faint: #8593a0;
+        --accent: var(--cyan-deep);
+      }
+
+      @media (prefers-color-scheme: light) {
+        :root:not([data-theme]) {
+          --bg-0: #eef3f7;
+          --bg-1: #e7edf2;
+          --bg-2: #dde6ee;
+          --panel: rgba(12, 26, 40, 0.03);
+          --panel-brd: rgba(12, 40, 66, 0.12);
+          --panel-brd-hi: rgba(21, 119, 181, 0.4);
+          --text-hi: #0d1a24;
+          --text: #33424f;
+          --text-mid: #5a6b78;
+          --text-dim: #6b7a86;
+          --text-faint: #8593a0;
+          --accent: var(--cyan-deep);
+        }
+      }
+
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      body {
+        font-family: var(--font-mono);
+        color: var(--text);
+        background: radial-gradient(130% 90% at 50% -8%, var(--bg-2) 0%, var(--bg-1) 46%, var(--bg-0) 100%);
+        background-attachment: fixed;
+        min-height: 100vh;
+        -webkit-font-smoothing: antialiased;
+        line-height: 1.6;
+        overflow-x: hidden;
+      }
+
+      ::selection {
+        background: rgba(95, 227, 240, 0.25);
+      }
+
+      a {
+        color: var(--accent);
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+
+      .wrap {
+        max-width: var(--maxw);
+        margin: 0 auto;
+        padding: 0 24px;
+      }
+
+      .mono-label {
+        font-family: var(--font-mono);
+        font-size: 11px;
+        letter-spacing: 0.24em;
+        text-transform: uppercase;
+        color: var(--cyan-mid);
+      }
+
+      h2 {
+        font-family: var(--font-display);
+        font-weight: 600;
+        font-size: clamp(26px, 4vw, 34px);
+        letter-spacing: -0.01em;
+        color: var(--text-hi);
+      }
+
+      /* ---- ambient nebula ---- */
+      .nebula {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 0;
+        background:
+          radial-gradient(38% 46% at 22% 20%, rgba(41, 182, 216, 0.1), transparent 70%),
+          radial-gradient(42% 52% at 82% 78%, rgba(40, 90, 200, 0.09), transparent 70%);
+        animation: drift 22s ease-in-out infinite;
+      }
+      :root[data-theme="light"] .nebula {
+        opacity: 0.5;
+      }
+      @keyframes drift {
+        0%,
+        100% {
+          transform: translate(0, 0);
+        }
+        50% {
+          transform: translate(2.4%, -2%);
+        }
+      }
+
+      /* ---- header ---- */
+      header.top {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        backdrop-filter: blur(10px);
+        background: color-mix(in srgb, var(--bg-0) 72%, transparent);
+        border-bottom: 1px solid var(--panel-brd);
+      }
+      .top-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 58px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+      }
+      .brand-dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: var(--cyan);
+        box-shadow: 0 0 10px rgba(95, 227, 240, 0.9);
+        animation: pulse 6s ease-in-out infinite;
+      }
+      @keyframes pulse {
+        0%,
+        100% {
+          opacity: 0.45;
+        }
+        50% {
+          opacity: 1;
+        }
+      }
+      .brand-name {
+        font-size: 13px;
+        letter-spacing: 0.32em;
+        color: var(--text-hi);
+      }
+      .top-links {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        font-size: 12.5px;
+      }
+      .top-links a {
+        color: var(--text-mid);
+        letter-spacing: 0.04em;
+      }
+      .top-links a:hover {
+        color: var(--text-hi);
+        text-decoration: none;
+      }
+      .theme-toggle {
+        background: transparent;
+        border: 1px solid var(--panel-brd);
+        border-radius: 999px;
+        color: var(--text-mid);
+        font-family: var(--font-mono);
+        font-size: 12px;
+        padding: 5px 12px;
+        cursor: pointer;
+        letter-spacing: 0.06em;
+      }
+      .theme-toggle:hover {
+        color: var(--text-hi);
+        border-color: var(--panel-brd-hi);
+      }
+
+      section {
+        position: relative;
+        z-index: 1;
+      }
+
+      /* ---- hero ---- */
+      .hero {
+        padding: 72px 0 40px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+      }
+      .orb-stage {
+        position: relative;
+        width: 260px;
+        height: 260px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 30px;
+      }
+      .orb-halo {
+        position: absolute;
+        width: 260px;
+        height: 260px;
+        border-radius: 50%;
+        background: radial-gradient(
+          circle,
+          rgba(var(--orb-glow), 0.45) 0%,
+          rgba(var(--orb-glow), 0.12) 45%,
+          transparent 70%
+        );
+        filter: blur(22px);
+        animation: glow 6s ease-in-out infinite;
+        transition: background 0.9s ease;
+      }
+      @keyframes glow {
+        0%,
+        100% {
+          opacity: 0.5;
+        }
+        50% {
+          opacity: 1;
+        }
+      }
+      .ring {
+        position: absolute;
+        border-radius: 50%;
+        border: 1px solid rgba(var(--orb-glow), 0.28);
+        transition: border-color 0.9s ease;
+      }
+      .ring.r1 {
+        width: 208px;
+        height: 208px;
+        border-top-color: rgba(var(--orb-glow), 0.72);
+        border-right-color: rgba(var(--orb-glow), 0.05);
+        animation: spin var(--orb-spin) linear infinite;
+      }
+      .ring.r2 {
+        width: 182px;
+        height: 182px;
+        border-color: rgba(var(--orb-glow), 0.1);
+        border-bottom-color: rgba(var(--orb-glow), 0.4);
+        animation: spinr calc(var(--orb-spin) * 1.45) linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @keyframes spinr {
+        to {
+          transform: rotate(-360deg);
+        }
+      }
+      .orb-core {
+        position: relative;
+        width: 148px;
+        height: 148px;
+        border-radius: 50%;
+        background: radial-gradient(
+          circle at 38% 32%,
+          var(--orb-c1) 0%,
+          var(--orb-c2) 52%,
+          var(--orb-c3) 100%
+        );
+        box-shadow:
+          0 0 60px rgba(var(--orb-glow), 0.6),
+          inset 0 0 40px rgba(255, 255, 255, 0.22),
+          inset -8px -10px 30px rgba(13, 79, 122, 0.55);
+        animation: breathe 6s ease-in-out infinite;
+        transition:
+          background 0.9s ease,
+          box-shadow 0.9s ease;
+      }
+      .orb-core::after {
+        content: "";
+        position: absolute;
+        top: 18px;
+        left: 26px;
+        width: 44px;
+        height: 30px;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(255, 255, 255, 0.85), transparent 70%);
+        filter: blur(3px);
+      }
+      @keyframes breathe {
+        0%,
+        100% {
+          transform: scale(1);
+        }
+        50% {
+          transform: scale(1.05);
+        }
+      }
+      /* state-specific motion */
+      .orb-stage[data-state="thinking"] {
+        --orb-spin: 2.6s;
+      }
+      .orb-stage[data-state="executing"] {
+        --orb-spin: 1.4s;
+      }
+      .orb-stage[data-state="success"] .orb-core {
+        animation: bloom 1.2s ease-out;
+      }
+      @keyframes bloom {
+        0% {
+          transform: scale(0.94);
+          filter: brightness(1);
+        }
+        45% {
+          transform: scale(1.09);
+          filter: brightness(1.4);
+        }
+        100% {
+          transform: scale(1);
+          filter: brightness(1);
+        }
+      }
+
+      .hero-caption {
+        font-family: var(--font-mono);
+        font-size: 13px;
+        letter-spacing: 0.18em;
+        color: var(--text-hi);
+        min-height: 20px;
+        margin-bottom: 26px;
+        transition: opacity 0.2s ease;
+      }
+      .hero h1 {
+        font-family: var(--font-display);
+        font-weight: 600;
+        font-size: clamp(34px, 6vw, 54px);
+        line-height: 1.04;
+        letter-spacing: -0.02em;
+        max-width: 680px;
+        color: var(--text-hi);
+      }
+      .hero .lede {
+        margin-top: 22px;
+        font-size: clamp(15px, 2.2vw, 17.5px);
+        line-height: 1.65;
+        color: var(--text-mid);
+        max-width: 560px;
+      }
+      .hero .lede strong {
+        color: var(--text-hi);
+        font-weight: 500;
+      }
+
+      .cta-row {
+        margin-top: 34px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 13px;
+        justify-content: center;
+        align-items: center;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        font-family: var(--font-mono);
+        font-size: 13.5px;
+        letter-spacing: 0.03em;
+        padding: 12px 20px;
+        border-radius: 10px;
+        cursor: pointer;
+        border: 1px solid transparent;
+        transition:
+          transform 0.12s ease,
+          background 0.2s ease,
+          border-color 0.2s ease;
+      }
+      .btn:hover {
+        text-decoration: none;
+        transform: translateY(-1px);
+      }
+      .btn-primary {
+        background: linear-gradient(135deg, var(--cyan) 0%, var(--cyan-deep) 100%);
+        color: #04141c;
+        font-weight: 500;
+        box-shadow: 0 0 30px rgba(41, 182, 216, 0.35);
+      }
+      .btn-ghost {
+        background: var(--panel);
+        border-color: var(--panel-brd);
+        color: var(--text-hi);
+      }
+      .btn-ghost:hover {
+        border-color: var(--panel-brd-hi);
+      }
+      .btn small {
+        opacity: 0.7;
+        font-size: 11px;
+      }
+
+      /* ---- generic section spacing ---- */
+      .section-pad {
+        padding: 64px 0;
+      }
+      .section-head {
+        display: flex;
+        align-items: baseline;
+        gap: 14px;
+        margin-bottom: 26px;
+      }
+      .section-head .num {
+        font-family: var(--font-mono);
+        font-size: 13px;
+        color: var(--cyan-mid);
+      }
+      .divider {
+        height: 1px;
+        background: linear-gradient(90deg, transparent, var(--panel-brd), transparent);
+      }
+
+      /* ---- nine states grid ---- */
+      .states {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+        gap: 12px;
+      }
+      .state-card {
+        border: 1px solid var(--panel-brd);
+        border-radius: 12px;
+        background: var(--panel);
+        padding: 16px;
+        display: flex;
+        gap: 13px;
+        align-items: flex-start;
+      }
+      .swatch {
+        flex: none;
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        margin-top: 2px;
+        box-shadow: 0 0 16px -2px currentColor;
+      }
+      .state-card h3 {
+        font-family: var(--font-display);
+        font-weight: 600;
+        font-size: 15px;
+        color: var(--text-hi);
+        margin-bottom: 2px;
+      }
+      .state-card p {
+        font-size: 12.5px;
+        line-height: 1.5;
+        color: var(--text-mid);
+      }
+      .state-card .hue {
+        font-family: var(--font-mono);
+        font-size: 10px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--text-faint);
+        margin-top: 5px;
+      }
+
+      /* ---- promise cards ---- */
+      .promise-lede {
+        max-width: 640px;
+        font-size: 16px;
+        line-height: 1.7;
+        color: var(--text);
+        margin-bottom: 28px;
+      }
+      .promise-lede em {
+        color: var(--cyan);
+        font-style: normal;
+      }
+      .promises {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 16px;
+      }
+      .promise {
+        border: 1px solid var(--panel-brd);
+        border-radius: 14px;
+        background: var(--panel);
+        padding: 22px;
+      }
+      .promise .icon {
+        font-size: 20px;
+        margin-bottom: 12px;
+        line-height: 1;
+      }
+      .promise h3 {
+        font-family: var(--font-display);
+        font-weight: 600;
+        font-size: 16px;
+        color: var(--text-hi);
+        margin-bottom: 7px;
+      }
+      .promise p {
+        font-size: 13.5px;
+        line-height: 1.6;
+        color: var(--text-mid);
+      }
+
+      /* ---- downloads ---- */
+      .dl-meta {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 24px;
+        font-size: 13px;
+        color: var(--text-mid);
+      }
+      .badge {
+        font-family: var(--font-mono);
+        font-size: 11.5px;
+        letter-spacing: 0.08em;
+        padding: 4px 11px;
+        border-radius: 999px;
+        border: 1px solid var(--panel-brd-hi);
+        background: rgba(41, 182, 216, 0.08);
+        color: var(--cyan);
+      }
+      .dl-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 16px;
+      }
+      .dl-card {
+        border: 1px solid var(--panel-brd);
+        border-radius: 14px;
+        background: var(--panel);
+        padding: 22px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .dl-card.recommended {
+        border-color: var(--panel-brd-hi);
+        box-shadow: 0 0 34px -12px rgba(41, 182, 216, 0.5);
+      }
+      .dl-card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .dl-os {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .dl-os .glyph {
+        font-size: 18px;
+      }
+      .dl-os h3 {
+        font-family: var(--font-display);
+        font-weight: 600;
+        font-size: 17px;
+        color: var(--text-hi);
+      }
+      .dl-tag {
+        font-family: var(--font-mono);
+        font-size: 10px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--cyan-mid);
+      }
+      .dl-primary {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        font-family: var(--font-mono);
+        font-size: 13px;
+        padding: 11px 16px;
+        border-radius: 9px;
+        background: rgba(41, 182, 216, 0.12);
+        border: 1px solid var(--panel-brd-hi);
+        color: var(--cyan);
+        cursor: pointer;
+        transition: background 0.2s ease;
+      }
+      .dl-primary:hover {
+        background: rgba(41, 182, 216, 0.2);
+        text-decoration: none;
+      }
+      .dl-primary[aria-disabled="true"] {
+        opacity: 0.5;
+        pointer-events: none;
+        color: var(--text-mid);
+        border-color: var(--panel-brd);
+        background: transparent;
+      }
+      .dl-alts {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        font-size: 12px;
+      }
+      .dl-alts a {
+        color: var(--text-mid);
+      }
+      .dl-alts a:hover {
+        color: var(--text-hi);
+      }
+      .dl-note {
+        font-size: 12px;
+        color: var(--text-faint);
+        line-height: 1.5;
+      }
+      .dl-hint {
+        margin-top: 18px;
+        font-size: 12.5px;
+        color: var(--text-faint);
+      }
+
+      /* ---- footer ---- */
+      footer {
+        position: relative;
+        z-index: 1;
+        border-top: 1px solid var(--panel-brd);
+        padding: 32px 0 48px;
+        margin-top: 40px;
+      }
+      .foot-inner {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px 26px;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .foot-inner .note {
+        font-size: 12px;
+        color: var(--text-faint);
+        letter-spacing: 0.06em;
+      }
+      .foot-links {
+        display: flex;
+        gap: 18px;
+        font-size: 12.5px;
+      }
+      .foot-links a {
+        color: var(--text-mid);
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .nebula,
+        .orb-halo,
+        .ring,
+        .orb-core,
+        .brand-dot {
+          animation: none !important;
+        }
+        html {
+          scroll-behavior: auto;
+        }
+      }
+
+      @media (max-width: 560px) {
+        .top-links a.hide-sm {
+          display: none;
+        }
+        .section-pad {
+          padding: 48px 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="nebula" aria-hidden="true"></div>
+
+    <header class="top">
+      <div class="wrap top-inner">
+        <div class="brand">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <span class="brand-name">JARVOS</span>
+        </div>
+        <nav class="top-links">
+          <a href="#states" class="hide-sm">The orb</a>
+          <a href="#local-first" class="hide-sm">Local-first</a>
+          <a href="#download">Download</a>
+          <a href="https://github.com/makr07-sec/Jarvos" rel="noopener">Source</a>
+          <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle color theme">
+            <span id="theme-label">☾ Dark</span>
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <!-- ===== HERO ===== -->
+    <section class="hero">
+      <div class="wrap" style="display: flex; flex-direction: column; align-items: center">
+        <div class="orb-stage" id="orb-stage" data-state="idle" aria-hidden="true">
+          <div class="orb-halo"></div>
+          <div class="ring r1"></div>
+          <div class="ring r2"></div>
+          <div class="orb-core"></div>
+        </div>
+        <div class="hero-caption" id="hero-caption">Resting.</div>
+
+        <h1>The assistant is one&nbsp;orb.</h1>
+        <p class="lede">
+          JarvOS is a <strong>local-first desktop voice assistant</strong> whose entire interface is
+          a single living orb. Summon it by wake word or hotkey, speak a request, and a
+          <strong>local model</strong> interprets your intent and acts on your machine — while it
+          speaks back. Speech, reasoning, and dispatch <strong>never leave the computer.</strong>
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary" id="hero-download" href="#download">
+            <span id="hero-download-label">Download</span>
+          </a>
+          <a class="btn btn-ghost" href="#local-first">Why local-first ↓</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== NINE STATES ===== -->
+    <section class="section-pad" id="states">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="num">01</span>
+          <h2>One orb. Nine states.</h2>
+        </div>
+        <p class="promise-lede">
+          There is no chat log and nothing to scroll. The orb communicates one thing at any moment —
+          <em>what am I doing right now?</em> — through color, motion, and a single caption. Every hue
+          means exactly one thing.
+        </p>
+        <div class="states" id="states-grid"></div>
+      </div>
+    </section>
+
+    <div class="wrap"><div class="divider"></div></div>
+
+    <!-- ===== LOCAL-FIRST ===== -->
+    <section class="section-pad" id="local-first">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="num">02</span>
+          <h2>Local-first, by design.</h2>
+        </div>
+        <p class="promise-lede">
+          The core loop — speech-to-text, reasoning, action dispatch, and text-to-speech — runs
+          entirely on-device against a local model (<em>Ollama</em>). Nothing is uploaded, logged, or
+          remembered.
+        </p>
+        <div class="promises">
+          <div class="promise">
+            <div class="icon">🔒</div>
+            <h3>Zero network egress</h3>
+            <p>
+              The whole voice loop stays on your machine. The only network JarvOS speaks to is your
+              own local model on <code>localhost</code>.
+            </p>
+          </div>
+          <div class="promise">
+            <div class="icon">👁️</div>
+            <h3>No telemetry</h3>
+            <p>
+              No analytics, no usage pings, no account. Physical access to your computer is the only
+              authentication boundary.
+            </p>
+          </div>
+          <div class="promise">
+            <div class="icon">🗑️</div>
+            <h3>No history</h3>
+            <p>
+              Nothing is persisted by default. The only transcript ever shown is the transient command
+              echo — it clears when the orb rests.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="wrap"><div class="divider"></div></div>
+
+    <!-- ===== DOWNLOAD ===== -->
+    <section class="section-pad" id="download">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="num">03</span>
+          <h2>Download</h2>
+        </div>
+        <div class="dl-meta" id="dl-meta">
+          <span class="badge" id="dl-version">checking latest release…</span>
+          <span id="dl-published"></span>
+        </div>
+        <div class="dl-grid" id="dl-grid">
+          <!-- populated by JS; static fallbacks below in case JS is off -->
+          <div class="dl-card" data-os="windows">
+            <div class="dl-card-head">
+              <div class="dl-os"><span class="glyph">⊞</span><h3>Windows</h3></div>
+              <span class="dl-tag">.msi · .exe</span>
+            </div>
+            <a class="dl-primary" href="https://github.com/makr07-sec/Jarvos/releases/latest" rel="noopener">Releases →</a>
+            <div class="dl-alts"></div>
+            <div class="dl-note">Windows 10/11, 64-bit.</div>
+          </div>
+          <div class="dl-card" data-os="macos">
+            <div class="dl-card-head">
+              <div class="dl-os"><span class="glyph">⌘</span><h3>macOS</h3></div>
+              <span class="dl-tag">.dmg</span>
+            </div>
+            <a class="dl-primary" href="https://github.com/makr07-sec/Jarvos/releases/latest" rel="noopener">Releases →</a>
+            <div class="dl-alts"></div>
+            <div class="dl-note">Apple silicon &amp; Intel.</div>
+          </div>
+          <div class="dl-card" data-os="linux">
+            <div class="dl-card-head">
+              <div class="dl-os"><span class="glyph">🐧</span><h3>Linux</h3></div>
+              <span class="dl-tag">.AppImage · .deb</span>
+            </div>
+            <a class="dl-primary" href="https://github.com/makr07-sec/Jarvos/releases/latest" rel="noopener">Releases →</a>
+            <div class="dl-alts"></div>
+            <div class="dl-note">AppImage runs anywhere; .deb for Debian/Ubuntu.</div>
+          </div>
+        </div>
+        <p class="dl-hint">
+          Requires a local <a href="https://ollama.com" rel="noopener">Ollama</a> install with a model
+          pulled. All builds are produced in the open by GitHub Actions —
+          <a href="https://github.com/makr07-sec/Jarvos/releases" rel="noopener">verify every asset on the Releases page</a>.
+        </p>
+      </div>
+    </section>
+
+    <footer>
+      <div class="wrap foot-inner">
+        <span class="note">JarvOS · one orb, nine states, zero clutter · runs entirely on your machine · no trackers</span>
+        <nav class="foot-links">
+          <a href="https://github.com/makr07-sec/Jarvos" rel="noopener">GitHub</a>
+          <a href="https://github.com/makr07-sec/Jarvos/releases" rel="noopener">Releases</a>
+          <a href="https://github.com/makr07-sec/Jarvos/blob/main/PRIVACY.md" rel="noopener">Privacy</a>
+          <a href="https://github.com/makr07-sec/Jarvos/blob/main/docs/IMPRINT.md" rel="noopener">Imprint</a>
+        </nav>
+      </div>
+    </footer>
+
+    <script>
+      "use strict";
+      (function () {
+        var REPO = "makr07-sec/Jarvos";
+
+        // ---------- theme ----------
+        var root = document.documentElement;
+        var themeLabel = document.getElementById("theme-label");
+        function systemTheme() {
+          return window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches
+            ? "light"
+            : "dark";
+        }
+        function applyTheme(t) {
+          root.setAttribute("data-theme", t);
+          if (themeLabel) themeLabel.textContent = t === "light" ? "☀ Light" : "☾ Dark";
+        }
+        var stored = null;
+        try {
+          stored = localStorage.getItem("jarvos-theme"); // local preference, not a tracker
+        } catch (e) {}
+        applyTheme(stored || systemTheme());
+        var toggle = document.getElementById("theme-toggle");
+        if (toggle) {
+          toggle.addEventListener("click", function () {
+            var next = root.getAttribute("data-theme") === "light" ? "dark" : "light";
+            applyTheme(next);
+            try {
+              localStorage.setItem("jarvos-theme", next);
+            } catch (e) {}
+          });
+        }
+
+        // ---------- nine-state grid ----------
+        var STATES = [
+          { name: "Idle", hue: "Cyan", c: "#3fb4cf", d: "Resting — alive but asleep, breathing slowly." },
+          { name: "Wake", hue: "Cyan", c: "#78e6f5", d: "Summoned. A spring of light — eyes open." },
+          { name: "Listening", hue: "Cyan", c: "#5fe3f0", d: "A reactive ring tracks your voice in real time." },
+          { name: "Thinking", hue: "Indigo", c: "#a88cff", d: "The local model reasons — energy turns inward." },
+          { name: "Executing", hue: "Amber", c: "#ffc45c", d: "Acting — a bright arc sweeps the perimeter." },
+          { name: "Speaking", hue: "Cyan-white", c: "#7fe9f5", d: "Voicing a reply; the ring rides the words." },
+          { name: "Success", hue: "Green", c: "#56e6a0", d: "A brief green bloom — done, and it went well." },
+          { name: "Error", hue: "Red", c: "#ec6a6a", d: "Honest and brief: a shake, then a steady ember." },
+          { name: "Awaiting", hue: "Cyan", c: "#5fe3f0", d: "A patient sway — it needs one more thing from you." },
+        ];
+        var grid = document.getElementById("states-grid");
+        if (grid) {
+          STATES.forEach(function (s) {
+            var el = document.createElement("div");
+            el.className = "state-card";
+            el.innerHTML =
+              '<span class="swatch" style="background:' +
+              s.c +
+              ";color:" +
+              s.c +
+              '"></span><div><h3>' +
+              s.name +
+              "</h3><p>" +
+              s.d +
+              '</p><div class="hue">' +
+              s.hue +
+              "</div></div>";
+            grid.appendChild(el);
+          });
+        }
+
+        // ---------- hero orb state cycle ----------
+        var CYCLE = [
+          { s: "idle", cap: "Resting.", c1: "#bfeef5", c2: "#3fb4cf", c3: "#1a6c9e", glow: "41,182,216" },
+          { s: "listening", cap: "Listening…", c1: "#eafdff", c2: "#5fe3f0", c3: "#1577b5", glow: "95,227,240" },
+          { s: "thinking", cap: "Thinking…", c1: "#e9e2ff", c2: "#a88cff", c3: "#5a3fc0", glow: "124,92,240" },
+          { s: "executing", cap: "Opening Spotify…", c1: "#fff2d6", c2: "#ffc45c", c3: "#d98a1f", glow: "245,178,74" },
+          { s: "speaking", cap: "Playing your Focus playlist.", c1: "#f2feff", c2: "#7fe9f5", c3: "#2a93c4", glow: "140,230,245" },
+          { s: "success", cap: "Done.", c1: "#e3fff0", c2: "#56e6a0", c3: "#1f9e62", glow: "64,220,140" },
+        ];
+        var stage = document.getElementById("orb-stage");
+        var cap = document.getElementById("hero-caption");
+        var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        var idx = 0;
+        function paint(step) {
+          stage.setAttribute("data-state", step.s);
+          stage.style.setProperty("--orb-c1", step.c1);
+          stage.style.setProperty("--orb-c2", step.c2);
+          stage.style.setProperty("--orb-c3", step.c3);
+          stage.style.setProperty("--orb-glow", step.glow);
+          if (cap) cap.textContent = step.cap;
+        }
+        if (stage && !reduce) {
+          setInterval(function () {
+            idx = (idx + 1) % CYCLE.length;
+            paint(CYCLE[idx]);
+          }, 3000);
+        }
+
+        // ---------- OS detection ----------
+        function detectOS() {
+          var p = "";
+          try {
+            p = ((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "").toLowerCase();
+          } catch (e) {}
+          var ua = (navigator.userAgent || "").toLowerCase();
+          if (p.indexOf("win") > -1 || ua.indexOf("windows") > -1) return "windows";
+          if (p.indexOf("mac") > -1 || ua.indexOf("mac os") > -1) return "macos";
+          if (p.indexOf("linux") > -1 || ua.indexOf("linux") > -1) return "linux";
+          return null;
+        }
+        var OS_LABEL = { windows: "Windows", macos: "macOS", linux: "Linux" };
+        var myOS = detectOS();
+
+        // ---------- release fetch ----------
+        function classify(name) {
+          var n = name.toLowerCase();
+          if (/\.(msi|exe)$/.test(n) || n.indexOf("setup") > -1 || n.indexOf("windows") > -1) return "windows";
+          if (/\.dmg$/.test(n) || n.indexOf(".app.tar.gz") > -1 || n.indexOf("darwin") > -1 || n.indexOf("macos") > -1 || n.indexOf("aarch64.dmg") > -1) return "macos";
+          if (/\.(appimage|deb|rpm)$/.test(n) || n.indexOf("linux") > -1 || n.indexOf("amd64") > -1) return "linux";
+          return null;
+        }
+        function prettySize(bytes) {
+          if (!bytes) return "";
+          var mb = bytes / (1024 * 1024);
+          return mb >= 1 ? mb.toFixed(1) + " MB" : Math.round(bytes / 1024) + " KB";
+        }
+        function preferred(list) {
+          // Prefer installer formats first.
+          var order = [/\.msi$/, /-setup\.exe$/, /\.exe$/, /\.dmg$/, /\.appimage$/, /\.deb$/, /\.rpm$/];
+          for (var i = 0; i < order.length; i++) {
+            for (var j = 0; j < list.length; j++) {
+              if (order[i].test(list[j].name.toLowerCase())) return list[j];
+            }
+          }
+          return list[0];
+        }
+
+        function renderDownloads(release) {
+          var verBadge = document.getElementById("dl-version");
+          var pub = document.getElementById("dl-published");
+          if (release && release.tag_name) {
+            verBadge.textContent = release.tag_name;
+            if (release.published_at) {
+              var d = new Date(release.published_at);
+              pub.textContent =
+                "released " +
+                d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+            }
+          } else {
+            verBadge.textContent = "no published release yet";
+          }
+
+          var assets = (release && release.assets) || [];
+          var buckets = { windows: [], macos: [], linux: [] };
+          assets.forEach(function (a) {
+            var k = classify(a.name);
+            if (k) buckets[k].push(a);
+          });
+
+          ["windows", "macos", "linux"].forEach(function (os) {
+            var card = document.querySelector('.dl-card[data-os="' + os + '"]');
+            if (!card) return;
+            var primary = card.querySelector(".dl-primary");
+            var alts = card.querySelector(".dl-alts");
+            alts.innerHTML = "";
+            var list = buckets[os];
+
+            if (myOS === os) {
+              card.classList.add("recommended");
+              var tag = document.createElement("span");
+              tag.className = "dl-tag";
+              tag.textContent = "your system";
+              card.querySelector(".dl-card-head").appendChild(tag);
+            }
+
+            if (list.length) {
+              var best = preferred(list);
+              primary.textContent = "Download " + OS_LABEL[os];
+              primary.setAttribute("href", best.browser_download_url);
+              primary.removeAttribute("aria-disabled");
+              primary.setAttribute("download", "");
+              list.forEach(function (a) {
+                if (a === best) return;
+                var link = document.createElement("a");
+                link.href = a.browser_download_url;
+                link.rel = "noopener";
+                link.setAttribute("download", "");
+                link.textContent = a.name + (a.size ? " · " + prettySize(a.size) : "");
+                alts.appendChild(link);
+              });
+            } else {
+              // Release exists but this platform's bundle isn't attached yet.
+              primary.textContent = "Not in " + (release ? release.tag_name : "this release") + " yet";
+              primary.setAttribute("aria-disabled", "true");
+              primary.setAttribute("href", "https://github.com/" + REPO + "/releases");
+              var note = document.createElement("a");
+              note.href = "https://github.com/" + REPO + "/releases";
+              note.rel = "noopener";
+              note.textContent = "browse all releases →";
+              alts.appendChild(note);
+            }
+          });
+
+          // Hero primary CTA reflects detected OS.
+          var heroBtn = document.getElementById("hero-download");
+          var heroLabel = document.getElementById("hero-download-label");
+          if (myOS && buckets[myOS] && buckets[myOS].length) {
+            heroLabel.textContent = "Download for " + OS_LABEL[myOS];
+            heroBtn.setAttribute("href", preferred(buckets[myOS]).browser_download_url);
+            heroBtn.setAttribute("download", "");
+          } else if (myOS) {
+            heroLabel.textContent = "Get JarvOS for " + OS_LABEL[myOS];
+          } else {
+            heroLabel.textContent = "Download JarvOS";
+          }
+        }
+
+        function fallback() {
+          document.getElementById("dl-version").textContent = "see GitHub Releases";
+          var pub = document.getElementById("dl-published");
+          if (pub) pub.textContent = "(couldn't reach the GitHub API — links point to the Releases page)";
+        }
+
+        // Only network call on the page: the project's own GitHub Releases API.
+        // No analytics, no third-party scripts.
+        fetch("https://api.github.com/repos/" + REPO + "/releases/latest", {
+          headers: { Accept: "application/vnd.github+json" },
+        })
+          .then(function (r) {
+            if (!r.ok) throw new Error("status " + r.status);
+            return r.json();
+          })
+          .then(renderDownloads)
+          .catch(fallback);
+      })();
+    </script>
+  </body>
+</html>

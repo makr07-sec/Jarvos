@@ -10,6 +10,7 @@ export async function executeAction(
   actionType: ActionType,
   target: string,
   timeoutMs: number = ACTION_TIMEOUT_MS,
+  skillId?: string,
 ): Promise<DispatchResult> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<DispatchResult>((resolve) => {
@@ -19,7 +20,7 @@ export async function executeAction(
     );
   });
   try {
-    return await Promise.race([dispatchAction(actionType, target), timeout]);
+    return await Promise.race([dispatchAction(actionType, target, skillId), timeout]);
   } finally {
     clearTimeout(timer);
   }

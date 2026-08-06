@@ -1,68 +1,98 @@
-// Wake-word listener: a continuous on-device recognition pass scanning for
-// the configured phrase (spec §3 MVP). Runs only while the orb is Idle and
-// re-arms itself; where the webview has no recognizer, the global hotkey is
-// the activation path and Settings says so.
+// On-device wake-word engine, implemented natively in src-tauri (openWakeWord
+// pipeline run via `ort` + `cpal` — src-tauri/src/wakeword.rs) and driven
+// from here through Tauri commands/events. Mirrors audio/stt.ts's local-tier
+// shape (its own `invokeCmd` helper, `isTauri` imported from platform.ts).
+//
+// There's no browser-preview equivalent: the Web Speech heuristic this
+// replaced never actually worked inside the Tauri webview anyway (WebView2
+// has no SpeechRecognition), and Web Speech recognizers can be cloud-backed
+// in some browsers — a latent violation of "voice never leaves the machine"
+// (features.md §13). The global hotkey remains the activation path outside
+// the desktop app.
+//
+// openWakeWord ships one trained acoustic model per phrase, not a
+// phrase-independent recognizer, so only a fixed catalog of phrases is
+// detectable — `checkWakeWordPhrase` lets Settings surface that limitation
+// (spec §12's open question on custom-phrase support, resolved: no).
+
+import { isTauri } from "../platform/platform";
 
 export interface WakeWordListener {
   stop(): void;
 }
 
-function recognizerCtor(): { new (): SpeechRecognition } | undefined {
-  if (typeof window === "undefined") return undefined;
-  const w = window as unknown as Record<string, { new (): SpeechRecognition } | undefined>;
-  return w.SpeechRecognition ?? w.webkitSpeechRecognition;
+export interface WakeWordPhraseStatus {
+  supported: boolean;
+  modelInstalled: boolean;
+  candidates: string[];
+}
+
+async function invokeCmd<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<T>(cmd, args);
 }
 
 export function wakeWordAvailable(): boolean {
-  return recognizerCtor() !== undefined;
+  return isTauri();
+}
+
+/** Checks the configured phrase against the engine's fixed phrase catalog
+ *  and whether that phrase's model files are installed — Settings uses this
+ *  to surface the "arbitrary phrases aren't supported" limitation instead of
+ *  the wake word silently never firing. */
+export async function checkWakeWordPhrase(phrase: string): Promise<WakeWordPhraseStatus> {
+  if (!isTauri()) return { supported: false, modelInstalled: false, candidates: [] };
+  try {
+    return await invokeCmd<WakeWordPhraseStatus>("wakeword_check_phrase", { phrase });
+  } catch {
+    return { supported: false, modelInstalled: false, candidates: [] };
+  }
 }
 
 export function startWakeWordListener(
   phrase: string,
-  lang: string,
+  _lang: string,
   onWake: () => void,
 ): WakeWordListener {
-  const Ctor = recognizerCtor();
-  if (!Ctor) return { stop: () => {} };
+  if (!isTauri() || !phrase.trim()) return { stop: () => {} };
 
   let stopped = false;
-  let rec: SpeechRecognition | null = null;
-  const needle = phrase.trim().toLowerCase();
+  let unlisten: (() => void) | undefined;
 
-  const arm = () => {
-    if (stopped || !needle) return;
-    rec = new Ctor();
-    rec.lang = lang || "en";
-    rec.continuous = true;
-    rec.interimResults = true;
-    rec.onresult = (ev) => {
-      for (let i = ev.resultIndex; i < ev.results.length; i++) {
-        if (ev.results[i][0].transcript.toLowerCase().includes(needle)) {
-          rec?.abort();
-          onWake();
-          return;
-        }
-      }
-    };
-    rec.onerror = () => {
-      /* onend re-arms */
-    };
-    rec.onend = () => {
-      if (!stopped) setTimeout(arm, 400);
-    };
-    try {
-      rec.start();
-    } catch {
-      // Recognizer already active — retry shortly.
-      setTimeout(arm, 1000);
-    }
+  const stopEngine = () => {
+    void invokeCmd("wakeword_stop").catch(() => {});
   };
-  arm();
+
+  void import("@tauri-apps/api/event")
+    .then(({ listen }) =>
+      listen("jarvos://wake-detected", () => {
+        if (stopped) return;
+        // One-shot per activation, like the old recognizer's self-abort —
+        // the caller (useJarvos / Settings' test button) re-arms a fresh
+        // listener when it wants to listen again.
+        stopped = true;
+        stopEngine();
+        onWake();
+      }),
+    )
+    .then((fn) => {
+      if (stopped) {
+        fn();
+        return;
+      }
+      unlisten = fn;
+    });
+
+  void invokeCmd("wakeword_start", { phrase }).catch((e: unknown) => {
+    console.error("wake word engine:", e);
+  });
 
   return {
     stop() {
+      if (stopped) return;
       stopped = true;
-      rec?.abort();
+      unlisten?.();
+      stopEngine();
     },
   };
 }

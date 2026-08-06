@@ -2,25 +2,68 @@
 // "the orb is the product; do not invest design effort here").
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ActionType, Config, Skill, SkillParameter } from "../types";
+import type { AllowlistMode, ActionType, Config, ReducedMotionOverride, ScriptPolicy, Skill, SkillParameter } from "../types";
 import { DEFAULT_CONFIG } from "../types";
 import {
   applyHotkey,
+  checkForUpdate,
+  clearAuditLog,
+  dispatchAction,
+  exportBackupToFile,
+  importBackupFromFile,
+  installUpdate,
   isTauri,
   loadConfig,
   loadSkills,
   notifySettingsChanged,
   ollamaListModels,
+  onUpdateAvailable,
+  revealLogFolder,
   saveConfig,
   saveSkills,
+  setFileLogging,
+  DEFAULT_SKILLS,
   OLLAMA_BASE_URL,
 } from "../platform/platform";
 import { listAudioDevices, startMicMonitor } from "../audio/mic";
-import { listVoices, speak, ttsAvailable } from "../audio/tts";
-import { startWakeWordListener, wakeWordAvailable } from "../audio/wakeword";
-import { sttEngine } from "../audio/stt";
+import OnboardingStepper from "./OnboardingStepper";
+import { hasOfflineVoice, listVoices, speak, ttsAvailable, ttsEngineKind, ttsEngineLabel, ttsEngineReady } from "../audio/tts";
+import {
+  checkWakeWordPhrase,
+  startWakeWordListener,
+  wakeWordAvailable,
+  type WakeWordPhraseStatus,
+} from "../audio/wakeword";
+import { sttEngine, sttEngineLabel, sttEngineReady } from "../audio/stt";
 
 const APP_VERSION = "0.1.0";
+const ISSUES_URL = "https://github.com/makr07-sec/Jarvos/issues";
+const EULA_URL = "https://github.com/makr07-sec/Jarvos/blob/main/EULA.md";
+
+function osLabel(): string {
+  if (typeof navigator === "undefined") return "unknown";
+  const uaData = (navigator as unknown as { userAgentData?: { platform?: string } }).userAgentData;
+  return uaData?.platform || navigator.platform || navigator.userAgent || "unknown";
+}
+
+function buildDiagnostics(cfg: Config, wakeSupport: WakeWordPhraseStatus | null): string {
+  const wakeLine = !wakeWordAvailable()
+    ? "Wake word engine: unavailable"
+    : !wakeSupport?.supported
+      ? `Wake word engine: available, but phrase "${cfg.wake_word}" isn't supported`
+      : !wakeSupport.modelInstalled
+        ? `Wake word engine: available, model for "${cfg.wake_word}" not installed`
+        : `Wake word engine: available ("${cfg.wake_word}")`;
+  return [
+    `JarvOS v${APP_VERSION}`,
+    `OS: ${osLabel()}`,
+    `Runtime: ${isTauri() ? "Tauri desktop" : "browser preview"}`,
+    `Model: ${cfg.model_id || "(none selected)"}`,
+    `STT engine: ${sttEngineLabel()}`,
+    `TTS engine: ${ttsEngineLabel()}`,
+    wakeLine,
+  ].join("\n");
+}
 const LANGUAGES = [
   { id: "en", label: "English" },
   { id: "de", label: "Deutsch" },
@@ -133,6 +176,123 @@ function validateDraft(draft: SkillDraft, others: Skill[]): { skill?: Skill; err
   };
 }
 
+interface Backup {
+  config: Config;
+  skills: Skill[];
+}
+
+const CONFIG_STRING_KEYS = [
+  "wake_word",
+  "hotkey",
+  "mic_device_id",
+  "output_device_id",
+  "language",
+  "model_id",
+  "tts_voice",
+] as const;
+const CONFIG_BOOL_KEYS = [
+  "wake_word_enabled",
+  "push_to_talk",
+  "tts_enabled",
+  "onboarding_completed",
+  "os_notifications",
+  "audit_log_enabled",
+  "log_to_file",
+] as const;
+const ALLOWLIST_MODES: AllowlistMode[] = ["strict", "prompt"];
+const SCRIPT_POLICIES: ScriptPolicy[] = ["registered_only", "prompt", "off"];
+const REDUCED_MOTION_MODES: ReducedMotionOverride[] = ["auto", "on", "off"];
+
+/** Strict — a backup with an unknown shape is rejected outright rather than
+ *  silently merged over defaults, so a corrupt/foreign file can't produce a
+ *  half-valid config. */
+function validateBackupConfig(raw: unknown): Config | { error: string } {
+  if (typeof raw !== "object" || raw === null) {
+    return { error: "Backup is missing its config section." };
+  }
+  const r = raw as Record<string, unknown>;
+  for (const key of CONFIG_STRING_KEYS) {
+    if (typeof r[key] !== "string") return { error: `config.${key} must be a string.` };
+  }
+  for (const key of CONFIG_BOOL_KEYS) {
+    if (typeof r[key] !== "boolean") return { error: `config.${key} must be a boolean.` };
+  }
+  if (!ALLOWLIST_MODES.includes(r.allowlist_mode as AllowlistMode)) {
+    return { error: `config.allowlist_mode must be one of ${ALLOWLIST_MODES.join(", ")}.` };
+  }
+  if (!SCRIPT_POLICIES.includes(r.script_policy as ScriptPolicy)) {
+    return { error: `config.script_policy must be one of ${SCRIPT_POLICIES.join(", ")}.` };
+  }
+  if (!REDUCED_MOTION_MODES.includes(r.reduced_motion_override as ReducedMotionOverride)) {
+    return { error: `config.reduced_motion_override must be one of ${REDUCED_MOTION_MODES.join(", ")}.` };
+  }
+  return r as unknown as Config;
+}
+
+/** Maps a raw (untrusted) backup skill entry onto the same SkillDraft shape
+ *  the manual "Add skill" form produces, so imported skills run through
+ *  exactly the same validateDraft rules (name/target required, alias
+ *  collisions, open_url format, declared-params-in-target). */
+function backupSkillToDraft(raw: unknown, index: number): SkillDraft | { error: string } {
+  if (typeof raw !== "object" || raw === null) {
+    return { error: `Skill #${index + 1} in the backup isn't an object.` };
+  }
+  const r = raw as Record<string, unknown>;
+  if (typeof r.name !== "string" || !r.name.trim()) {
+    return { error: `Skill #${index + 1} in the backup is missing a name.` };
+  }
+  if (typeof r.target !== "string") {
+    return { error: `Skill "${r.name}": target must be a string.` };
+  }
+  const ACTION_TYPES: ActionType[] = ["launch_app", "open_url", "run_script"];
+  if (!ACTION_TYPES.includes(r.action_type as ActionType)) {
+    return { error: `Skill "${r.name}": action_type must be one of ${ACTION_TYPES.join(", ")}.` };
+  }
+  const aliases = Array.isArray(r.aliases) ? r.aliases.filter((a): a is string => typeof a === "string") : [];
+  const parameters = Array.isArray(r.parameters)
+    ? r.parameters
+        .map((p) => {
+          const param = p as Partial<SkillParameter> | null;
+          if (typeof param !== "object" || param === null || typeof param.name !== "string") return "";
+          return `${param.name},${param.type ?? "string"},${param.required ? "required" : "optional"}`;
+        })
+        .filter(Boolean)
+        .join("\n")
+    : "";
+  return {
+    id: typeof r.id === "string" ? r.id : "",
+    name: r.name,
+    description: typeof r.description === "string" ? r.description : "",
+    aliases: aliases.join(", "),
+    action_type: r.action_type as ActionType,
+    target: r.target,
+    parameters,
+    requires_confirmation: Boolean(r.requires_confirmation),
+    enabled: r.enabled !== false,
+  };
+}
+
+function parseBackup(raw: unknown): Backup | { error: string } {
+  if (typeof raw !== "object" || raw === null) {
+    return { error: "That file isn't a JarvOS backup." };
+  }
+  const obj = raw as Record<string, unknown>;
+  const config = validateBackupConfig(obj.config);
+  if ("error" in config) return config;
+  if (!Array.isArray(obj.skills)) {
+    return { error: "Backup is missing its skills list." };
+  }
+  const skills: Skill[] = [];
+  for (let i = 0; i < obj.skills.length; i++) {
+    const draft = backupSkillToDraft(obj.skills[i], i);
+    if ("error" in draft) return draft;
+    const { skill, error } = validateDraft(draft, skills);
+    if (error || !skill) return { error: `Skill "${draft.name}": ${error ?? "invalid."}` };
+    skills.push(skill);
+  }
+  return { config, skills };
+}
+
 export default function Settings() {
   const [cfg, setCfg] = useState<Config>(DEFAULT_CONFIG);
   const [skills, setSkills] = useState<Skill[]>([]);
@@ -148,9 +308,43 @@ export default function Settings() {
   const [micLevel, setMicLevel] = useState(-1);
   const [micError, setMicError] = useState("");
   const [wakeTest, setWakeTest] = useState("");
+  const [wakeSupport, setWakeSupport] = useState<WakeWordPhraseStatus | null>(null);
   const [draft, setDraft] = useState<SkillDraft | null>(null);
   const [draftError, setDraftError] = useState("");
+  const [issuesError, setIssuesError] = useState("");
+  const [eulaError, setEulaError] = useState("");
+  const [updateStatus, setUpdateStatus] = useState<
+    | { kind: "idle" }
+    | { kind: "checking" }
+    | { kind: "up-to-date" }
+    | { kind: "available"; version: string; notes?: string }
+    | { kind: "installing" }
+    | { kind: "error"; message: string }
+  >({ kind: "idle" });
+  const [diagStatus, setDiagStatus] = useState("");
+  const [ollamaStatus, setOllamaStatus] = useState<"checking" | "ok" | "unreachable">("checking");
+  const [resetConfirming, setResetConfirming] = useState(false);
+  const [resetStatus, setResetStatus] = useState("");
+  const [auditLogStatus, setAuditLogStatus] = useState("");
+  const [logFolderError, setLogFolderError] = useState("");
+  const [importFile, setImportFile] = useState<Backup | null>(null);
+  const [importError, setImportError] = useState("");
+  const [importStatus, setImportStatus] = useState("");
+  const [onboardingStep, setOnboardingStep] = useState(0);
+  const [onboardingMicVerified, setOnboardingMicVerified] = useState(false);
+  const [onboardingMicError, setOnboardingMicError] = useState("");
+  // Bumped once the local-engine availability probe resolves, purely to
+  // force a re-render of the diagnostics/About sections below, which read
+  // sttEngine.available/kind fresh each render rather than as derived state.
+  const [, setSttReadyTick] = useState(0);
+  // Same purpose as setSttReadyTick, for the Piper TTS fallback probe.
+  const [, setTtsReadyTick] = useState(0);
   const savedTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const diagTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const resetTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const auditLogTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const importTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     void loadConfig().then(setCfg);
@@ -163,15 +357,52 @@ export default function Settings() {
     loadVoiceNames();
     if (ttsAvailable()) window.speechSynthesis.onvoiceschanged = loadVoiceNames;
     refreshModels();
+    void sttEngineReady.then(() => setSttReadyTick((n) => n + 1));
+    void ttsEngineReady.then(() => setTtsReadyTick((n) => n + 1));
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void checkWakeWordPhrase(cfg.wake_word).then((status) => {
+      if (!cancelled) setWakeSupport(status);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [cfg.wake_word]);
+
+  // Rust's launch-time background check can't hand over an installable
+  // Update handle through an event, so on "found one" just re-run the same
+  // frontend check that the manual button uses — cheap, and it populates
+  // updateStatus so the banner below appears without user action.
+  useEffect(() => {
+    let cleanup: (() => void) | undefined;
+    void onUpdateAvailable(() => void checkUpdates()).then((fn) => {
+      cleanup = fn;
+    });
+    return () => cleanup?.();
   }, []);
 
   const refreshModels = () => {
     setModelError("");
+    setOllamaStatus("checking");
     ollamaListModels()
-      .then(setModels)
-      .catch(() =>
-        setModelError(`Can't reach Ollama at ${OLLAMA_BASE_URL} — is it running? (ollama serve)`),
-      );
+      .then((m) => {
+        setModels(m);
+        setOllamaStatus("ok");
+      })
+      .catch(() => {
+        setModelError(`Can't reach Ollama at ${OLLAMA_BASE_URL} — is it running? (ollama serve)`);
+        setOllamaStatus("unreachable");
+      });
+  };
+
+  const refreshDiagnostics = () => {
+    refreshModels();
+    void listAudioDevices().then((d) => {
+      setInputs(d.inputs);
+      setOutputs(d.outputs);
+    });
   };
 
   const persist = useCallback(
@@ -243,7 +474,7 @@ export default function Settings() {
   };
 
   const testWakeWord = () => {
-    if (!wakeWordAvailable()) return;
+    if (!wakeWordAvailable() || !wakeSupport?.supported || !wakeSupport.modelInstalled) return;
     setWakeTest("listening… say the wake word");
     const listener = startWakeWordListener(cfg.wake_word, cfg.language, () => {
       setWakeTest("✓ heard it");
@@ -271,19 +502,270 @@ export default function Settings() {
     setDraft(null);
   };
 
+  const openIssues = async () => {
+    setIssuesError("");
+    const res = await dispatchAction("open_url", ISSUES_URL);
+    if (!res.ok) setIssuesError(res.error ?? "Couldn't open the issues page.");
+  };
+
+  const openEula = async () => {
+    setEulaError("");
+    const res = await dispatchAction("open_url", EULA_URL);
+    if (!res.ok) setEulaError(res.error ?? "Couldn't open the EULA.");
+  };
+
+  const checkUpdates = async () => {
+    setUpdateStatus({ kind: "checking" });
+    try {
+      const update = await checkForUpdate();
+      setUpdateStatus(
+        update
+          ? { kind: "available", version: update.version, notes: update.notes }
+          : { kind: "up-to-date" },
+      );
+    } catch (e) {
+      setUpdateStatus({ kind: "error", message: e instanceof Error ? e.message : "Update check failed." });
+    }
+  };
+
+  const installUpdateNow = async () => {
+    setUpdateStatus({ kind: "installing" });
+    try {
+      await installUpdate();
+      // installUpdate() relaunches the app on success — nothing left to do here.
+    } catch (e) {
+      setUpdateStatus({ kind: "error", message: e instanceof Error ? e.message : "Update install failed." });
+    }
+  };
+
+  const copyDiagnostics = async () => {
+    try {
+      await navigator.clipboard.writeText(buildDiagnostics(cfg, wakeSupport));
+      setDiagStatus("Copied.");
+    } catch (e) {
+      setDiagStatus(e instanceof Error ? e.message : "Couldn't copy diagnostics.");
+    }
+    clearTimeout(diagTimer.current);
+    diagTimer.current = setTimeout(() => setDiagStatus(""), 2000);
+  };
+
+  const clearAuditLogNow = async () => {
+    try {
+      await clearAuditLog();
+      setAuditLogStatus("Cleared.");
+    } catch (e) {
+      setAuditLogStatus(e instanceof Error ? e.message : "Couldn't clear the audit log.");
+    }
+    clearTimeout(auditLogTimer.current);
+    auditLogTimer.current = setTimeout(() => setAuditLogStatus(""), 2000);
+  };
+
+  const onLogToFileChange = async (enabled: boolean) => {
+    // Flips the live logger immediately, alongside persisting the setting —
+    // same two-step pattern as onHotkeyCapture (apply, then save).
+    await setFileLogging(enabled);
+    await persist({ ...cfg, log_to_file: enabled });
+  };
+
+  const revealLogFolderNow = async () => {
+    setLogFolderError("");
+    try {
+      await revealLogFolder();
+    } catch (e) {
+      setLogFolderError(e instanceof Error ? e.message : "Couldn't open the log folder.");
+    }
+  };
+
+  const resetToDefaults = async () => {
+    setResetConfirming(false);
+    await persist({ ...DEFAULT_CONFIG });
+    await persistSkills([...DEFAULT_SKILLS]);
+    setResetStatus("Reset to defaults.");
+    clearTimeout(resetTimer.current);
+    resetTimer.current = setTimeout(() => setResetStatus(""), 2000);
+  };
+
+  const buildBackup = () => ({
+    jarvos_backup: true,
+    version: 1,
+    app_version: APP_VERSION,
+    exported_at: new Date().toISOString(),
+    config: cfg,
+    skills,
+  });
+
+  const exportBackup = async () => {
+    const text = JSON.stringify(buildBackup(), null, 2);
+    const filename = `jarvos-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    if (isTauri()) {
+      // Native "Save As" dialog — the file only exists where the user chose to put it.
+      await exportBackupToFile(text, filename);
+      return;
+    }
+    const blob = new Blob([text], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const loadBackupText = (text: string) => {
+    setImportError("");
+    setImportFile(null);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      setImportError("That file isn't valid JSON.");
+      return;
+    }
+    const result = parseBackup(parsed);
+    if ("error" in result) {
+      setImportError(result.error);
+      return;
+    }
+    setImportFile(result);
+  };
+
+  const onImportFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // allow re-selecting the same file after a fixed error
+    if (!file) return;
+    loadBackupText(await file.text());
+  };
+
+  const importBackup = async () => {
+    if (isTauri()) {
+      // Native "Open" dialog; falls through to the hidden file input only if
+      // the user cancels without picking a file.
+      const text = await importBackupFromFile();
+      if (text !== null) loadBackupText(text);
+      return;
+    }
+    fileInputRef.current?.click();
+  };
+
+  const confirmImport = async () => {
+    if (!importFile) return;
+    await persist(importFile.config);
+    await persistSkills(importFile.skills);
+    setImportFile(null);
+    setImportStatus("Imported.");
+    clearTimeout(importTimer.current);
+    importTimer.current = setTimeout(() => setImportStatus(""), 2000);
+  };
+
   const missingMic =
     cfg.mic_device_id !== "" && inputs.length > 0 && !inputs.some((d) => d.deviceId === cfg.mic_device_id);
+
+  const showOnboarding = !cfg.onboarding_completed;
+
+  const verifyOnboardingMic = async () => {
+    setOnboardingMicError("");
+    try {
+      const mon = await startMicMonitor(cfg.mic_device_id || undefined);
+      mon.stop();
+      setOnboardingMicVerified(true);
+    } catch (e) {
+      setOnboardingMicError(e instanceof Error ? e.message : "Mic test failed.");
+    }
+  };
+
+  const enableStarterSkill = () => {
+    if (skills.length === 0) {
+      void persistSkills([...DEFAULT_SKILLS]);
+      return;
+    }
+    if (!skills.some((s) => s.enabled)) {
+      void persistSkills(skills.map((s, i) => (i === 0 ? { ...s, enabled: true } : s)));
+    }
+  };
+
+  const completeOnboarding = () => void persist({ ...cfg, onboarding_completed: true });
+
+  const diagnostics: { label: string; ok: boolean; hint: string }[] = [
+    {
+      label: "Ollama reachable",
+      ok: ollamaStatus === "ok",
+      hint: `Can't reach Ollama at ${OLLAMA_BASE_URL} — start it with "ollama serve".`,
+    },
+    {
+      label: "Selected model installed",
+      ok: cfg.model_id !== "" && models.includes(cfg.model_id),
+      hint:
+        cfg.model_id === ""
+          ? "No model selected — pick one in the Model section above."
+          : ollamaStatus !== "ok"
+            ? "Can't verify while Ollama is unreachable."
+            : `"${cfg.model_id}" isn't pulled locally — run "ollama pull ${cfg.model_id}".`,
+    },
+    {
+      label: "Microphone device present",
+      ok: inputs.length > 0,
+      hint: "No input device detected — plug in a microphone and click Refresh (check OS privacy settings if one is connected).",
+    },
+    {
+      label: `Speech-to-text engine (${sttEngineLabel()})`,
+      ok: sttEngine.available,
+      hint: "No on-device or browser speech recognizer available — a typed command field is used instead of voice input.",
+    },
+    {
+      label: "Wake word",
+      ok: wakeWordAvailable() && !!wakeSupport?.supported && !!wakeSupport.modelInstalled,
+      hint: !wakeWordAvailable()
+        ? "The on-device wake-word engine only runs in the desktop app — use the global hotkey to summon JarvOS here."
+        : !wakeSupport?.supported
+          ? `"${cfg.wake_word}" isn't a phrase this engine supports — pick one of: ${(wakeSupport?.candidates ?? []).join(", ")}.`
+          : `Model for "${cfg.wake_word}" isn't installed — see docs/WAKEWORD.md, then use the global hotkey meanwhile.`,
+    },
+    {
+      label: `Text-to-speech (${ttsEngineLabel()})`,
+      ok: ttsEngineKind() !== "none",
+      hint: !ttsAvailable()
+        ? "speechSynthesis isn't available in this webview — spoken replies are silently skipped."
+        : "No offline OS voice and no local Piper fallback installed — see docs/TTS.md, or spoken replies stay off.",
+    },
+    {
+      label: "Desktop runtime (Tauri)",
+      ok: isTauri(),
+      hint: "Running in the browser preview — OS actions (launch app, run script) need the desktop app; open URL still works here.",
+    },
+  ];
 
   return (
     <div className="settings-root">
       <h1>JarvOS Settings</h1>
       <div className="settings-sub">
-        Everything runs on this machine. {saved && <span className="settings-ok">Saved.</span>}
+        Everything runs on this machine.{" "}
+        <span className="settings-ok" role="status" aria-live="polite">
+          {saved ? "Saved." : ""}
+        </span>
       </div>
 
+      {/* -------- First-run guided setup (spec: single stepper flow, gates on completion) -------- */}
+      {showOnboarding && (
+        <OnboardingStepper
+          step={onboardingStep}
+          onStepChange={setOnboardingStep}
+          models={models}
+          modelId={cfg.model_id}
+          onSelectModel={(id) => set("model_id", id)}
+          micVerified={onboardingMicVerified}
+          micError={onboardingMicError}
+          onVerifyMic={() => void verifyOnboardingMic()}
+          skillEnabled={skills.some((s) => s.enabled)}
+          onEnableStarterSkill={enableStarterSkill}
+          onComplete={completeOnboarding}
+        />
+      )}
+
       {/* -------- Activation -------- */}
-      <section className="settings-section">
-        <h2>Activation</h2>
+      <fieldset className="settings-section">
+        <legend>Activation</legend>
         <div className="settings-row">
           <label htmlFor="wake-word">Wake word</label>
           <input
@@ -291,17 +773,41 @@ export default function Settings() {
             type="text"
             value={cfg.wake_word}
             onChange={(e) => set("wake_word", e.target.value.toLowerCase())}
+            aria-describedby="wake-word-error wake-word-unavailable-note wake-word-unsupported-note wake-word-uninstalled-note"
           />
-          <button type="button" onClick={testWakeWord} disabled={!wakeWordAvailable() || !cfg.wake_word_enabled}>
+          <button
+            type="button"
+            onClick={testWakeWord}
+            disabled={
+              !wakeWordAvailable() || !cfg.wake_word_enabled || !wakeSupport?.supported || !wakeSupport.modelInstalled
+            }
+          >
             Test wake word
           </button>
           {wakeTest && <span className="settings-ok">{wakeTest}</span>}
         </div>
-        {wakeError && <div className="settings-error">{wakeError}</div>}
+        {wakeError && (
+          <div id="wake-word-error" className="settings-error">
+            {wakeError}
+          </div>
+        )}
         {!wakeWordAvailable() && (
-          <div className="settings-note">
-            This webview has no on-device speech recognizer — wake word is unavailable here; use the
-            global hotkey to summon JarvOS.
+          <div id="wake-word-unavailable-note" className="settings-note">
+            The on-device wake-word engine runs only in the desktop app — this preview has no
+            equivalent; use the global hotkey to summon JarvOS here.
+          </div>
+        )}
+        {wakeWordAvailable() && wakeSupport && !wakeSupport.supported && (
+          <div id="wake-word-unsupported-note" className="settings-error">
+            The on-device engine recognizes a fixed set of trained phrases, not arbitrary text —
+            “{cfg.wake_word}” isn't one of them. Supported: {wakeSupport.candidates.join(", ")}.
+            Use one of those, or rely on the global hotkey.
+          </div>
+        )}
+        {wakeWordAvailable() && wakeSupport?.supported && !wakeSupport.modelInstalled && (
+          <div id="wake-word-uninstalled-note" className="settings-warn">
+            The model for “{cfg.wake_word}” isn't installed yet — see <code>docs/WAKEWORD.md</code>.
+            The global hotkey works in the meantime.
           </div>
         )}
         <div className="settings-row">
@@ -323,10 +829,17 @@ export default function Settings() {
             onFocus={() => setCapturingHotkey(true)}
             onBlur={() => setCapturingHotkey(false)}
             onKeyDown={onHotkeyCapture}
+            aria-describedby="hotkey-note hotkey-error"
           />
-          <span className="settings-note">click, then press the new combination (needs a modifier)</span>
+          <span id="hotkey-note" className="settings-note">
+            click, then press the new combination (needs a modifier)
+          </span>
         </div>
-        {hotkeyError && <div className="settings-error">{hotkeyError}</div>}
+        {hotkeyError && (
+          <div id="hotkey-error" className="settings-error">
+            {hotkeyError}
+          </div>
+        )}
         <div className="settings-row">
           <label htmlFor="ptt">Push-to-talk (hold hotkey)</label>
           <input
@@ -336,14 +849,19 @@ export default function Settings() {
             onChange={(e) => set("push_to_talk", e.target.checked)}
           />
         </div>
-      </section>
+      </fieldset>
 
       {/* -------- Audio & Voice -------- */}
-      <section className="settings-section">
-        <h2>Audio &amp; Voice</h2>
+      <fieldset className="settings-section">
+        <legend>Audio &amp; Voice</legend>
         <div className="settings-row">
           <label htmlFor="mic">Microphone</label>
-          <select id="mic" value={cfg.mic_device_id} onChange={(e) => set("mic_device_id", e.target.value)}>
+          <select
+            id="mic"
+            value={cfg.mic_device_id}
+            onChange={(e) => set("mic_device_id", e.target.value)}
+            aria-describedby="mic-missing-warn mic-error"
+          >
             <option value="">System default</option>
             {inputs.map((d) => (
               <option key={d.deviceId} value={d.deviceId}>
@@ -361,11 +879,15 @@ export default function Settings() {
           )}
         </div>
         {missingMic && (
-          <div className="settings-warn">
+          <div id="mic-missing-warn" className="settings-warn">
             The saved microphone is unplugged — using the system default until it returns.
           </div>
         )}
-        {micError && <div className="settings-error">{micError}</div>}
+        {micError && (
+          <div id="mic-error" className="settings-error">
+            {micError}
+          </div>
+        )}
         <div className="settings-row">
           <label htmlFor="output">Output device</label>
           <select id="output" value={cfg.output_device_id} onChange={(e) => set("output_device_id", e.target.value)}>
@@ -379,14 +901,21 @@ export default function Settings() {
         </div>
         <div className="settings-row">
           <label htmlFor="language">Language</label>
-          <select id="language" value={cfg.language} onChange={(e) => set("language", e.target.value)}>
+          <select
+            id="language"
+            value={cfg.language}
+            onChange={(e) => set("language", e.target.value)}
+            aria-describedby="language-note"
+          >
             {LANGUAGES.map((l) => (
               <option key={l.id} value={l.id}>
                 {l.label}
               </option>
             ))}
           </select>
-          <span className="settings-note">DE/FR/IT speech support is post-MVP; the setting carries through.</span>
+          <span id="language-note" className="settings-note">
+            DE/FR/IT speech support is post-MVP; the setting carries through.
+          </span>
         </div>
         <div className="settings-row">
           <label htmlFor="tts-on">Spoken replies (TTS)</label>
@@ -407,18 +936,40 @@ export default function Settings() {
               </option>
             ))}
           </select>
-          <button type="button" onClick={testVoice} disabled={!ttsAvailable() || !cfg.tts_enabled}>
+          <button
+            type="button"
+            onClick={testVoice}
+            disabled={ttsEngineKind() === "none" || !cfg.tts_enabled}
+          >
             Test voice
           </button>
         </div>
-      </section>
+        {ttsAvailable() && !hasOfflineVoice() && ttsEngineKind() === "local" && (
+          <p className="settings-note">
+            No offline OS voice is installed — using the bundled Piper fallback instead.
+            JarvOS never uses a cloud voice.
+          </p>
+        )}
+        {ttsAvailable() && !hasOfflineVoice() && ttsEngineKind() === "none" && (
+          <p className="settings-note">
+            No offline voice is installed — spoken replies are disabled. JarvOS never
+            uses a cloud voice; install a Windows voice pack (Settings → Time &amp; Language
+            → Speech) to enable TTS, or see docs/TTS.md for the optional local fallback.
+          </p>
+        )}
+      </fieldset>
 
       {/* -------- Model -------- */}
-      <section className="settings-section">
-        <h2>Model</h2>
+      <fieldset className="settings-section">
+        <legend>Model</legend>
         <div className="settings-row">
           <label htmlFor="model">Local model (Ollama)</label>
-          <select id="model" value={cfg.model_id} onChange={(e) => set("model_id", e.target.value)}>
+          <select
+            id="model"
+            value={cfg.model_id}
+            onChange={(e) => set("model_id", e.target.value)}
+            aria-describedby="model-error model-not-installed model-note"
+          >
             <option value="">— select a model —</option>
             {models.map((m) => (
               <option key={m} value={m}>
@@ -433,34 +984,39 @@ export default function Settings() {
             Refresh
           </button>
         </div>
-        {modelError && <div className="settings-error">{modelError}</div>}
+        {modelError && (
+          <div id="model-error" className="settings-error">
+            {modelError}
+          </div>
+        )}
         {!modelError && cfg.model_id && !models.includes(cfg.model_id) && (
-          <div className="settings-error">
+          <div id="model-not-installed" className="settings-error">
             “{cfg.model_id}” isn't present locally — pull it first (ollama pull {cfg.model_id}).
           </div>
         )}
-        <div className="settings-note">
+        <div id="model-note" className="settings-note">
           Intent resolution runs against your local Ollama instance ({OLLAMA_BASE_URL}) using
           structured output. Nothing leaves this machine.
         </div>
-      </section>
+      </fieldset>
 
       {/* -------- Permissions & Safety -------- */}
-      <section className="settings-section">
-        <h2>Permissions &amp; Safety</h2>
+      <fieldset className="settings-section">
+        <legend>Permissions &amp; Safety</legend>
         <div className="settings-row">
           <label htmlFor="allowlist">Allowlist mode</label>
           <select
             id="allowlist"
             value={cfg.allowlist_mode}
             onChange={(e) => set("allowlist_mode", e.target.value as Config["allowlist_mode"])}
+            aria-describedby="allowlist-warn"
           >
             <option value="strict">strict — only registered skills run</option>
             <option value="prompt">prompt — unknown actions ask first</option>
           </select>
         </div>
         {cfg.allowlist_mode === "prompt" && (
-          <div className="settings-warn">
+          <div id="allowlist-warn" className="settings-warn">
             Prompt mode lets unregistered apps and URLs run after a voice confirmation. Keep strict
             if in doubt.
           </div>
@@ -471,6 +1027,7 @@ export default function Settings() {
             id="script-policy"
             value={cfg.script_policy}
             onChange={(e) => set("script_policy", e.target.value as Config["script_policy"])}
+            aria-describedby="script-policy-warn"
           >
             <option value="registered_only">registered only — no free-form shell from voice</option>
             <option value="prompt">prompt — unknown scripts confirm first</option>
@@ -478,16 +1035,39 @@ export default function Settings() {
           </select>
         </div>
         {cfg.script_policy === "prompt" && (
-          <div className="settings-warn">
+          <div id="script-policy-warn" className="settings-warn">
             Unregistered scripts spoken aloud will run after a voice “yes”. This is the highest-risk
             surface — registered_only is the safe default.
           </div>
         )}
-      </section>
+        <div className="settings-row">
+          <label htmlFor="audit-log">Local audit log</label>
+          <input
+            id="audit-log"
+            type="checkbox"
+            checked={cfg.audit_log_enabled}
+            onChange={(e) => set("audit_log_enabled", e.target.checked)}
+            aria-describedby="audit-log-note"
+          />
+          <button type="button" onClick={() => void clearAuditLogNow()} disabled={!isTauri()}>
+            Clear log
+          </button>
+          {auditLogStatus && <span className="settings-ok">{auditLogStatus}</span>}
+        </div>
+        <div id="audit-log-note" className="settings-note">
+          Off by default (spec §11 no-history promise). When on, every executed action
+          (timestamp, skill, action type, target, outcome) is appended to a local, rotating{" "}
+          <code>audit.log</code> in the app data folder — never sent anywhere.
+        </div>
+      </fieldset>
 
       {/* -------- Skills -------- */}
-      <section className="settings-section">
-        <h2>Skills</h2>
+      <fieldset className="settings-section">
+        <legend>Skills</legend>
+        <div className="settings-note">
+          Field reference, parameter/target rules, alias &amp; confirmation behavior, worked
+          examples: <code>docs/SKILLS.md</code> in the JarvOS repo.
+        </div>
         <div className="settings-skill-list">
           {skills.map((s) => (
             <div key={s.id} className={`settings-skill${s.enabled ? "" : " disabled"}`}>
@@ -547,6 +1127,7 @@ export default function Settings() {
                 type="text"
                 value={draft.name}
                 onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                aria-describedby="skill-draft-error"
               />
             </div>
             <div className="settings-row">
@@ -566,6 +1147,7 @@ export default function Settings() {
                 type="text"
                 value={draft.aliases}
                 onChange={(e) => setDraft({ ...draft, aliases: e.target.value })}
+                aria-describedby="skill-draft-error"
               />
             </div>
             <div className="settings-row">
@@ -594,6 +1176,7 @@ export default function Settings() {
                       : "app executable, e.g. notepad or C:\\…\\app.exe"
                 }
                 onChange={(e) => setDraft({ ...draft, target: e.target.value })}
+                aria-describedby="skill-draft-error"
               />
             </div>
             <div className="settings-row">
@@ -604,6 +1187,7 @@ export default function Settings() {
                 value={draft.parameters}
                 placeholder={"query,string,required"}
                 onChange={(e) => setDraft({ ...draft, parameters: e.target.value })}
+                aria-describedby="skill-draft-error"
               />
             </div>
             <div className="settings-row">
@@ -622,7 +1206,11 @@ export default function Settings() {
                 onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })}
               />
             </div>
-            {draftError && <div className="settings-error">{draftError}</div>}
+            {draftError && (
+              <div id="skill-draft-error" className="settings-error">
+                {draftError}
+              </div>
+            )}
             <div className="settings-row">
               <button type="button" onClick={saveDraft}>
                 Save skill
@@ -633,11 +1221,11 @@ export default function Settings() {
             </div>
           </div>
         )}
-      </section>
+      </fieldset>
 
       {/* -------- Accessibility -------- */}
-      <section className="settings-section">
-        <h2>Accessibility</h2>
+      <fieldset className="settings-section">
+        <legend>Accessibility</legend>
         <div className="settings-row">
           <label htmlFor="reduced-motion">Reduced motion</label>
           <select
@@ -654,21 +1242,247 @@ export default function Settings() {
           State is never carried by color alone — each orb state pairs a motion signature with a
           text caption.
         </div>
-      </section>
+      </fieldset>
+
+      {/* -------- Notifications -------- */}
+      <fieldset className="settings-section">
+        <legend>Notifications</legend>
+        <div className="settings-row">
+          <label htmlFor="os-notifications">Notify on background errors</label>
+          <input
+            id="os-notifications"
+            type="checkbox"
+            checked={cfg.os_notifications}
+            onChange={(e) => set("os_notifications", e.target.checked)}
+            aria-describedby="os-notifications-note"
+          />
+        </div>
+        <div id="os-notifications-note" className="settings-note">
+          A tray notification fires only when an action or the local model fails while the orb
+          overlay isn't visible — e.g. a wake-word command that couldn't run.
+        </div>
+      </fieldset>
+
+      {/* -------- Logging -------- */}
+      <fieldset className="settings-section">
+        <legend>Logging</legend>
+        <div className="settings-row">
+          <label htmlFor="log-to-file">Write diagnostic log to file</label>
+          <input
+            id="log-to-file"
+            type="checkbox"
+            checked={cfg.log_to_file}
+            onChange={(e) => void onLogToFileChange(e.target.checked)}
+            aria-describedby="log-to-file-note"
+          />
+          <button type="button" onClick={() => void revealLogFolderNow()} disabled={!isTauri()}>
+            Reveal log folder
+          </button>
+        </div>
+        {logFolderError && <div className="settings-error">{logFolderError}</div>}
+        <div id="log-to-file-note" className="settings-note">
+          Off by default. When on, failed actions and local-model errors (warn/error level) are
+          appended to a local log file for troubleshooting — never sent anywhere. Distinct from
+          the audit log above: this is engine diagnostics, not a record of what JarvOS did.
+        </div>
+      </fieldset>
+
+      {/* -------- Backup -------- */}
+      <fieldset className="settings-section">
+        <legend>Backup</legend>
+        <div className="settings-note">
+          Export your config and skills to a JSON file you control — the only way to back up
+          JarvOS or move it to a new machine. Nothing leaves this device automatically.
+        </div>
+        <div className="settings-row">
+          <button type="button" onClick={() => void exportBackup()}>
+            Export backup…
+          </button>
+          <button type="button" onClick={() => void importBackup()}>
+            Import backup…
+          </button>
+          <input
+            ref={fileInputRef}
+            className="settings-hidden-input"
+            type="file"
+            accept="application/json,.json"
+            onChange={(e) => void onImportFileSelected(e)}
+            aria-label="Import JarvOS backup file"
+          />
+          {importStatus && <span className="settings-ok">{importStatus}</span>}
+        </div>
+        {importError && <div className="settings-error">{importError}</div>}
+        {importFile && (
+          <div>
+            <div className="settings-warn">
+              This replaces your current config and {skills.length} skill
+              {skills.length === 1 ? "" : "s"} with {importFile.skills.length} from the file. This
+              can't be undone.
+            </div>
+            <div className="settings-row">
+              <button type="button" className="danger" onClick={() => void confirmImport()}>
+                Confirm import
+              </button>
+              <button type="button" onClick={() => setImportFile(null)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+      </fieldset>
+
+      {/* -------- Reset -------- */}
+      <fieldset className="settings-section">
+        <legend>Reset</legend>
+        {!resetConfirming ? (
+          <div className="settings-row">
+            <button type="button" className="danger" onClick={() => setResetConfirming(true)}>
+              Reset to defaults
+            </button>
+            {resetStatus && <span className="settings-ok">{resetStatus}</span>}
+          </div>
+        ) : (
+          <div>
+            <div className="settings-warn">
+              This restores every setting above to its factory default and replaces your skills
+              with the three starter skills (Notepad, Calculator, File Explorer). Custom skills
+              and any settings changes are lost — this can't be undone.
+            </div>
+            <div className="settings-row">
+              <button type="button" className="danger" onClick={() => void resetToDefaults()}>
+                Confirm reset
+              </button>
+              <button type="button" onClick={() => setResetConfirming(false)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+      </fieldset>
+
+      {/* -------- Diagnostics -------- */}
+      <fieldset className="settings-section">
+        <legend>Diagnostics</legend>
+        <div className="settings-note">
+          Live checks for what JarvOS needs to run — Ollama, the selected model, microphone, and
+          the speech/wake/TTS engines available in this runtime.
+        </div>
+        <ul className="settings-diag-list">
+          {diagnostics.map((d) => (
+            <li key={d.label} className="settings-diag-row">
+              <span className={`settings-diag-dot ${d.ok ? "ok" : "bad"}`} aria-hidden="true" />
+              <span className="settings-diag-label">{d.label}</span>
+              <span className={d.ok ? "settings-ok" : "settings-error"}>{d.ok ? "OK" : "Issue"}</span>
+              {!d.ok && <span className="settings-diag-hint">{d.hint}</span>}
+            </li>
+          ))}
+        </ul>
+        <div className="settings-row">
+          <button type="button" onClick={refreshDiagnostics}>
+            Refresh
+          </button>
+        </div>
+      </fieldset>
 
       {/* -------- About -------- */}
-      <section className="settings-section">
-        <h2>About</h2>
+      <fieldset className="settings-section">
+        <legend>About</legend>
         <div>JarvOS v{APP_VERSION}</div>
         <div className="settings-note">
           Local-first: speech recognition, reasoning and actions run entirely on this machine. No
           telemetry, no chat log, no history. The only transcript ever shown is the transient
           command echo.
-          {!sttEngine.available &&
-            " (Speech recognition is unavailable in this webview — a typed command field appears instead.)"}
           {!isTauri() && " You are viewing the browser preview; OS actions need the desktop app."}
         </div>
-      </section>
+        <div className="settings-note">
+          Speech recognition engine: <strong>{sttEngineLabel()}</strong>.{" "}
+          {sttEngine.kind === "local" &&
+            "Audio never leaves this machine — whisper.cpp runs entirely on-device (docs/STT.md)."}
+          {sttEngine.kind === "web-speech" &&
+            "Using this webview's built-in recognizer because no on-device engine is installed — see docs/STT.md to close that gap."}
+          {sttEngine.kind === "none" &&
+            "No speech recognizer is available in this webview — a typed command field appears instead of voice input."}
+        </div>
+        <div className="settings-note">
+          Spoken replies: <strong>{ttsEngineLabel()}</strong>.{" "}
+          {ttsEngineKind() === "os" &&
+            "Restricted to on-device voices only — networked voices are never selectable (docs/PRIVACY.md)."}
+          {ttsEngineKind() === "local" &&
+            "No offline OS voice is installed; using the bundled Piper fallback instead — still fully on-device (docs/TTS.md)."}
+          {ttsEngineKind() === "none" &&
+            "No offline voice is available — spoken replies stay off rather than use a cloud voice."}
+        </div>
+        <div className="settings-note">See PRIVACY.md in the JarvOS repository for exactly what data JarvOS touches.</div>
+        <div className="settings-note">
+          Full guide (summon methods, orb states, permissions, troubleshooting):{" "}
+          <code>docs/USER_GUIDE.md</code> in the JarvOS repo.
+        </div>
+        <div className="settings-note">
+          JarvOS is MIT-licensed. Third-party npm and Rust component licenses are listed in{" "}
+          <code>NOTICE.md</code> at the project root. The local model you select above is pulled by
+          Ollama and carries its own license from its publisher (not covered by NOTICE.md) — review
+          it before use, e.g. <code>ollama show {cfg.model_id || "<model>"} --license</code>.
+        </div>
+        <div className="settings-row">
+          <button type="button" onClick={() => void openIssues()} aria-describedby="issues-error">
+            Report an issue (GitHub)
+          </button>
+          <button type="button" onClick={() => void copyDiagnostics()}>
+            Copy diagnostics
+          </button>
+          <button type="button" onClick={() => void openEula()} aria-describedby="eula-error">
+            EULA
+          </button>
+          {diagStatus && <span className="settings-ok">{diagStatus}</span>}
+        </div>
+        {issuesError && (
+          <div id="issues-error" className="settings-error">
+            {issuesError}
+          </div>
+        )}
+        {eulaError && (
+          <div id="eula-error" className="settings-error">
+            {eulaError}
+          </div>
+        )}
+        <div className="settings-note">
+          Diagnostics copy version, OS, selected model and engine availability to your clipboard —
+          nothing is sent automatically; paste it into the issue yourself.
+        </div>
+
+        <div className="settings-row">
+          <button
+            type="button"
+            onClick={() => void checkUpdates()}
+            disabled={!isTauri() || updateStatus.kind === "checking" || updateStatus.kind === "installing"}
+            aria-describedby="update-status"
+          >
+            Check for updates
+          </button>
+          <span id="update-status">
+            {updateStatus.kind === "checking" && <span className="settings-note">Checking…</span>}
+            {updateStatus.kind === "up-to-date" && <span className="settings-ok">You're up to date.</span>}
+            {updateStatus.kind === "installing" && (
+              <span className="settings-note">Downloading and installing — JarvOS will relaunch…</span>
+            )}
+            {updateStatus.kind === "error" && <span className="settings-error">{updateStatus.message}</span>}
+          </span>
+        </div>
+        {updateStatus.kind === "available" && (
+          <div>
+            <div className="settings-warn">
+              Version {updateStatus.version} is available (you have v{APP_VERSION}).
+              {updateStatus.notes ? ` ${updateStatus.notes}` : ""} Installing relaunches JarvOS.
+            </div>
+            <div className="settings-row">
+              <button type="button" onClick={() => void installUpdateNow()}>
+                Download &amp; install
+              </button>
+            </div>
+          </div>
+        )}
+        {!isTauri() && <div className="settings-note">Update checks need the desktop app.</div>}
+      </fieldset>
     </div>
   );
 }

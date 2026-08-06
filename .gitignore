@@ -8,6 +8,22 @@ src-tauri/target/
 src-tauri/gen/
 Cargo.lock
 
+# Local whisper.cpp STT binary/model (fetched separately, see docs/STT.md —
+# large, license-bearing binary assets, not committed)
+src-tauri/resources/whisper/*
+!src-tauri/resources/whisper/README.md
+
+# Local openWakeWord ONNX models (fetched separately, see docs/WAKEWORD.md —
+# CC-BY-NC-SA-4.0, not committed)
+src-tauri/resources/wakeword/*
+!src-tauri/resources/wakeword/README.md
+
+# Local Piper TTS fallback binary/voice model (fetched separately, see
+# docs/TTS.md — GPL-3.0, license-bearing, not committed; used only when no
+# offline OS voice is available)
+src-tauri/resources/piper/*
+!src-tauri/resources/piper/README.md
+
 # Capacitor native projects (generated via `npx cap add`)
 android/
 ios/
@@ -24,6 +40,7 @@ __pycache__/
 # Test artifacts
 playwright-report/
 test-results/
+frontend/coverage/
 
 # fastlane
 fastlane/report.xml
@@ -37,6 +54,9 @@ fastlane/test_output/
 .env
 .env.*
 !.env.example
+.keys-tmp/
+*.key
+*.key.pub
 
 # OS
 .DS_Store

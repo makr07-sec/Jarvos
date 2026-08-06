@@ -40,6 +40,19 @@ export interface Config {
   allowlist_mode: AllowlistMode;
   script_policy: ScriptPolicy;
   reduced_motion_override: ReducedMotionOverride;
+  /** First-run stepper (model, mic, starter skill) completed once and never shown again. */
+  onboarding_completed: boolean;
+  /** Native tray notification when an action/Ollama error hits while the overlay is hidden. */
+  os_notifications: boolean;
+  /** Opt-in, off by default (spec §11 no-history promise): appends executed
+   *  action records (timestamp, skill id, action type, target, result) to a
+   *  local rotating log file. Never leaves the machine. */
+  audit_log_enabled: boolean;
+  /** Opt-in, off by default: writes warn/error-level diagnostic log lines
+   *  (e.g. failed actions/Ollama calls) to a local file for troubleshooting.
+   *  Distinct from audit_log_enabled — this is engine diagnostics, not a
+   *  record of what JarvOS did. Never leaves the machine. */
+  log_to_file: boolean;
 }
 
 export const DEFAULT_CONFIG: Config = {
@@ -56,6 +69,10 @@ export const DEFAULT_CONFIG: Config = {
   allowlist_mode: "strict",
   script_policy: "registered_only",
   reduced_motion_override: "auto",
+  onboarding_completed: false,
+  os_notifications: true,
+  audit_log_enabled: false,
+  log_to_file: false,
 };
 
 /** The 9 canonical orb states (spec §6.2). */

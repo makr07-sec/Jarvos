@@ -12,9 +12,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { platform: macos-latest, args: "--target universal-apple-darwin" }
-          - { platform: ubuntu-latest, args: "" }
-          - { platform: windows-latest, args: "" }
+          - platform: windows-latest
+            args: ""
+            assetPattern: "[name]-[platform]-[arch].[ext]"
+          - platform: macos-latest
+            args: "--target universal-apple-darwin"
+            assetPattern: "[name]-[platform]-[arch]-preview.[ext]"
+          - platform: ubuntu-latest
+            args: ""
+            assetPattern: "[name]-[platform]-[arch]-preview.[ext]"
     runs-on: ${{ matrix.platform }}
     permissions:
       contents: write
@@ -25,7 +31,7 @@ jobs:
         if: matrix.platform == 'ubuntu-latest'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libasound2-dev
 
       - uses: actions/setup-node@v6
         with:
@@ -41,14 +47,90 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      # Signs the Windows bundle when WINDOWS_CERT/WINDOWS_CERT_PASSWORD secrets exist;
+      # otherwise no-ops and the build stays unsigned. macOS notarization is a follow-up.
+      - name: Import Windows code-signing certificate
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        env:
+          WINDOWS_CERT: ${{ secrets.WINDOWS_CERT }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrEmpty($env:WINDOWS_CERT)) {
+            Write-Host "WINDOWS_CERT secret not set - shipping unsigned Windows bundle."
+            exit 0
+          }
+
+          New-Item -ItemType Directory -Path certificate | Out-Null
+          Set-Content -Path certificate/cert.b64 -Value $env:WINDOWS_CERT
+          certutil -decode certificate/cert.b64 certificate/cert.pfx | Out-Null
+          $securePassword = ConvertTo-SecureString -String $env:WINDOWS_CERT_PASSWORD -Force -AsPlainText
+          $cert = Import-PfxCertificate -FilePath certificate/cert.pfx -CertStoreLocation Cert:\CurrentUser\My -Password $securePassword
+          Remove-Item -Recurse -Force certificate
+
+          @{
+            bundle = @{
+              windows = @{
+                certificateThumbprint = $cert.Thumbprint
+                digestAlgorithm       = "sha256"
+                timestampUrl          = "http://timestamp.digicert.com"
+              }
+            }
+          } | ConvertTo-Json -Depth 5 | Set-Content -Path windows-signing.json
+
+          Add-Content -Path $env:GITHUB_ENV -Value "WINDOWS_SIGN_ARGS=--config windows-signing.json"
+
       - name: Build + publish Tauri bundles
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: .
           tauriScript: npm --prefix frontend run tauri
           tagName: ${{ github.ref_name }}
           releaseName: "JarvOS ${{ github.ref_name }}"
+          releaseBody: |
+            macOS and Linux bundles are **preview** builds: the OS adapters in
+            `src-tauri/src/os.rs` are stubs on those platforms (launch/open/run
+            all return "not implemented yet"). Only the Windows bundle is fully
+            functional. See spec §4 / §11.
           releaseDraft: true
-          args: ${{ matrix.args }}
+          args: ${{ matrix.args }} ${{ env.WINDOWS_SIGN_ARGS }}
+          releaseAssetNamePattern: ${{ matrix.assetPattern }}
+
+  sbom:
+    name: SBOM (CycloneDX)
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: npm SBOM (frontend deps)
+        working-directory: frontend
+        run: |
+          npm ci
+          npx --yes @cyclonedx/cyclonedx-npm --output-file "$GITHUB_WORKSPACE/sbom-npm.cdx.json"
+
+      - name: Cargo SBOM (src-tauri deps)
+        working-directory: src-tauri
+        run: |
+          cargo install cargo-cyclonedx --locked
+          cargo cyclonedx --format json
+          mv jarvos.cdx.json "$GITHUB_WORKSPACE/sbom-cargo.cdx.json"
+
+      - name: Attach SBOMs to release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ github.ref_name }}" sbom-npm.cdx.json sbom-cargo.cdx.json --clobber

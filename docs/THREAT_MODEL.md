@@ -1,0 +1,161 @@
+# Threat Model — voice → script attack surface
+
+Scope: the path from spoken/typed input to a real OS process being spawned,
+with emphasis on `run_script` (spec §10: "**Highest-risk surface** =
+`run_script`. MVP default: registered named scripts only, no free-form shell
+from voice."). This document assumes the reader has read
+[`../handoff/JarvOS-spec.md`](../handoff/JarvOS-spec.md) §7 (data model), §8.3
+(dispatch rules) and §10 (authN/authZ), and [`../SECURITY.md`](../SECURITY.md)
+for the disclosure process.
+
+## Trust model (spec §10)
+
+JarvOS has **one human role, Owner, and no login** — physical/OS access to
+the machine *is* the authentication boundary. There is nothing for this
+document to say about authentication; the only lever is **authorization**:
+what JarvOS is allowed to *do* once it has resolved an intent, regardless of
+who or what produced that intent. That framing matters here because several
+of the residual risks below are really "the mic/LLM can't tell a spoofed or
+injected instruction from the Owner's" — which spec §10 has already ruled
+out of scope for authentication, but which this document still has to name
+as an authorization-adjacent risk.
+
+## Data flow (trust boundaries crossed)
+
+```
+mic audio
+  │  (1) physical/ambient trust boundary — anything the mic hears is "the Owner"
+  ▼
+on-device STT → transcript
+  │  (2) local LLM boundary — Ollama, localhost only (ensure_local, main.rs)
+  ▼
+resolveIntent() → { action_type, target, params, confidence, speech }
+  │  (3) policy boundary #1 — frontend/src/llm/intent.ts decide()
+  │      allowlist_mode / script_policy / requires_confirmation
+  ▼
+execute | confirm (voice yes/no, §6.4) → pending action
+  │  (4) IPC boundary — frontend/src/dispatch/dispatch.ts → platform.ts
+  │      invoke("dispatch_action", { actionType, target })
+  ▼
+src-tauri/src/main.rs :: dispatch_action  (Tauri command, capabilities/default.json)
+  │  (5) policy boundary #2 — os::run_script_guarded (NEW, this change)
+  ▼
+src-tauri/src/os.rs :: adapter().run_script()
+  │  (6) process boundary — spawns powershell/sh as the logged-in user
+  ▼
+arbitrary local code execution, Owner's privileges
+```
+
+Boundary (3) is enforced entirely in TypeScript running inside the Tauri
+webview. Before this change, boundary (5) did not exist — `dispatch_action`
+called `adapter.run_script()` unconditionally, so (3) was the *only* gate
+between an LLM-produced string and `Command::spawn`.
+
+## Attackers / failure modes considered
+
+| # | Actor / trigger | What they control | Why it matters |
+|---|---|---|---|
+| A | Ambient/replayed audio (TV, video call, another person in the room, a deliberately crafted audio clip) | The transcript STT produces | Spec §10 treats anything the mic hears as the Owner — there's no speaker verification. This is an accepted design tradeoff (see Residual risks), not a bug. |
+| B | Indirect prompt injection via skill names/descriptions or transcript content fed to the local LLM | The structured intent the LLM emits (`action_type`, `target`, `speech`) | The Skill registry's `name`/`description` fields (spec §7) are supplied to the LLM as part of intent resolution (spec §8.2 step 1); a maliciously renamed/aliased skill, or phrasing designed to make the LLM emit an `adhoc` run_script intent, is untrusted input to boundary (3). |
+| C | A compromised/buggy renderer process, a bug in the React state machine, or arbitrary JS run in the webview (e.g. via devtools) | A direct `invoke("dispatch_action", { actionType: "run_script", target: <anything> })` call, bypassing `decide()` in `intent.ts` entirely | This is the gap boundary (5) closes. `capabilities/default.json` grants `allow-dispatch-action` to both `main` and `settings` windows unconditionally — Tauri's capability ACL scopes by *command name*, not by parameter, so nothing at the IPC layer stops either window from calling `dispatch_action` with `run_script`/anything as target. |
+| D | A skills.json entry that was hand-edited or corrupted on disk to point a registered skill's `target` at a shell one-liner instead of a script path | The `target` string that reaches `run_script`, *labeled* as a trusted registered skill | Registry membership is checked by name/alias in `intent.ts::matchSkills`, not by validating the shape of `target`. Rust never re-derives "is this really just a script name" independent of that match. |
+
+## Mitigations
+
+### Enforced in Rust (this change) — `src-tauri/src/os.rs`
+
+`os::run_script_guarded(script_policy, script)` is now the only path from
+`dispatch_action` to `adapter().run_script()` (`main.rs`, `dispatch_action`
+→ `script_policy()` reads `config.json` fresh, then calls
+`run_script_guarded`). It re-derives the spec §8.3 policy decision
+independently of whatever the webview already decided:
+
+- **`script_policy = "off"` → hard block, no exceptions.** Every call is
+  rejected before `adapter().run_script()` is ever reached — this closes
+  attacker C above even if boundary (3) is skipped entirely, and even if a
+  future code path adds another way to reach `dispatch_action`.
+- **`script_policy = "registered_only"` → shell-chaining reject.**
+  `has_shell_chaining()` rejects any target containing `;`, `&`, `|`,
+  `` ` ``, `$(`, or an embedded newline/CR — the marks that let one shell
+  command spawn or chain into another. A registered `ScriptEntry.target`
+  (spec §7) is a single script name/path and never legitimately contains
+  these, so this catches attacker D (a corrupted/hand-edited registry entry)
+  and narrows attacker C's blast radius even under the default policy.
+- **`script_policy = "prompt"` → passed through unchanged.** Free-form
+  scripts are allowed by design once the Owner has voice-confirmed
+  (`intent.ts`: `"That script isn't registered. Run it anyway?"`); Rust
+  does not re-run that confirmation UX, only the `off` hard-block still
+  applies.
+- **Config read fresh, not cached.** `script_policy()` in `main.rs` reads
+  `config.json` on every `dispatch_action` call rather than trusting a value
+  the webview passes in, so a stale or spoofed policy value from JS can't
+  widen what Rust allows. Missing/corrupt config falls back to
+  `registered_only` (the safe default), never to `off` or `prompt`.
+
+### Already in place elsewhere
+
+- **`ensure_local`** (`main.rs`) restricts the Ollama proxy to
+  `127.0.0.1`/`localhost`/`::1` — the LLM that produces intents can't be a
+  remote attacker's model, only whatever is running on `localhost`.
+- **`requires_confirmation` + voice yes/no** (`intent.ts`, spec §6.4) gates
+  any skill flagged as risky behind an explicit confirm step, independent of
+  `script_policy`.
+- **`allowlist_mode = strict`** rejects unregistered `launch_app`/`open_url`
+  targets outright rather than prompting.
+- **No persisted transcript/history** (spec §11) limits what a successful
+  compromise can exfiltrate after the fact, though it does nothing to
+  prevent the initial execution.
+- **CSP** (`tauri.conf.json`: `default-src 'self'`, no remote `connect-src`)
+  reduces the chance of remote script injection into the renderer in the
+  first place, narrowing how attacker C's precondition ("arbitrary JS in the
+  webview") could occur.
+
+## Residual risks (accepted for MVP — not fixed by this change)
+
+- **No speaker verification.** Attacker A is explicitly out of scope per
+  spec §10's authentication model (physical access to the machine is the
+  boundary, not a voice). If `script_policy = "prompt"`, a spoken "yes" from
+  *any* audio source the mic picks up completes the confirmation — this is a
+  deliberate MVP tradeoff, not an oversight, but it means `prompt` is
+  meaningfully weaker than `registered_only` in a shared or noisy space.
+- **`run_script_guarded` cannot verify registry membership.** It knows
+  `script_policy` and the raw target string, not which `Skill` (if any)
+  matched it — that match happens earlier, in `intent.ts`. Under
+  `registered_only` it can reject *shell one-liners* but it cannot detect
+  "this is a registered script's `target`, but a different one than the
+  skill the user actually asked for" (attacker D, subtler variant). Closing
+  this fully would mean passing the matched skill's id/hash through IPC and
+  re-validating against `skills.json` server-side — out of scope for this
+  hardening pass, tracked as follow-up.
+- **`has_shell_chaining` is a blocklist, not a sandbox.** It catches the
+  *obvious* chaining/substitution characters named above; it does not catch
+  every way a single "script name" could still be dangerous (e.g. a `.ps1`
+  path that is itself attacker-controlled content on disk, environment
+  variable expansion, or a legitimate-looking single executable invoked with
+  malicious arguments via spaces). Defense in depth, not a guarantee.
+- **PowerShell `-ExecutionPolicy Bypass`** (`os.rs`, `WindowsAdapter::run_script`)
+  is unchanged by this pass — it trades signing/policy checks for smoother
+  UX on registered scripts. Anyone who can write to a registered script's
+  file path already has the Owner's privileges anyway (spec §10's boundary
+  is machine access), so this is consistent with the trust model, but it's
+  worth naming: JarvOS does not verify script file integrity before running
+  it.
+- **Tauri capability ACL is command-scoped, not parameter-scoped.**
+  `capabilities/default.json` grants `allow-dispatch-action` to both windows
+  with no way to further restrict it to non-`run_script` action types at the
+  IPC layer in this Tauri version. `run_script_guarded` is therefore the
+  *only* enforcement point between "any code that can call
+  `invoke("dispatch_action", ...)`" and process execution — it is not backed
+  up by a second, independent IPC-level restriction.
+
+## What would fully close attacker C
+
+Attacker C (arbitrary/buggy webview code calling `dispatch_action` directly)
+is narrowed but not eliminated: it can no longer disable `off`, and under
+`registered_only` it can no longer smuggle shell-chaining syntax, but it can
+still invoke `run_script` with a single non-chaining target string (e.g. the
+path to a legitimate-looking but attacker-placed script) if `script_policy`
+happens to be `registered_only` and the string happens to contain no
+chaining markers. Fully closing this requires the registry re-validation
+described above; until then, `registered_only` + this Rust-side guard is
+correctly described as *hardened*, not *sandboxed*.

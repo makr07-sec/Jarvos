@@ -54,7 +54,12 @@ export default function Orb() {
       }}
     >
       <div className={`orb-nebula${reducedMotion ? " static" : ""}`} />
-      <OrbCanvas state={j.orb} levelSource={j.levelSource} reducedMotion={reducedMotion} />
+      <OrbCanvas
+        state={j.orb}
+        levelSource={j.levelSource}
+        reducedMotion={reducedMotion}
+        label={`Voice orb, currently ${STATE_LABEL[j.orb].toLowerCase()}`}
+      />
 
       <div className="orb-brand">
         <span className={`orb-brand-dot${dotOn ? " on" : ""}`} />
@@ -66,8 +71,10 @@ export default function Orb() {
       </div>
 
       <div className="orb-caption-zone">
-        <div className={`orb-caption${caption ? " visible" : ""}`}>{caption || " "}</div>
-        <div className={`orb-echo${j.echo ? " visible" : ""}`}>{j.echo || " "}</div>
+        <div className="orb-caption-live" aria-live="polite">
+          <div className={`orb-caption${caption ? " visible" : ""}`}>{caption || " "}</div>
+          <div className={`orb-echo${j.echo ? " visible" : ""}`}>{j.echo || " "}</div>
+        </div>
         {j.awaitingTyped && (
           <form
             className="orb-typed-form"
@@ -97,6 +104,11 @@ export default function Orb() {
           ? "PRESS SPACE OR CLICK THE ORB · TYPE WHEN PROMPTED · ESC TO DISMISS"
           : "PRESS SPACE OR CLICK THE ORB · ESC TO DISMISS"}
       </div>
+      {!j.config.onboarding_completed && (
+        <div className={`orb-hint orb-hint-onboard${j.hintVisible ? " visible" : ""}`}>
+          FIRST TIME? TRAY ICON → SETTINGS TO PICK A MODEL & ADD A SKILL
+        </div>
+      )}
     </div>
   );
 }

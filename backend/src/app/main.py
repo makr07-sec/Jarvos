@@ -8,7 +8,6 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.routes.helvetic_oauth_stub import router as helvetic_oauth_router
 
 app = FastAPI(title="JarvOS")
 
@@ -19,8 +18,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-app.include_router(helvetic_oauth_router)
 
 
 @app.get("/health")
