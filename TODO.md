@@ -32,34 +32,38 @@ Everything the build can't do for you, in the order you'll hit it.
       (hotkey always works). If on-device STT matters to you, the next step is wiring a
       Whisper/Vosk engine behind the existing `SttEngine` interface (`frontend/src/audio/stt.ts`).
 
-## 2b. e2e suite — 2 failures, and nothing runs it
+## 2b. e2e suite - fixed and now gated
 
-Found 2026-09-19 while clearing the scaffold. **No workflow invokes Playwright** — there is an
-`e2e` script in `frontend/package.json`, but `ci.yml` runs only `frontend` (vitest) and `rust`.
-The suite has been rotting unwatched.
+Found and fixed 2026-09-19. **8 pass, 0 fail**, stable across repeated runs, and
+`ci.yml` now has an `e2e` job so it cannot rot again unnoticed.
 
-State after fixing what was unambiguous: **6 pass, 2 fail**, stable across runs (the earlier
-wobble was flakiness from 5 parallel workers against one preview server).
-
+- [x] **Nothing ran this suite.** There was an `e2e` script in `frontend/package.json`
+      but no workflow invoked Playwright - `ci.yml` had only `frontend` (vitest) and `rust`.
+      Added an `e2e` job (`npx playwright install --with-deps chromium` + `npm run e2e`,
+      report uploaded on failure).
 - [x] **Settings tests were blocked by the first-run overlay.** `showOnboarding =
       !cfg.onboarding_completed` renders a modal that swallows every pointer event, so
       `page.goto("/#/settings")` then clicking anything retried until timeout. Added a
-      `gotoSettings()` helper that seeds `onboarding_completed: true`. Fixed.
-- [ ] **2 voice-loop tests still fail — one decision needed.** `summon → typed command →
-      executing → success` and `Escape dismisses an active session back to Idle`. Root cause is
-      not the assertions: headless Chromium has no audio input, so summoning produces
-      **"Couldn't open the microphone."** and the session drops back to Idle before the
-      typed-command fallback engages. Two ways out, and it needs the real app to choose:
-      - **(a) product:** when the mic fails, fall back to typed input instead of aborting the
-        session. Arguably the right behaviour on a real machine too — a user who denied mic
-        access currently has no way in, even though the hotkey path is supposed to always work.
-      - **(b) harness:** give Playwright a fake device
-        (`--use-fake-device-for-media-stream` + `permissions: ["microphone"]`). Tried it —
-        it fixes these two but destabilises three others, because real STT then engages while
-        the tests deliberately set `SpeechRecognition = undefined`. Not a drop-in.
-- [ ] **Wire e2e into CI once green** — add a `e2e` job to `ci.yml` (`npx playwright install
-      --with-deps chromium` + `npm run e2e`). Don't wire it while it is red or it just
-      normalises a failing gate.
+      `gotoSettings()` helper that seeds `onboarding_completed: true`.
+- [x] **The real cause of the voice-loop failures was a missing hydration wait, not the
+      microphone.** An earlier reading of this blamed headless Chromium having no audio
+      input. That was wrong: the mic warning is cosmetic, the session completes normally -
+      traced end to end, the machine reaches `success` and the command dispatches. What
+      actually broke was `summon()` pressing Space against a page that had not hydrated,
+      so the keypress was swallowed. The tests that happened to assert `Idle` first passed;
+      the rest were flaky. `summon()` now waits for rest, and the click-away test does too.
+- [x] **Two tests asserted transient states.** `Executing` and the spoken line are frames,
+      not resting states: with the model mocked and `window.open` stubbed the dispatch
+      returns immediately, so no poll is guaranteed to observe them. They now assert the
+      terminal `Success` - `orbMachine` only allows `success` from `executing`, so reaching
+      it proves the machine passed through. Where `Listening` was asserted, the tests now
+      wait for the typed-command field: that is the state's durable affordance, it stays for
+      `AWAITING_TIMEOUT_MS * 2`.
+
+**Still worth deciding (product, not test):** the overlay shows "Couldn't open the
+microphone." and leaves it on screen while the typed fallback works fine underneath. It
+reads like a failure when it is not. Either soften the wording or clear it once the typed
+path engages.
 
 ## 3. Repo decisions
 

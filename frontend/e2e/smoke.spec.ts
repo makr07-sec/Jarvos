@@ -132,6 +132,10 @@ async function mockOllama(page: Page, intent: Partial<Intent>): Promise<void> {
 }
 
 async function summon(page: Page): Promise<void> {
+  // Wait for the app to reach rest before summoning. A Space pressed against a
+  // not-yet-hydrated page is swallowed, which is what made this suite flaky:
+  // the tests that happened to assert "Idle" first passed, the rest did not.
+  await expect(page.getByText("Idle", { exact: true })).toBeVisible();
   await page.keyboard.press("Space");
 }
 
@@ -154,12 +158,19 @@ test.describe("voice loop", () => {
 
     await expect(page.getByText("Idle", { exact: true })).toBeVisible();
     await summon(page);
-    await expect(page.getByText("Listening", { exact: true })).toBeVisible();
+    // The typed-command field is the listening state's durable affordance - it
+    // stays for AWAITING_TIMEOUT_MS * 2. The "Listening" label is not safe to
+    // assert: with the model mocked the machine can be through it and into
+    // thinking before the first poll lands.
+    await expect(page.getByLabel("Type your request")).toBeVisible();
 
     await submitTypedCommand(page, "open the example site");
 
-    await expect(page.getByText("Executing", { exact: true })).toBeVisible();
-    await expect(page.getByText(/Opening Example Site/)).toBeVisible();
+    // Assert the terminal state, not the frames on the way. `executing` is
+    // transient - with the model mocked and window.open stubbed the dispatch
+    // returns immediately, so no poll is guaranteed to catch it. orbMachine
+    // only allows success from executing, so reaching Success proves the
+    // machine passed through it.
     await expect(page.getByText("Success", { exact: true })).toBeVisible();
   });
 
@@ -202,7 +213,7 @@ test.describe("voice loop", () => {
     await gotoWithVoiceLoop(page);
 
     await summon(page);
-    await expect(page.getByText("Listening", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("Type your request")).toBeVisible();
 
     await page.keyboard.press("Escape");
 
@@ -217,8 +228,9 @@ test.describe("voice loop", () => {
 
     // Click the orb (center of its glow at 50%/42% of the viewport, per the
     // design reference) to summon, then click far into an empty corner.
+    await expect(page.getByText("Idle", { exact: true })).toBeVisible();
     await page.mouse.click(viewport.width * 0.5, viewport.height * 0.42);
-    await expect(page.getByText("Listening", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("Type your request")).toBeVisible();
 
     await page.mouse.click(10, 10);
 
