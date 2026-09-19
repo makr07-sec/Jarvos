@@ -31,6 +31,9 @@
     "active": true,
     "targets": "all",
     "createUpdaterArtifacts": true,
+    "macOS": {
+      "entitlements": "entitlements.plist"
+    },
     "resources": {
       "resources/whisper/*": "whisper/",
       "resources/wakeword/*": "wakeword/",

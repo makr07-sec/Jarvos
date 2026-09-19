@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- wakeword.rs opens the default input device through cpal, unconditionally
+       on every platform. Under the hardened runtime — which notarization
+       requires — an unentitled process is denied the microphone outright, so
+       this is what keeps the wake word working on macOS at all. Paired with
+       NSMicrophoneUsageDescription in Info.plist: the entitlement permits the
+       access, the usage string is what the consent dialog shows. Missing
+       either one is a runtime failure, not a build failure. -->
+  <key>com.apple.security.device.audio-input</key>
+  <true/>
+</dict>
+</plist>

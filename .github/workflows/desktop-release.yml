@@ -24,6 +24,22 @@ jobs:
     runs-on: ${{ matrix.platform }}
     permissions:
       contents: write
+    # OS code-signing material is staged under SIGN_* names rather than the
+    # names Tauri reads. The signing steps below promote them to the real names
+    # via $GITHUB_ENV only when they are non-empty, so a fork — which has none
+    # of these secrets — never hands Tauri an empty APPLE_CERTIFICATE or a
+    # thumbprint-less config, and builds unsigned instead of failing.
+    # Documented in docs/CODE_SIGNING.md.
+    env:
+      SIGN_APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+      SIGN_APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      SIGN_APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+      SIGN_APPLE_ID: ${{ secrets.APPLE_ID }}
+      SIGN_APPLE_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+      SIGN_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      SIGN_WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+      SIGN_WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+      SIGN_WINDOWS_TIMESTAMP_URL: ${{ vars.WINDOWS_TIMESTAMP_URL }}
     steps:
       - uses: actions/checkout@v6
 
@@ -47,43 +63,146 @@ jobs:
         working-directory: frontend
         run: npm ci
 
-      # Signs the Windows bundle when WINDOWS_CERT/WINDOWS_CERT_PASSWORD secrets exist;
-      # otherwise no-ops and the build stays unsigned. macOS notarization is a follow-up.
-      - name: Import Windows code-signing certificate
-        if: matrix.platform == 'windows-latest'
-        shell: pwsh
-        env:
-          WINDOWS_CERT: ${{ secrets.WINDOWS_CERT }}
-          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+      # Imports the Developer ID certificate into a throwaway keychain. Tauri
+      # can build its own keychain out of APPLE_CERTIFICATE, but doing it here
+      # first is what makes the identity readable (so APPLE_SIGNING_IDENTITY
+      # stays optional) and turns a bad certificate or password into a clear
+      # failure here rather than an opaque one deep inside the bundler.
+      - name: Set up macOS signing + notarization
+        id: macos_signing
+        if: matrix.platform == 'macos-latest' && env.SIGN_APPLE_CERTIFICATE != '' && env.SIGN_APPLE_CERTIFICATE_PASSWORD != ''
         run: |
-          if ([string]::IsNullOrEmpty($env:WINDOWS_CERT)) {
-            Write-Host "WINDOWS_CERT secret not set - shipping unsigned Windows bundle."
-            exit 0
+          set -euo pipefail
+
+          # Tauri decodes APPLE_CERTIFICATE with a strict base64 decoder, so
+          # normalise away the line wrapping `base64` adds without -A.
+          cert_b64=$(printf '%s' "$SIGN_APPLE_CERTIFICATE" | tr -d '[:space:]')
+          printf '%s' "$cert_b64" > "$RUNNER_TEMP/certificate.b64"
+          if ! openssl base64 -d -A -in "$RUNNER_TEMP/certificate.b64" -out "$RUNNER_TEMP/certificate.p12"; then
+            echo "::error::APPLE_CERTIFICATE is not valid base64 (expected the output of: openssl base64 -A -in cert.p12)"
+            exit 1
+          fi
+
+          keychain="$RUNNER_TEMP/jarvos-signing.keychain-db"
+          keychain_password=$(openssl rand -base64 24)
+          security create-keychain -p "$keychain_password" "$keychain"
+          # -lut: relock on sleep, and after an hour, should the build hang.
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" \
+            -P "$SIGN_APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          # Without this, codesign blocks on a GUI prompt for key access.
+          security set-key-partition-list -S apple-tool:,apple:,codesign: \
+            -s -k "$keychain_password" "$keychain" > /dev/null
+          # Prepend, do not replace: the login keychain still holds the Apple
+          # intermediate certificates the signature has to chain through.
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm -f "$RUNNER_TEMP/certificate.b64" "$RUNNER_TEMP/certificate.p12"
+
+          identity="$SIGN_APPLE_SIGNING_IDENTITY"
+          if [ -z "$identity" ]; then
+            identity=$(security find-identity -v -p codesigning "$keychain" \
+              | grep -m1 'Developer ID Application' | awk -F'"' '{print $2}' || true)
+          fi
+          if [ -z "$identity" ]; then
+            echo "::error::APPLE_CERTIFICATE holds no 'Developer ID Application' identity. Set the APPLE_SIGNING_IDENTITY secret to name the one to use."
+            security find-identity -v -p codesigning "$keychain" || true
+            exit 1
+          fi
+          echo "Signing identity: $identity"
+
+          # Notarization is a separate credential set. Without all three the
+          # bundles are signed, but Gatekeeper still refuses a downloaded copy.
+          notarize=false
+          if [ -n "$SIGN_APPLE_ID" ] && [ -n "$SIGN_APPLE_PASSWORD" ] && [ -n "$SIGN_APPLE_TEAM_ID" ]; then
+            notarize=true
+          fi
+
+          {
+            echo "APPLE_CERTIFICATE=$cert_b64"
+            echo "APPLE_CERTIFICATE_PASSWORD=$SIGN_APPLE_CERTIFICATE_PASSWORD"
+            echo "APPLE_SIGNING_IDENTITY=$identity"
+            if [ "$notarize" = true ]; then
+              echo "APPLE_ID=$SIGN_APPLE_ID"
+              echo "APPLE_PASSWORD=$SIGN_APPLE_PASSWORD"
+              echo "APPLE_TEAM_ID=$SIGN_APPLE_TEAM_ID"
+            fi
+          } >> "$GITHUB_ENV"
+
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+          echo "notarized=$notarize" >> "$GITHUB_OUTPUT"
+          if [ "$notarize" != true ]; then
+            echo "::warning::Signing without notarizing — APPLE_ID / APPLE_APP_PASSWORD / APPLE_TEAM_ID are not all set. Gatekeeper will still block downloaded copies."
+          fi
+
+      # Tauri signs the .exe, the .msi and the NSIS installer itself once
+      # bundle.windows.certificateThumbprint is set, locating signtool.exe from
+      # the installed Windows SDK. tauri.windows.conf.json is merged into
+      # tauri.conf.json automatically on Windows builds (JSON Merge Patch), so
+      # the thumbprint reaches the bundler without touching the checked-in
+      # config or the CLI arguments.
+      #
+      # NOTE: this path needs an exportable .pfx, which CAs have not issued for
+      # code signing since the June 2023 key-storage rules — it fits a legacy
+      # or self-signed certificate. A CA-issued certificate today lives on an
+      # HSM; see docs/CODE_SIGNING.md for that variant.
+      - name: Set up Windows Authenticode signing
+        id: windows_signing
+        if: matrix.platform == 'windows-latest' && env.SIGN_WINDOWS_CERTIFICATE != '' && env.SIGN_WINDOWS_CERTIFICATE_PASSWORD != ''
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          # Accepts raw base64 (openssl base64 -A) or the PEM-armoured form
+          # `certutil -encode` produces, which is what the Tauri docs suggest.
+          $b64 = ($env:SIGN_WINDOWS_CERTIFICATE -replace '-----[A-Z ]+-----', '') -replace '\s', ''
+          try {
+            $bytes = [Convert]::FromBase64String($b64)
+          } catch {
+            Write-Output "::error::WINDOWS_CERTIFICATE is not valid base64 (expected the output of: certutil -encode certificate.pfx base64cert.txt)"
+            exit 1
           }
 
-          New-Item -ItemType Directory -Path certificate | Out-Null
-          Set-Content -Path certificate/cert.b64 -Value $env:WINDOWS_CERT
-          certutil -decode certificate/cert.b64 certificate/cert.pfx | Out-Null
-          $securePassword = ConvertTo-SecureString -String $env:WINDOWS_CERT_PASSWORD -Force -AsPlainText
-          $cert = Import-PfxCertificate -FilePath certificate/cert.pfx -CertStoreLocation Cert:\CurrentUser\My -Password $securePassword
-          Remove-Item -Recurse -Force certificate
+          $pfx = Join-Path $env:RUNNER_TEMP 'jarvos-signing.pfx'
+          [IO.File]::WriteAllBytes($pfx, $bytes)
+          try {
+            $password = ConvertTo-SecureString -String $env:SIGN_WINDOWS_CERTIFICATE_PASSWORD -Force -AsPlainText
+            $imported = @(Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password)
+          } finally {
+            Remove-Item $pfx -Force -ErrorAction SilentlyContinue
+          }
 
-          @{
-            bundle = @{
-              windows = @{
+          # A .pfx can carry a whole chain; only the leaf has the private key.
+          $cert = $imported | Where-Object { $_.HasPrivateKey } | Select-Object -First 1
+          if (-not $cert) {
+            Write-Output "::error::WINDOWS_CERTIFICATE contains no private key — export the .pfx together with its key"
+            exit 1
+          }
+          Write-Output "Signing certificate: $($cert.Subject) ($($cert.Thumbprint))"
+
+          $timestampUrl = if ($env:SIGN_WINDOWS_TIMESTAMP_URL) { $env:SIGN_WINDOWS_TIMESTAMP_URL } else { 'http://timestamp.digicert.com' }
+          $config = [ordered]@{
+            bundle = [ordered]@{
+              windows = [ordered]@{
                 certificateThumbprint = $cert.Thumbprint
-                digestAlgorithm       = "sha256"
-                timestampUrl          = "http://timestamp.digicert.com"
+                digestAlgorithm       = 'sha256'
+                timestampUrl          = $timestampUrl
               }
             }
-          } | ConvertTo-Json -Depth 5 | Set-Content -Path windows-signing.json
+          }
+          # WriteAllText rather than Set-Content: no BOM, which serde rejects.
+          $path = Join-Path $env:GITHUB_WORKSPACE 'src-tauri/tauri.windows.conf.json'
+          [IO.File]::WriteAllText($path, ($config | ConvertTo-Json -Depth 5))
 
-          Add-Content -Path $env:GITHUB_ENV -Value "WINDOWS_SIGN_ARGS=--config windows-signing.json"
+          "signed=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Build + publish Tauri bundles
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Updater signing (minisign) — unrelated to OS code signing. Without
+          # these the build fails: tauri.conf.json sets
+          # bundle.createUpdaterArtifacts, so every bundle must be signed.
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
@@ -97,8 +216,145 @@ jobs:
             all return "not implemented yet"). Only the Windows bundle is fully
             functional. See spec §4 / §11.
           releaseDraft: true
-          args: ${{ matrix.args }} ${{ env.WINDOWS_SIGN_ARGS }}
+          args: ${{ matrix.args }}
           releaseAssetNamePattern: ${{ matrix.assetPattern }}
+
+      # A misconfigured certificate does not always fail the bundler, so assert
+      # on the artifacts rather than trusting the build log. The release is
+      # still a draft here, so a failure blocks an unsigned publish.
+      - name: Verify macOS signature
+        if: steps.macos_signing.outputs.signed == 'true'
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          apps=(src-tauri/target/*/release/bundle/macos/*.app src-tauri/target/release/bundle/macos/*.app)
+          if [ ${#apps[@]} -eq 0 ]; then
+            echo "::error::no .app bundle found to verify"
+            exit 1
+          fi
+          for app in "${apps[@]}"; do
+            echo "Verifying $app"
+            codesign --verify --deep --strict --verbose=2 "$app"
+            # The microphone entitlement is what lets wakeword.rs open an input
+            # device under the hardened runtime. It is easy to lose to a config
+            # edit and impossible to catch any other way in CI, because the
+            # build still succeeds — the failure only surfaces on a user's Mac.
+            if ! codesign -d --entitlements :- "$app" 2>/dev/null | grep -q 'com.apple.security.device.audio-input'; then
+              echo "::error::$app is missing com.apple.security.device.audio-input — the wake word will be denied the microphone on macOS"
+              exit 1
+            fi
+            if [ "${{ steps.macos_signing.outputs.notarized }}" = "true" ]; then
+              # Fails unless Apple's notarization ticket was stapled to the
+              # bundle, which is the half Gatekeeper checks offline.
+              xcrun stapler validate "$app"
+              # codesign only proves the signature is well formed. spctl runs
+              # the Gatekeeper policy itself — the thing that decides whether a
+              # downloaded copy opens at all — so assert on that too.
+              spctl -a -vv "$app"
+            fi
+          done
+
+          # The .dmg is what people actually download, and it is assessed under
+          # a different policy than the .app inside it. Disk images need the
+          # explicit -t open + primary-signature context; without it spctl
+          # evaluates them as executables and rejects a perfectly good image.
+          if [ "${{ steps.macos_signing.outputs.notarized }}" = "true" ]; then
+            dmgs=(src-tauri/target/*/release/bundle/dmg/*.dmg src-tauri/target/release/bundle/dmg/*.dmg)
+            if [ ${#dmgs[@]} -eq 0 ]; then
+              echo "::error::no .dmg found to assess"
+              exit 1
+            fi
+            for dmg in "${dmgs[@]}"; do
+              echo "Assessing $dmg"
+              spctl -a -vv -t open --context context:primary-signature "$dmg"
+            done
+          fi
+
+      - name: Verify Windows signature
+        if: steps.windows_signing.outputs.signed == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bundles = @('src-tauri/target/release/bundle', 'src-tauri/target/*/release/bundle')
+          $files = @(Get-ChildItem -Path $bundles -Recurse -File -ErrorAction SilentlyContinue) |
+            Where-Object { $_.Extension -in '.msi', '.exe' }
+
+          if (-not $files) {
+            Write-Output "::error::no .msi/.exe bundles found to verify"
+            exit 1
+          }
+
+          $failed = $false
+          foreach ($file in $files) {
+            $sig = Get-AuthenticodeSignature -FilePath $file.FullName
+            if ($sig.Status -eq 'Valid') {
+              Write-Output "$($file.Name): signed by $($sig.SignerCertificate.Subject)"
+            } elseif ($sig.SignerCertificate) {
+              # Signed, but this runner does not trust the chain — expected for
+              # a self-signed test certificate, not for a CA-issued one.
+              Write-Output "::warning::$($file.Name) is signed but not trusted on this runner ($($sig.Status))"
+            } else {
+              Write-Output "::error::$($file.Name) is unsigned ($($sig.Status))"
+              $failed = $true
+            }
+          }
+          if ($failed) { exit 1 }
+
+          # Get-AuthenticodeSignature reports what the signature says; signtool
+          # /pa evaluates it under the default authenticode policy, which is
+          # what Windows applies when the installer is launched. A CA-issued
+          # certificate has to pass this one — a self-signed test certificate
+          # will not, and the loop above has already flagged it as untrusted.
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -like '*\x64\*' } |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1
+          if (-not $signtool) {
+            Write-Output "::warning::signtool.exe not found on this runner — skipped the /pa policy check"
+            exit 0
+          }
+          foreach ($file in $files) {
+            & $signtool.FullName verify /pa /v $file.FullName
+            if ($LASTEXITCODE -ne 0) {
+              Write-Output "::error::signtool verify /pa rejected $($file.Name)"
+              $failed = $true
+            }
+          }
+          if ($failed) { exit 1 }
+
+      - name: Signing summary
+        if: always()
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          MAC_SIGNED: ${{ steps.macos_signing.outputs.signed }}
+          MAC_NOTARIZED: ${{ steps.macos_signing.outputs.notarized }}
+          WINDOWS_SIGNED: ${{ steps.windows_signing.outputs.signed }}
+        run: |
+          case "$PLATFORM" in
+            macos-latest)
+              if [ "$MAC_SIGNED" = "true" ] && [ "$MAC_NOTARIZED" = "true" ]; then
+                status="signed (Developer ID) + notarized"
+              elif [ "$MAC_SIGNED" = "true" ]; then
+                status="signed (Developer ID), **not notarized**"
+              else
+                status="**unsigned** — APPLE_CERTIFICATE / APPLE_CERTIFICATE_PASSWORD not set"
+              fi
+              ;;
+            windows-latest)
+              if [ "$WINDOWS_SIGNED" = "true" ]; then
+                status="signed (Authenticode)"
+              else
+                status="**unsigned** — WINDOWS_CERTIFICATE / WINDOWS_CERTIFICATE_PASSWORD not set"
+              fi
+              ;;
+            *)
+              status="n/a — Linux bundles carry no OS code signature"
+              ;;
+          esac
+          # One line, not a table row: each matrix leg writes to its own job
+          # summary, so there is never more than one row to render.
+          echo "**Code signing** (\`$PLATFORM\`): $status" >> "$GITHUB_STEP_SUMMARY"
 
   sbom:
     name: SBOM (CycloneDX)
