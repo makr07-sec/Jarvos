@@ -1,3 +1,10 @@
+## [1.1.2](https://github.com/makr07-sec/Jarvos/compare/v1.1.1...v1.1.2) (2026-09-19)
+
+
+### Bug Fixes
+
+* **tauri:** drop capability entries for permissions that do not exist ([64df0bd](https://github.com/makr07-sec/Jarvos/commit/64df0bd9a8d2c97d471868f30f8997cc7223731c))
+
 ## [1.1.1](https://github.com/makr07-sec/Jarvos/compare/v1.1.0...v1.1.1) (2026-09-19)
 
 
