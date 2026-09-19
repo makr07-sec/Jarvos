@@ -11,10 +11,20 @@ This app ships to **app stores + a desktop release page**, not (primarily) to th
 |---|---|---|
 | Version | `release.yml` (semantic-release) | `vX.Y.Z` tag, CHANGELOG, GitHub Release |
 | Desktop | `desktop-release.yml` (Tauri, matrix mac/win/linux) | signed bundles attached to the Release (draft) |
-| Android | `android-release.yml` (fastlane) | AAB → Play Console internal track |
-| iOS | `ios-release.yml` (fastlane) | build → TestFlight |
 
-Push-to-main cuts the tag; the tag fans out to the three platform builds.
+Push-to-main cuts the tag; the tag fans out to the desktop build matrix (Windows/macOS/Linux).
+
+## OS code signing
+
+Two unrelated signatures ride on every desktop release. The **updater** signature
+(minisign) proves an update came from us; the **OS code signature** is what stops
+Gatekeeper and SmartScreen blocking the download in the first place. Every signing
+step in `desktop-release.yml` is gated on its secrets being non-empty, so a fork with
+none of them builds unsigned instead of failing, and each matrix leg reports what it
+did in its own job summary.
+
+Setup, secrets, the macOS microphone entitlement and the state of the Windows
+certificate: [CODE_SIGNING.md](CODE_SIGNING.md).
 
 ## Optional backend deploy
 
@@ -24,21 +34,17 @@ DNS A-record for `api.{{DOMAIN}}`. Health: `GET /health` → `{"status":"ok"}`.
 
 ## Manual / one-time setup
 
-- **Desktop signing:**
-  - **Windows:** wired into `desktop-release.yml` — the `windows-latest` job imports a
-    code-signing cert and passes its thumbprint to the Tauri bundler before build. Set two
-    repo secrets:
-    - `WINDOWS_CERT` — your code-signing `.pfx`, base64-encoded. PowerShell:
-      `[Convert]::ToBase64String([IO.File]::ReadAllBytes("cert.pfx")) | Set-Content cert.b64`
-      then paste `cert.b64`'s contents as the secret value.
-    - `WINDOWS_CERT_PASSWORD` — the `.pfx` export password.
+- **Desktop signing:** both platforms are wired into `desktop-release.yml`, each gated on its
+  own secrets, each verified after the build. Setup, the full secret table and the state of the
+  Windows certificate: **[CODE_SIGNING.md](CODE_SIGNING.md)**. In short:
+  - **macOS:** Developer ID + notarization, ready to switch on — `APPLE_CERTIFICATE`,
+    `APPLE_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_APP_PASSWORD`, `APPLE_TEAM_ID`. The
+    microphone entitlement in `src-tauri/entitlements.plist` is load-bearing and asserted on.
+  - **Windows:** `WINDOWS_CERTIFICATE` + `WINDOWS_CERTIFICATE_PASSWORD`, optional
+    `WINDOWS_TIMESTAMP_URL` variable. That path needs an exportable `.pfx`, which no CA has
+    issued since 1 June 2023 — a certificate bought today lives on an HSM and needs the leg
+    rewired onto `bundle.windows.signCommand`.
 
-    If either secret is unset, the workflow logs it and ships an unsigned Windows bundle —
-    the build does not fail.
-  - **macOS notarization: follow-up, not yet wired up.** macOS bundles currently ship
-    unsigned/unnotarized (Gatekeeper will warn on first launch). Needs an Apple Developer ID
-    cert + `notarytool` step added to the same job.
-- **Android:** upload keystore + Play service-account JSON → `ANDROID_KEYSTORE`, `PLAY_JSON_KEY_FILE`.
-- **iOS:** App Store Connect API key + fastlane match → `APP_STORE_CONNECT_API_KEY`, `MATCH_PASSWORD`.
-- Generate native projects once: `npx cap add android && npx cap add ios`.
+  Unset secrets are not an error: the workflow ships that platform unsigned and says so in the
+  job summary.
 - Generate icons: `npm run tauri icon icon-1024.png`.

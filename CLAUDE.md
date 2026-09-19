@@ -5,8 +5,8 @@ Project memory for Claude sessions. Generated from `app-template`.
 ## What this is
 
 JarvOS — a **local-first desktop voice assistant** whose entire interface is a single
-reactive orb. Desktop via **Tauri** (Rust shell); the Capacitor mobile shell from the
-template is retained but unused (the product is desktop-only). Core loop is fully
+reactive orb. Desktop via **Tauri** (Rust shell); desktop-only by design — the template's
+Capacitor mobile shell and FastAPI backend were removed 2026-09-19. Core loop is fully
 on-device: wake word/hotkey → on-device STT → local LLM (Ollama) intent resolution →
 OS action dispatch (launch app / open URL / run registered script) → TTS reply.
 No chat log, no history persistence, zero network egress (Ollama is localhost).
@@ -16,18 +16,14 @@ Spec: `handoff/JarvOS-spec.md`; visual reference: `handoff/Design/`.
 
 - **Shared frontend:** Vite + React + TypeScript (strict), Vitest, Playwright. In `frontend/`.
 - **Desktop:** Tauri 2 (`src-tauri/`, Rust). Bundles for macOS/Windows/Linux.
-- **Mobile:** Capacitor 6 (`frontend/capacitor.config.ts`; native `android/`/`ios/` generated via `npx cap add`). fastlane lanes in `fastlane/`.
-- **Backend (optional):** FastAPI, Python 3.12, `backend/` — same canon as web-template. Delete if fully local.
 
 ## Layout
 
 ```
-frontend/    shared Vite/React/TS SPA + capacitor.config.ts, e2e/
+frontend/    Vite/React/TS SPA (the orb UI), e2e/
 src-tauri/   Tauri desktop shell (Cargo.toml, tauri.conf.json, src/main.rs, icons/)
-backend/     OPTIONAL FastAPI (src/app/, Dockerfile, pyproject.toml)
-fastlane/    Fastfile + Appfile for store uploads
-docs/        ARCHITECTURE, RUNBOOK, DEPLOYMENT, STORE_LISTING
-.github/     workflows/ (ci, desktop-release, android-release, ios-release, release, security), dependabot.yml
+docs/        ARCHITECTURE, RUNBOOK, DEPLOYMENT, USER_GUIDE, IMPRINT
+.github/     workflows/ (ci, codeql, desktop-release, pages, release, security), dependabot.yml
 ```
 
 ## Commands
@@ -36,7 +32,6 @@ docs/        ARCHITECTURE, RUNBOOK, DEPLOYMENT, STORE_LISTING
 cd frontend && npm ci
 npm run dev            # web preview of the shared UI
 npm run tauri:dev      # desktop (Tauri)
-npm run build && npx cap sync && npm run cap:android   # mobile (Android)
 npm run typecheck && npm test && npm run e2e
 # optional backend
 cd backend && pip install -e ".[dev]" && pytest -m regression
@@ -45,8 +40,7 @@ cd backend && pip install -e ".[dev]" && pytest -m regression
 ## Release model
 
 Push to `main` → `release.yml` (semantic-release) tags `vX.Y.Z` + CHANGELOG + GitHub Release.
-The tag triggers `desktop-release.yml` (Tauri bundles), `android-release.yml` and
-`ios-release.yml` (fastlane → Play / TestFlight). See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+The tag triggers `desktop-release.yml` (Tauri bundles). See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Conventions
 
