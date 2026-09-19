@@ -194,13 +194,13 @@ fn run_capture(
     let supported = device
         .default_input_config()
         .map_err(|e| format!("No default input config: {e}"))?;
-    let source_rate = supported.sample_rate().0;
+    let source_rate = supported.sample_rate();
     let channels = supported.channels() as usize;
     let sample_format = supported.sample_format();
     let stream_config: cpal::StreamConfig = supported.config();
 
     let (audio_tx, audio_rx) = std::sync::mpsc::channel::<Vec<f32>>();
-    let stream = build_stream(&device, &stream_config, sample_format, channels, audio_tx)?;
+    let stream = build_stream(&device, stream_config, sample_format, channels, audio_tx)?;
     stream.play().map_err(|e| format!("Couldn't start audio stream: {e}"))?;
 
     let mut pipeline = Pipeline::new(mel_session, embed_session, cls_session);
@@ -239,7 +239,7 @@ fn run_capture(
 
 fn build_stream(
     device: &cpal::Device,
-    config: &cpal::StreamConfig,
+    config: cpal::StreamConfig,
     sample_format: cpal::SampleFormat,
     channels: usize,
     tx: Sender<Vec<f32>>,
