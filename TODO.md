@@ -60,10 +60,10 @@ Found and fixed 2026-09-19. **8 pass, 0 fail**, stable across repeated runs, and
       wait for the typed-command field: that is the state's durable affordance, it stays for
       `AWAITING_TIMEOUT_MS * 2`.
 
-**Still worth deciding (product, not test):** the overlay shows "Couldn't open the
-microphone." and leaves it on screen while the typed fallback works fine underneath. It
-reads like a failure when it is not. Either soften the wording or clear it once the typed
-path engages.
+- [x] **The idle caption no longer reads like a failure.** It showed only "Couldn't open
+      the microphone." while the hotkey and the typed-command field worked fine underneath.
+      Now it names the way in as well ("Summon and type instead."). A missing mic is a
+      degraded mode, not a broken app.
 
 ## 3. Repo decisions
 
