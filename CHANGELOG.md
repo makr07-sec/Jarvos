@@ -1,3 +1,10 @@
+## [1.1.1](https://github.com/makr07-sec/Jarvos/compare/v1.1.0...v1.1.1) (2026-09-19)
+
+
+### Bug Fixes
+
+* **ci:** unbreak CodeQL for the Rust matrix leg ([b3743a6](https://github.com/makr07-sec/Jarvos/commit/b3743a6329722727ae1d97930c4dc26f0bd52a80))
+
 # [1.1.0](https://github.com/makr07-sec/Jarvos/compare/v1.0.0...v1.1.0) (2026-08-06)
 
 
