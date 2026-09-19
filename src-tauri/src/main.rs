@@ -356,52 +356,6 @@ fn register_hotkey(app: AppHandle, hotkey: String) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(test)]
-mod hotkey_tests {
-    use super::normalize_hotkey;
-
-    #[test]
-    fn normalizes_modifiers_and_letter_key() {
-        assert_eq!(normalize_hotkey("Ctrl+Shift+J"), "ctrl+shift+KeyJ");
-        assert_eq!(normalize_hotkey("Cmd+A"), "cmd+KeyA");
-    }
-
-    #[test]
-    fn maps_digit_keys() {
-        assert_eq!(normalize_hotkey("Alt+5"), "alt+Digit5");
-    }
-
-    #[test]
-    fn maps_named_keys() {
-        assert_eq!(normalize_hotkey("Ctrl+Space"), "ctrl+Space");
-        assert_eq!(normalize_hotkey("Alt+Esc"), "alt+Escape");
-        assert_eq!(normalize_hotkey("Ctrl+Escape"), "ctrl+Escape");
-        assert_eq!(normalize_hotkey("Shift+Enter"), "shift+Enter");
-        assert_eq!(normalize_hotkey("Shift+Return"), "shift+Enter");
-        assert_eq!(normalize_hotkey("Ctrl+Tab"), "ctrl+Tab");
-        assert_eq!(normalize_hotkey("Ctrl+Up"), "ctrl+ArrowUp");
-        assert_eq!(normalize_hotkey("Ctrl+Down"), "ctrl+ArrowDown");
-        assert_eq!(normalize_hotkey("Ctrl+Left"), "ctrl+ArrowLeft");
-        assert_eq!(normalize_hotkey("Ctrl+Right"), "ctrl+ArrowRight");
-    }
-
-    #[test]
-    fn maps_function_keys() {
-        assert_eq!(normalize_hotkey("Ctrl+F5"), "ctrl+F5");
-        assert_eq!(normalize_hotkey("Ctrl+f12"), "ctrl+F12");
-    }
-
-    #[test]
-    fn trims_whitespace_around_parts() {
-        assert_eq!(normalize_hotkey(" Ctrl + Shift + J "), "ctrl+shift+KeyJ");
-    }
-
-    #[test]
-    fn passes_through_unrecognized_tokens_unchanged() {
-        assert_eq!(normalize_hotkey("Ctrl+Weird"), "ctrl+Weird");
-    }
-}
-
 // ---------- main ----------
 
 fn main() {
@@ -576,4 +530,50 @@ fn main() {
                 }
             }
         });
+}
+
+#[cfg(test)]
+mod hotkey_tests {
+    use super::normalize_hotkey;
+
+    #[test]
+    fn normalizes_modifiers_and_letter_key() {
+        assert_eq!(normalize_hotkey("Ctrl+Shift+J"), "ctrl+shift+KeyJ");
+        assert_eq!(normalize_hotkey("Cmd+A"), "cmd+KeyA");
+    }
+
+    #[test]
+    fn maps_digit_keys() {
+        assert_eq!(normalize_hotkey("Alt+5"), "alt+Digit5");
+    }
+
+    #[test]
+    fn maps_named_keys() {
+        assert_eq!(normalize_hotkey("Ctrl+Space"), "ctrl+Space");
+        assert_eq!(normalize_hotkey("Alt+Esc"), "alt+Escape");
+        assert_eq!(normalize_hotkey("Ctrl+Escape"), "ctrl+Escape");
+        assert_eq!(normalize_hotkey("Shift+Enter"), "shift+Enter");
+        assert_eq!(normalize_hotkey("Shift+Return"), "shift+Enter");
+        assert_eq!(normalize_hotkey("Ctrl+Tab"), "ctrl+Tab");
+        assert_eq!(normalize_hotkey("Ctrl+Up"), "ctrl+ArrowUp");
+        assert_eq!(normalize_hotkey("Ctrl+Down"), "ctrl+ArrowDown");
+        assert_eq!(normalize_hotkey("Ctrl+Left"), "ctrl+ArrowLeft");
+        assert_eq!(normalize_hotkey("Ctrl+Right"), "ctrl+ArrowRight");
+    }
+
+    #[test]
+    fn maps_function_keys() {
+        assert_eq!(normalize_hotkey("Ctrl+F5"), "ctrl+F5");
+        assert_eq!(normalize_hotkey("Ctrl+f12"), "ctrl+F12");
+    }
+
+    #[test]
+    fn trims_whitespace_around_parts() {
+        assert_eq!(normalize_hotkey(" Ctrl + Shift + J "), "ctrl+shift+KeyJ");
+    }
+
+    #[test]
+    fn passes_through_unrecognized_tokens_unchanged() {
+        assert_eq!(normalize_hotkey("Ctrl+Weird"), "ctrl+Weird");
+    }
 }

@@ -284,6 +284,29 @@ mod stub {
     }
 }
 
+pub fn adapter() -> &'static dyn OsAdapter {
+    #[cfg(target_os = "windows")]
+    {
+        static ADAPTER: windows::WindowsAdapter = windows::WindowsAdapter;
+        &ADAPTER
+    }
+    #[cfg(target_os = "macos")]
+    {
+        static ADAPTER: macos::MacAdapter = macos::MacAdapter;
+        &ADAPTER
+    }
+    #[cfg(target_os = "linux")]
+    {
+        static ADAPTER: linux::LinuxAdapter = linux::LinuxAdapter;
+        &ADAPTER
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+    {
+        static ADAPTER: stub::StubAdapter = stub::StubAdapter;
+        &ADAPTER
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{has_shell_chaining, run_script_guarded, validate_url};
@@ -365,28 +388,5 @@ mod tests {
         // normalized.
         assert!(validate_url("HTTP://example.com").is_err());
         assert!(validate_url(" http://example.com").is_err());
-    }
-}
-
-pub fn adapter() -> &'static dyn OsAdapter {
-    #[cfg(target_os = "windows")]
-    {
-        static ADAPTER: windows::WindowsAdapter = windows::WindowsAdapter;
-        &ADAPTER
-    }
-    #[cfg(target_os = "macos")]
-    {
-        static ADAPTER: macos::MacAdapter = macos::MacAdapter;
-        &ADAPTER
-    }
-    #[cfg(target_os = "linux")]
-    {
-        static ADAPTER: linux::LinuxAdapter = linux::LinuxAdapter;
-        &ADAPTER
-    }
-    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-    {
-        static ADAPTER: stub::StubAdapter = stub::StubAdapter;
-        &ADAPTER
     }
 }
