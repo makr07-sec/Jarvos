@@ -10,7 +10,7 @@ test("orb overlay loads with brand, canvas and hint", async ({ page }) => {
 });
 
 test("settings window exposes every spec section", async ({ page }) => {
-  await page.goto("/#/settings");
+  await gotoSettings(page);
   await expect(page.getByRole("heading", { level: 1, name: /JarvOS Settings/ })).toBeVisible();
   for (const section of [
     "Activation",
@@ -31,8 +31,22 @@ test("settings window exposes every spec section", async ({ page }) => {
   }
 });
 
-test("skill validation rejects a bad URL target inline", async ({ page }) => {
+// Settings is gated by the first-run onboarding overlay (`showOnboarding =
+// !cfg.onboarding_completed` in Settings.tsx). It is modal and swallows every
+// pointer event, so any test that drives Settings has to seed a completed
+// config first — otherwise the click silently retries until the timeout.
+async function gotoSettings(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    window.localStorage.setItem(
+      "jarvos.config",
+      JSON.stringify({ model_id: "smoke-test-model", onboarding_completed: true }),
+    );
+  });
   await page.goto("/#/settings");
+}
+
+test("skill validation rejects a bad URL target inline", async ({ page }) => {
+  await gotoSettings(page);
   await page.getByRole("button", { name: "Add skill" }).click();
   await page.getByLabel("Name", { exact: true }).fill("Dash");
   await page.getByLabel("Action type").selectOption("open_url");
