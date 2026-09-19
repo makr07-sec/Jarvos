@@ -1,3 +1,10 @@
+## [1.1.3](https://github.com/makr07-sec/Jarvos/compare/v1.1.2...v1.1.3) (2026-09-19)
+
+
+### Bug Fixes
+
+* **wakeword:** build against the cpal 0.18 API ([7e5123e](https://github.com/makr07-sec/Jarvos/commit/7e5123ea47717a83d87a607518aed1b0b92ad443))
+
 ## [1.1.2](https://github.com/makr07-sec/Jarvos/compare/v1.1.1...v1.1.2) (2026-09-19)
 
 
