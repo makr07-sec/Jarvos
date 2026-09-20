@@ -2,11 +2,18 @@
   "slug": "jarvos",
   "name": "JarvOS",
   "description": "Local-first desktop voice assistant that lives in a single orb — wake word or hotkey, a local LLM resolves intent and executes real actions on the machine. Zero network egress.",
-  "url": "https://makr07-sec.github.io/Jarvos/",
+  "url": "https://jarvos.app",
   "repo": "https://github.com/makr07-sec/Jarvos",
   "tagline": "One orb. Zero egress.",
   "status": "in-development",
-  "stack": ["Vite", "React", "TypeScript", "Tauri", "Rust", "Ollama"],
+  "stack": [
+    "Vite",
+    "React",
+    "TypeScript",
+    "Tauri",
+    "Rust",
+    "Ollama"
+  ],
   "surfaces": {},
   "added_at": "2026-09-19"
 }

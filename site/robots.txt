@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://makr07-sec.github.io/Jarvos/sitemap.xml
+Sitemap: https://jarvos.app/sitemap.xml
