@@ -1,8 +1,12 @@
 name: Deploy landing page
 
-# Publishes the static, tracker-free landing page in `site/` to GitHub Pages.
-# Requires Settings → Pages → Source = "GitHub Actions" on the repo (one-time,
-# done outside this file).
+# Publishes the static, tracker-free landing page in `site/` to Cloudflare Pages
+# on the jarvos.app custom domain.
+#
+# Cloudflare rather than GitHub Pages because this repo is private and stays
+# private: Pages on a private repo needs a paid GitHub plan, and Cloudflare
+# Pages does not care about repo visibility — wrangler uploads the directory,
+# so Cloudflare never needs access to the source at all.
 on:
   push:
     branches: [main]
@@ -13,25 +17,25 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
+# Never let two deploys race; let an in-flight one finish rather than
+# cancelling it mid-publish.
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   deploy:
-    name: Build and deploy
+    name: Deploy landing page
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+
+      # --branch=main is what makes this the *production* deployment; any other
+      # value publishes a preview URL instead and leaves jarvos.app untouched.
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
         with:
-          path: site
-      - id: deployment
-        uses: actions/deploy-pages@v4
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy site --project-name=jarvos --branch=main
