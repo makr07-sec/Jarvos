@@ -1,3 +1,6 @@
 /target/
 /gen/
-Cargo.lock
+# Cargo.lock IS tracked here: this is a binary crate, not a library, and a
+# lockfile is what makes the build reproducible. The Tauri template ships the
+# library default; codescry tracks its lock too. Dropping it once let cpal
+# resolve to a version that did not compile, with nothing in git to show it.

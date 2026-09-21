@@ -13,8 +13,8 @@ release workflows.
 
 1. Branch from `main`.
 2. Frontend (shared): `cd frontend && npm ci && npm run typecheck && npm test && npm run e2e`.
-3. Desktop: `npm run tauri:dev`. Mobile: `npm run build && npx cap sync && npm run cap:android` (or `cap:ios`).
+3. Desktop: `npm run tauri:dev` — that's the only shell; JarvOS is desktop-only.
 4. Optional backend: `cd backend && pip install -e ".[dev]" && pytest -m regression`.
 5. Open a PR; keep CI green. Merge to `main` → semantic-release tags a version → platform builds run.
 
-See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and [docs/STORE_LISTING.md](docs/STORE_LISTING.md).
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).

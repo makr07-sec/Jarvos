@@ -43,7 +43,14 @@ export default function Orb() {
   }, [j.awaitingTyped]);
 
   const dotOn = j.orb === "wake" || j.orb === "listening" || j.orb === "awaiting";
-  const caption = j.micUnavailable && j.orb === "idle" ? j.micUnavailable : j.caption;
+  // A missing microphone is a degraded mode, not a failure: the hotkey still
+  // summons and the typed-command field still takes requests. Saying only
+  // "Couldn't open the microphone." reads like the app is broken when it is not,
+  // so name the way in alongside it.
+  const caption =
+    j.micUnavailable && j.orb === "idle"
+      ? `${j.micUnavailable} Summon and type instead.`
+      : j.caption;
 
   return (
     <div

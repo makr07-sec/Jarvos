@@ -6,7 +6,9 @@ frontend/dist/
 # Tauri / Rust
 src-tauri/target/
 src-tauri/gen/
-Cargo.lock
+# src-tauri/Cargo.lock is committed on purpose: the crate is a shipped binary,
+# so the lockfile is what makes the build reproducible. Leaving it out once let
+# cpal resolve to a version that did not compile, with nothing in git to show it.
 
 # Local whisper.cpp STT binary/model (fetched separately, see docs/STT.md —
 # large, license-bearing binary assets, not committed)

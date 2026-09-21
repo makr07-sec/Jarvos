@@ -2,7 +2,7 @@ name: Release
 
 # semantic-release cuts the version tag + CHANGELOG + GitHub Release from
 # Conventional Commits. The vX.Y.Z tag it pushes triggers the platform
-# release workflows (desktop-release / android-release / ios-release).
+# release workflow (desktop-release).
 on:
   push:
     branches: [main]

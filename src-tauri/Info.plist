@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Merged into the generated bundle Info.plist by the Tauri macOS bundler.
+       TCC kills the process on first microphone access if this key is absent,
+       so it is required even though the entitlement is already granted. -->
+  <key>NSMicrophoneUsageDescription</key>
+  <string>JarvOS listens for its wake word on this device. Audio is processed locally and never leaves your Mac.</string>
+</dict>
+</plist>

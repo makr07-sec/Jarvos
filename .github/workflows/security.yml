@@ -7,7 +7,6 @@ on:
   pull_request:
     paths:
       - "frontend/package-lock.json"
-      - "backend/pyproject.toml"
       - "src-tauri/Cargo.lock"
 
 jobs:
@@ -29,21 +28,6 @@ jobs:
         continue-on-error: true
         run: npm audit --audit-level=high
 
-  backend-audit:
-    name: pip-audit (backend, optional)
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-      - run: python -m pip install --upgrade pip pip-audit
-      - name: pip-audit
-        continue-on-error: true
-        run: pip-audit --desc
 
   rust-audit:
     name: cargo audit (src-tauri)
