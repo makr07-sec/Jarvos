@@ -1,3 +1,18 @@
+# [1.2.0](https://github.com/makr07-sec/Jarvos/compare/v1.1.3...v1.2.0) (2026-09-21)
+
+
+### Bug Fixes
+
+* **e2e:** get the settings tests past the first-run onboarding overlay ([b0f5327](https://github.com/makr07-sec/Jarvos/commit/b0f53278ad8a0b939488ec4aa7c2c6c4c392d8fe))
+* **e2e:** wait for hydration before summoning, and gate the suite in CI ([86e24d2](https://github.com/makr07-sec/Jarvos/commit/86e24d2e6048773160bda28916ab50517b416081))
+* **orb:** a missing microphone is a degraded mode, not a failure ([1aa6594](https://github.com/makr07-sec/Jarvos/commit/1aa6594a03793a19ffa746f7876591b7683a99bc))
+* **site:** point the landing page at jarvos.app ([35772b7](https://github.com/makr07-sec/Jarvos/commit/35772b767be336b37b187ea77a26c3f17c75d246))
+
+
+### Features
+
+* **release:** wire macOS notarization and document the signing path ([5d8c831](https://github.com/makr07-sec/Jarvos/commit/5d8c831eb827e038c4c68f941a18ea3d3bc66a40))
+
 ## [1.1.3](https://github.com/makr07-sec/Jarvos/compare/v1.1.2...v1.1.3) (2026-09-19)
 
 
