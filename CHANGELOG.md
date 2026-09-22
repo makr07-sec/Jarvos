@@ -1,3 +1,10 @@
+## [1.2.7](https://github.com/makr07-sec/Jarvos/compare/v1.2.6...v1.2.7) (2026-09-22)
+
+
+### Bug Fixes
+
+* **updater:** replace the updater public key with one we hold the secret for ([#11](https://github.com/makr07-sec/Jarvos/issues/11)) ([f61d72a](https://github.com/makr07-sec/Jarvos/commit/f61d72ae1b5b1527374d60e7443878419d01fae5))
+
 ## [1.2.6](https://github.com/makr07-sec/Jarvos/compare/v1.2.5...v1.2.6) (2026-09-22)
 
 
