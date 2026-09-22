@@ -15,12 +15,17 @@ jobs:
           - platform: windows-latest
             args: ""
             assetPattern: "[name]-[platform]-[arch].[ext]"
+            # Windows needs the .cmd shim: the action execs the binary directly,
+            # with no shell to interpret the extensionless one.
+            tauriBin: "frontend/node_modules/.bin/tauri.cmd"
           - platform: macos-latest
             args: "--target universal-apple-darwin"
             assetPattern: "[name]-[platform]-[arch]-preview.[ext]"
+            tauriBin: "frontend/node_modules/.bin/tauri"
           - platform: ubuntu-latest
             args: ""
             assetPattern: "[name]-[platform]-[arch]-preview.[ext]"
+            tauriBin: "frontend/node_modules/.bin/tauri"
     runs-on: ${{ matrix.platform }}
     permissions:
       contents: write
@@ -207,7 +212,14 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: .
-          tauriScript: npm --prefix frontend run tauri
+          # Not an npm script: any `npm run --prefix frontend ...` form runs
+          # with cwd=frontend/, and the tauri CLI only searches *downward* for
+          # tauri.conf.json, so it never sees the sibling src-tauri/ and panics
+          # in app_paths.rs. Invoking the CLI binary directly keeps cwd at the
+          # repo root, where src-tauri/ is a subfolder. A non-npm bin also means
+          # the action stops inserting `--` before the matrix args — which is
+          # what produced `npm run --prefix frontend run tauri build`.
+          tauriScript: ${{ matrix.tauriBin }}
           tagName: ${{ github.ref_name }}
           releaseName: "JarvOS ${{ github.ref_name }}"
           releaseBody: |
