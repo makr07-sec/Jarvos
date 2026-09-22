@@ -36,5 +36,10 @@ jobs:
             @semantic-release/git
       - name: Run semantic-release
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Not GITHUB_TOKEN: a tag pushed with it does not trigger other
+          # workflows, so desktop-release.yml never ran on any tag this
+          # job cut — which is why v1.0.0 through v1.2.3 carry no
+          # installers at all. RELEASE_TOKEN is a fine-grained PAT, and a
+          # tag it pushes does start the platform builds.
+          GITHUB_TOKEN: ${{ secrets.RELEASE_TOKEN }}
         run: npx semantic-release
