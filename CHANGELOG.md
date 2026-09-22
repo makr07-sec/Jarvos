@@ -1,3 +1,10 @@
+## [1.2.9](https://github.com/makr07-sec/Jarvos/compare/v1.2.8...v1.2.9) (2026-09-22)
+
+
+### Bug Fixes
+
+* **site:** link to the public downloads repository, not the private source ([#13](https://github.com/makr07-sec/Jarvos/issues/13)) ([56b3ab7](https://github.com/makr07-sec/Jarvos/commit/56b3ab76cf2413d0e5bc2f0261a1a3a7ca0f2114))
+
 ## [1.2.8](https://github.com/makr07-sec/Jarvos/compare/v1.2.7...v1.2.8) (2026-09-22)
 
 
