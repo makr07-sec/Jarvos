@@ -1,3 +1,10 @@
+## [1.2.6](https://github.com/makr07-sec/Jarvos/compare/v1.2.5...v1.2.6) (2026-09-22)
+
+
+### Bug Fixes
+
+* **release:** push tags with a PAT so the platform builds actually run ([#10](https://github.com/makr07-sec/Jarvos/issues/10)) ([f07c7f3](https://github.com/makr07-sec/Jarvos/commit/f07c7f397fc5016df54a244a5d5e81b2b3c296fd))
+
 ## [1.2.5](https://github.com/makr07-sec/Jarvos/compare/v1.2.4...v1.2.5) (2026-09-22)
 
 
