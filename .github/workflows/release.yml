@@ -35,6 +35,7 @@ jobs:
             @semantic-release/github \
             @semantic-release/git
       - name: Run semantic-release
+        id: semrel
         env:
           # Not GITHUB_TOKEN: a tag pushed with it does not trigger other
           # workflows, so desktop-release.yml never ran on any tag this
@@ -42,4 +43,25 @@ jobs:
           # installers at all. RELEASE_TOKEN is a fine-grained PAT, and a
           # tag it pushes does start the platform builds.
           GITHUB_TOKEN: ${{ secrets.RELEASE_TOKEN }}
-        run: npx semantic-release
+        run: |
+          # Compare the newest version tag before and after: semantic-release
+          # exits 0 whether or not it decided to release, so this is how we
+          # learn a tag was actually cut.
+          before=$(git tag --list 'v*.*.*' --sort=-v:refname | head -1)
+          npx semantic-release
+          after=$(git tag --list 'v*.*.*' --sort=-v:refname | head -1)
+          if [ -n "$after" ] && [ "$before" != "$after" ]; then
+            echo "tag=$after" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The tag semantic-release creates does not start the platform builds on
+      # its own — every run of this job produced a tag with no installers
+      # attached. Dispatching explicitly does not depend on which GitHub event
+      # a tag creation happens to emit.
+      - name: Build the desktop bundles for the new tag
+        if: steps.semrel.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          gh workflow run desktop-release.yml             --repo "$GITHUB_REPOSITORY" --ref "${{ steps.semrel.outputs.tag }}"
+          echo "dispatched desktop-release.yml for ${{ steps.semrel.outputs.tag }}"
