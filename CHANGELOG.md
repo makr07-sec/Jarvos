@@ -1,3 +1,10 @@
+## [1.2.3](https://github.com/makr07-sec/Jarvos/compare/v1.2.2...v1.2.3) (2026-09-22)
+
+
+### Bug Fixes
+
+* **desktop:** match @tauri-apps/plugin-updater to the Rust crate ([#6](https://github.com/makr07-sec/Jarvos/issues/6)) ([2cd3c63](https://github.com/makr07-sec/Jarvos/commit/2cd3c63aae85cc7307af9b86fcf7cd2b6af2a2ca))
+
 # [1.2.0](https://github.com/makr07-sec/Jarvos/compare/v1.1.3...v1.2.0) (2026-09-21)
 
 
