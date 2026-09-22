@@ -1,3 +1,10 @@
+## [1.2.8](https://github.com/makr07-sec/Jarvos/compare/v1.2.7...v1.2.8) (2026-09-22)
+
+
+### Bug Fixes
+
+* **ci:** build macOS for arm64 only, not universal ([#9](https://github.com/makr07-sec/Jarvos/issues/9)) ([7297037](https://github.com/makr07-sec/Jarvos/commit/72970378f6c520e9cf9be90811f9ad156901b339))
+
 ## [1.2.7](https://github.com/makr07-sec/Jarvos/compare/v1.2.6...v1.2.7) (2026-09-22)
 
 
