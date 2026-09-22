@@ -1,3 +1,10 @@
+## [1.2.5](https://github.com/makr07-sec/Jarvos/compare/v1.2.4...v1.2.5) (2026-09-22)
+
+
+### Bug Fixes
+
+* **release:** write the released version into the files that carry one ([#8](https://github.com/makr07-sec/Jarvos/issues/8)) ([7675359](https://github.com/makr07-sec/Jarvos/commit/76753590c64df1835c9d6fb0a3ba906d9cc93dae))
+
 ## [1.2.3](https://github.com/makr07-sec/Jarvos/compare/v1.2.2...v1.2.3) (2026-09-22)
 
 
