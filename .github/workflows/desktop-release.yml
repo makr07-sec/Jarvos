@@ -231,6 +231,27 @@ jobs:
           args: ${{ matrix.args }}
           releaseAssetNamePattern: ${{ matrix.assetPattern }}
 
+      # Tauri notarizes the .app, not the disk image wrapped around it, so the
+      # .dmg ships without a ticket of its own and Gatekeeper assesses it as
+      # "Unnotarized Developer ID" — on the one artifact people actually
+      # download. Submitting the image is quick (its contents are already
+      # notarized) and stapling makes the ticket available offline.
+      - name: Notarize + staple the disk image
+        if: steps.macos_signing.outputs.notarized == 'true'
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          dmgs=(src-tauri/target/*/release/bundle/dmg/*.dmg src-tauri/target/release/bundle/dmg/*.dmg)
+          if [ ${#dmgs[@]} -eq 0 ]; then
+            echo "::error::no .dmg found to notarize"
+            exit 1
+          fi
+          for dmg in "${dmgs[@]}"; do
+            echo "Notarizing $dmg"
+            xcrun notarytool submit "$dmg"               --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID"               --wait --timeout 30m
+            xcrun stapler staple "$dmg"
+          done
+
       # A misconfigured certificate does not always fail the bundler, so assert
       # on the artifacts rather than trusting the build log. The release is
       # still a draft here, so a failure blocks an unsigned publish.
