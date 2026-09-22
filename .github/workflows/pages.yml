@@ -1,12 +1,13 @@
 name: Deploy landing page
 
-# Publishes the static, tracker-free landing page in `site/` to Cloudflare Pages
-# on the jarvos.app custom domain.
+# Publishes the static, tracker-free landing page in `site/` to Vercel on the
+# jarvos.app custom domain.
 #
-# Cloudflare rather than GitHub Pages because this repo is private and stays
-# private: Pages on a private repo needs a paid GitHub plan, and Cloudflare
-# Pages does not care about repo visibility — wrangler uploads the directory,
-# so Cloudflare never needs access to the source at all.
+# Not GitHub Pages: Pages on a private repo needs a paid plan. Not Cloudflare
+# Pages either, which was tried first — it validates a custom domain by looking
+# for a CNAME, and an apex cannot hold one, so only www.jarvos.app could ever
+# be served. Vercel terminates TLS on the apex itself, and the deploy uploads
+# the directory, so the host never needs access to the source.
 on:
   push:
     branches: [main]
@@ -31,11 +32,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      # --branch=main is what makes this the *production* deployment; any other
-      # value publishes a preview URL instead and leaves jarvos.app untouched.
-      - name: Deploy to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy site --project-name=jarvos --branch=main
+      # --prod is what makes this the *production* deployment; without it the
+      # CLI publishes a preview URL and leaves jarvos.app untouched.
+      - name: Deploy to Vercel
+        working-directory: site
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: npx --yes vercel@latest deploy --prod --yes --archive=tgz --token "$VERCEL_TOKEN"
