@@ -38,7 +38,7 @@ captures live in [`docs/media/`](docs/media/) (`orb-idle.png`, `orb-wake.png`, â
 - Windows (MVP target â€” macOS/Linux adapters are stubs behind the same interface)
 - [Ollama](https://ollama.com) running locally with at least one model pulled
   (e.g. `ollama pull llama3.2`), reachable at `http://127.0.0.1:11434`
-- Rust toolchain + Node 20 for building
+- Rust toolchain + Node 24 (`frontend/.nvmrc`) for building
 
 ## Run it
 
