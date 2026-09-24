@@ -94,6 +94,12 @@ Found and fixed 2026-09-19. **8 pass, 0 fail**, stable across repeated runs, and
       the public key is already pasted into `src-tauri/tauri.conf.json`. The key has no
       password — set the secret's value to empty. Once both secrets are saved, delete or
       relocate `.keys-tmp/` (it holds the only copy of the private key outside GitHub).
+- [ ] **Mirror token for downloads and updates** - `dl-publish.yml` copies every published
+      release (installers, `latest.json`, `SHA256SUMS`) to the public `jarvos-downloads`
+      repo, which is what the site and the in-app updater read; this private repo serves
+      release files to nobody. Needs a fine-grained token with Contents: Read and write on
+      `jarvos-downloads` only, stored as the repo secret `DOWNLOADS_REPO_TOKEN`. v1.2.8 is
+      already backfilled there by hand.
 - [ ] **macOS signing + notarization** — doable now, nothing to buy beyond the Apple Developer
       Program membership, and no Mac required: the whole thing runs on the `macos-latest` runner.
       Key + CSR are already generated outside this repo at `~/.signing/`. Upload `devid.csr` at
