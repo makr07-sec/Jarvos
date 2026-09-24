@@ -1,0 +1,131 @@
+name: Publish downloads
+
+# Mirrors a *published* GitHub release to the public downloads repository,
+# makr07-sec/jarvos-downloads.
+#
+# Why this exists: this repo is private and stays private, and release assets on
+# a private repo are not anonymously downloadable on any GitHub plan. So the
+# release itself can never be what visitors or the in-app updater fetch; the
+# public mirror is. The site's download links point at the mirror's releases,
+# and tauri.conf.json's updater endpoint at
+#   https://github.com/makr07-sec/jarvos-downloads/releases/latest/download/latest.json
+#
+# The human gate is unchanged: tauri-action leaves every tagged build as a
+# draft release, and nothing reaches the mirror until that draft is published
+# by hand. Re-run a past release with workflow_dispatch + its tag.
+#
+# One-time setup:
+#   secret   DOWNLOADS_REPO_TOKEN: a fine-grained personal access token with
+#            Contents: Read and write on the downloads repository only. The
+#            built-in GITHUB_TOKEN cannot write to another repository.
+#   variable DOWNLOADS_REPO (optional; defaults to "<this repo>-downloads")
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to (re)publish, e.g. v1.0.0"
+        required: true
+
+permissions:
+  contents: read
+
+# Two releases publishing at once would race on which one is "latest"; let an
+# in-flight publish finish rather than cancelling it.
+concurrency:
+  group: dl-publish
+  cancel-in-progress: false
+
+env:
+  DOWNLOADS_REPO: ${{ vars.DOWNLOADS_REPO || format('{0}-downloads', github.repository) }}
+
+jobs:
+  publish:
+    name: Mirror release assets to the downloads repo
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            scripts/mirror-downloads.mjs
+            src-tauri/tauri.conf.json
+            frontend/.nvmrc
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/.nvmrc
+
+      - name: Resolve the tag
+        id: tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          tag="${INPUT_TAG:-$RELEASE_TAG}"
+          if [ -z "$tag" ]; then
+            echo "::error::no tag to publish"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Check the mirror token
+        env:
+          DOWNLOADS_REPO_TOKEN: ${{ secrets.DOWNLOADS_REPO_TOKEN }}
+        run: |
+          if [ -z "$DOWNLOADS_REPO_TOKEN" ]; then
+            echo "::error::DOWNLOADS_REPO_TOKEN is not set, so nothing can be published to $DOWNLOADS_REPO (see the header of this workflow)"
+            exit 1
+          fi
+
+      - name: Download the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --dir bundles --clobber
+          gh release view "$TAG" --json body --jq .body > notes.md
+
+      # Verifies every installer against the release's SHA256SUMS, renames the
+      # bundles to the stable names the landing page links to, points latest.json
+      # at those copies and writes a fresh SHA256SUMS. The bytes are about to
+      # become public, so nothing is trusted that was not checked.
+      - name: Prepare the mirror copy
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          product=$(jq -r .productName src-tauri/tauri.conf.json)
+          node scripts/mirror-downloads.mjs bundles mirror "$DOWNLOADS_REPO" "$TAG" "$product"
+          {
+            echo "### Updater manifest"
+            echo '```json'
+            cat mirror/latest.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish to the downloads repo
+        env:
+          GH_TOKEN: ${{ secrets.DOWNLOADS_REPO_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$DOWNLOADS_REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" mirror/* --repo "$DOWNLOADS_REPO" --clobber
+            gh release edit "$TAG" --repo "$DOWNLOADS_REPO" --notes-file notes.md --latest
+          else
+            gh release create "$TAG" mirror/* --repo "$DOWNLOADS_REPO" \
+              --title "$TAG" --notes-file notes.md --latest
+          fi
+          {
+            echo "### Published to $DOWNLOADS_REPO"
+            echo
+            echo "- Updater:    https://github.com/$DOWNLOADS_REPO/releases/latest/download/latest.json"
+            echo "- Checksums:  https://github.com/$DOWNLOADS_REPO/releases/latest/download/SHA256SUMS"
+            echo "- Release:    https://github.com/$DOWNLOADS_REPO/releases/tag/$TAG"
+          } >> "$GITHUB_STEP_SUMMARY"
