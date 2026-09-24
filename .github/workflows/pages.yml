@@ -8,6 +8,10 @@ name: Deploy landing page
 # for a CNAME, and an apex cannot hold one, so only www.jarvos.app could ever
 # be served. Vercel terminates TLS on the apex itself, and the deploy uploads
 # the directory, so the host never needs access to the source.
+#
+# Keep the Vercel project "jarvos-site" NOT linked to the Git repository: a
+# Git build of this repo is empty and replaces production (it took
+# codescry.app, set up the same way, down on 2026-09-23).
 on:
   push:
     branches: [main]
