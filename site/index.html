@@ -208,6 +208,7 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
+        gap: 12px;
         height: 58px;
       }
       .brand {
@@ -261,6 +262,7 @@
         padding: 5px 12px;
         cursor: pointer;
         letter-spacing: 0.06em;
+        white-space: nowrap;
       }
       .theme-toggle:hover {
         color: var(--text-hi);
@@ -746,11 +748,20 @@
       }
 
       @media (max-width: 560px) {
+        .top-links {
+          gap: 12px;
+        }
         .top-links a.hide-sm {
           display: none;
         }
         .section-pad {
           padding: 48px 0;
+        }
+      }
+      /* Smallest phones: the GitHub link stays in the download section and footer. */
+      @media (max-width: 400px) {
+        .top-links a.hide-xs {
+          display: none;
         }
       }
     </style>
@@ -768,7 +779,7 @@
           <a href="#states" class="hide-sm">The orb</a>
           <a href="#local-first" class="hide-sm">Local-first</a>
           <a href="#download">Download</a>
-          <a href="https://github.com/makr07-sec/jarvos-downloads" rel="noopener">Source</a>
+          <a href="https://github.com/makr07-sec/jarvos-downloads" rel="noopener" class="hide-xs">Source</a>
           <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle color theme">
             <span id="theme-label">☾ Dark</span>
           </button>
