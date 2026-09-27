@@ -34,7 +34,7 @@ jobs:
     name: Deploy landing page
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       # --prod is what makes this the *production* deployment; without it the
       # CLI publishes a preview URL and leaves jarvos.app untouched.
