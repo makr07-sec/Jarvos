@@ -120,7 +120,7 @@ export class OrbRenderer {
     });
 
     const s = this.state;
-    let breath = 0;
+    let breath: number;
     if (s === "listening" || s === "speaking") {
       this.micSmooth = this.micSmooth * 0.8 + level * 0.2;
       breath = this.micSmooth * (s === "listening" ? 0.1 : 0.08);
