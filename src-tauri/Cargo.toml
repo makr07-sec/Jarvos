@@ -23,7 +23,7 @@ serde_json = "1"
 chrono = "0.4"
 # Local Ollama proxy (plain HTTP to 127.0.0.1 — no TLS needed, keeps the
 # webview CSP closed and avoids Ollama CORS restrictions).
-reqwest = { version = "0.12", default-features = false, features = ["json"] }
+reqwest = { version = "0.13", default-features = false, features = ["json"] }
 tauri-plugin-log = "2.9.0"
 log = "0.4.33"
 # On-device wake-word engine (src-tauri/src/wakeword.rs): cpal captures the
