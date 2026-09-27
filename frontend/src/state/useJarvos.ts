@@ -91,6 +91,9 @@ export function useJarvos(): JarvosView & JarvosActions {
   const awaitingRef = useRef<AwaitingContext | null>(null);
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const sessionRef = useRef(0);
+  // armReply is defined further down: it needs startListening, which needs the
+  // handlers below that call it. They reach it through this ref instead.
+  const armReplyRef = useRef<() => void>(() => {});
 
   const typedFallback = !sttEngine.available;
 
@@ -193,7 +196,7 @@ export function useJarvos(): JarvosView & JarvosActions {
           awaitingRef.current = thenAwait;
           machine.transition("awaiting");
           setCaption(thenAwait.question);
-          armReply();
+          armReplyRef.current();
         });
       } else {
         after(ERROR_HOLD_MS, () => returnToIdle(true));
@@ -272,7 +275,7 @@ export function useJarvos(): JarvosView & JarvosActions {
               configRef.current.language,
             );
           }
-          armReply();
+          armReplyRef.current();
           break;
         case "confirm":
           awaitingRef.current = {
@@ -290,7 +293,7 @@ export function useJarvos(): JarvosView & JarvosActions {
               configRef.current.language,
             );
           }
-          armReply();
+          armReplyRef.current();
           break;
         case "error":
           awaitingRef.current = null;
@@ -355,7 +358,7 @@ export function useJarvos(): JarvosView & JarvosActions {
         } else {
           machine.transition("awaiting");
           setCaption(`${ctx.question} — yes or no?`);
-          armReply();
+          armReplyRef.current();
         }
         return;
       }
@@ -427,6 +430,9 @@ export function useJarvos(): JarvosView & JarvosActions {
   const armReply = useCallback(() => {
     startListening(true);
   }, [startListening]);
+  useEffect(() => {
+    armReplyRef.current = armReply;
+  }, [armReply]);
 
   // ---------- summon ----------
 

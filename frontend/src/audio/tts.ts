@@ -62,21 +62,20 @@ function speakOs(text: string, voiceName: string, lang: string): TtsPlayback {
   utter.voice = voice;
 
   let level = 0;
-  let decay: ReturnType<typeof setInterval> | undefined;
+  const decay = setInterval(() => {
+    level = Math.max(0, level - 0.08);
+  }, 33);
   let settle: () => void;
   const done = new Promise<void>((resolve) => {
     settle = resolve;
   });
 
   const finish = () => {
-    if (decay) clearInterval(decay);
+    clearInterval(decay);
     level = 0;
     settle();
   };
 
-  decay = setInterval(() => {
-    level = Math.max(0, level - 0.08);
-  }, 33);
   utter.onboundary = () => {
     level = 0.55 + Math.random() * 0.45;
   };

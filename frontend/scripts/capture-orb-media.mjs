@@ -30,17 +30,6 @@ const FRONTEND_DIR = path.resolve(__dirname, "..");
 const OUT_DIR = path.resolve(FRONTEND_DIR, "../docs/media");
 const DEV_URL = "http://localhost:5173";
 const OLLAMA_URL = "http://127.0.0.1:11434/api/chat";
-const STATE_ORDER = [
-  "Idle",
-  "Wake",
-  "Listening",
-  "Thinking",
-  "Executing",
-  "Speaking",
-  "Success",
-  "Error",
-  "Awaiting",
-];
 
 const DEFAULT_INTENT = {
   kind: "none",
