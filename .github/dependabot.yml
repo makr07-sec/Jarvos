@@ -15,6 +15,12 @@ updates:
     labels:
       - dependencies
       - frontend
+    ignore:
+      # typescript-eslint 8.70 accepts TypeScript ">=4.8.4 <6.1.0", so a 6.1+
+      # bump would break `npm ci` with ERESOLVE (package.json pins ~6.0.x for
+      # the same reason, as in the fleet templates).
+      - dependency-name: "typescript"
+        versions: [">=6.1.0"]
     groups:
       frontend-minor-patch:
         applies-to: version-updates
