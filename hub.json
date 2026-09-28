@@ -2,7 +2,7 @@
   "slug": "jarvos",
   "name": "JarvOS",
   "description": "Local-first desktop voice assistant that lives in a single orb — wake word or hotkey, a local LLM resolves intent and executes real actions on the machine. Zero network egress.",
-  "url": "https://jarvos.app",
+  "url": "https://www.jarvos.app",
   "repo": "https://github.com/makr07-sec/Jarvos",
   "tagline": "One orb. Zero egress.",
   "status": "in-development",
