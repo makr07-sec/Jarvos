@@ -1,3 +1,19 @@
+# [1.3.0](https://github.com/makr07-sec/Jarvos/compare/v1.2.9...v1.3.0) (2026-10-01)
+
+
+### Bug Fixes
+
+* **deps:** update vitest to the patched 4.1.11 ([#16](https://github.com/makr07-sec/Jarvos/issues/16)) ([6804fd1](https://github.com/makr07-sec/Jarvos/commit/6804fd1261814089bc2c17689023e04eea9fddc9)), closes [#141](https://github.com/makr07-sec/Jarvos/issues/141)
+* **site:** fit the header on a 320px phone ([#20](https://github.com/makr07-sec/Jarvos/issues/20)) ([ab49227](https://github.com/makr07-sec/Jarvos/commit/ab492274d94da294e8695f93a9a215b3dfb3f572))
+* **ui:** wrap text instead of cutting it off ([#19](https://github.com/makr07-sec/Jarvos/issues/19)) ([57372e7](https://github.com/makr07-sec/Jarvos/commit/57372e7bf9f58c8bfdf943b55f31fa0ad981ff8f))
+* **updater:** check for updates in the public downloads repo ([#18](https://github.com/makr07-sec/Jarvos/issues/18)) ([dc7d467](https://github.com/makr07-sec/Jarvos/commit/dc7d467ee9e031e2fe793dbc16b71a7b901b1bb7))
+
+
+### Features
+
+* **site:** a real 404 page for jarvos.app ([#22](https://github.com/makr07-sec/Jarvos/issues/22)) ([0f492f0](https://github.com/makr07-sec/Jarvos/commit/0f492f0b2f6fc6ec0b175c07a8dfa558dbf753de))
+* **site:** security headers and a www redirect for jarvos.app ([#23](https://github.com/makr07-sec/Jarvos/issues/23)) ([8a40804](https://github.com/makr07-sec/Jarvos/commit/8a40804bfd064b1ba816c0f25eb3ce654b144fcc))
+
 ## [1.2.9](https://github.com/makr07-sec/Jarvos/compare/v1.2.8...v1.2.9) (2026-09-22)
 
 
