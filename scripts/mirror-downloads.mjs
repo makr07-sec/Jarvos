@@ -49,6 +49,15 @@ const RULES = [
   [/_amd64\.AppImage$/, () => `${product}-linux-x86_64.AppImage`],
   [/_amd64\.deb$/, () => `${product}-linux-amd64.deb`],
   [/\.x86_64\.rpm$/, () => `${product}-linux-x86_64.rpm`],
+  // The same bundles when the build names them through tauri-action's
+  // releaseAssetNamePattern, "[name]-[platform]-[arch](-preview).[ext]".
+  [/-windows-x64\.msi$/, () => `${product}-windows-x64.msi`],
+  [/-windows-x64\.exe$/, () => `${product}-windows-x64-setup.exe`],
+  [/-darwin-(universal|aarch64|x64)(?:-preview)?\.dmg$/, (m) => `${product}-macos-${MAC_ARCH[m[1]]}.dmg`],
+  [/-darwin-(universal|aarch64|x64)(?:-preview)?\.app\.tar\.gz$/, (m) => `${product}-macos-${MAC_ARCH[m[1]]}.app.tar.gz`],
+  [/-linux-amd64(?:-preview)?\.AppImage$/, () => `${product}-linux-x86_64.AppImage`],
+  [/-linux-amd64(?:-preview)?\.deb$/, () => `${product}-linux-amd64.deb`],
+  [/-linux-x86_64(?:-preview)?\.rpm$/, () => `${product}-linux-x86_64.rpm`],
 ];
 
 const files = readdirSync(inDir);
@@ -91,10 +100,21 @@ const latestPath = join(inDir, "latest.json");
 if (!existsSync(latestPath)) fail("latest.json is missing from the release, so the updater would be stranded");
 const latest = JSON.parse(readFileSync(latestPath, "utf8"));
 const base = `https://github.com/${repo}/releases/download/${encodeURIComponent(tag)}`;
+
+// For a private repository tauri-action points latest.json at API asset URLs
+// (…/releases/assets/<id>), which carry no file name. The signature does: it
+// is the content of <bundle>.sig, so it names the bundle an entry belongs to.
+const bySignature = new Map();
+for (const name of files) {
+  if (!name.endsWith(".sig")) continue;
+  bySignature.set(readFileSync(join(inDir, name), "utf8").trim(), name.slice(0, -".sig".length));
+}
+
 for (const [platform, entry] of Object.entries(latest.platforms ?? {})) {
-  const original = decodeURIComponent(new URL(entry.url).pathname.split("/").pop());
+  const fromUrl = decodeURIComponent(new URL(entry.url).pathname.split("/").pop());
+  const original = stable.has(fromUrl) ? fromUrl : bySignature.get((entry.signature ?? "").trim());
   const target = stable.get(original);
-  if (!target) fail(`latest.json sends ${platform} to ${original}, which is not mirrored`);
+  if (!target) fail(`latest.json sends ${platform} to ${original ?? fromUrl}, which is not mirrored`);
   entry.url = `${base}/${encodeURIComponent(target)}`;
 }
 writeFileSync(join(outDir, "latest.json"), `${JSON.stringify(latest, null, 2)}\n`);
