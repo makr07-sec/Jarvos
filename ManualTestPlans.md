@@ -1,0 +1,185 @@
+# JarvOS — Manual Test Plan
+
+The complete hand-run test suite for the JarvOS desktop app. Before a release, run all of it; for a
+hotfix, at least the smoke test at the end. After a change, run the sections the UI Surface Index
+maps to the files you touched. Each case says what to do and what must happen; a case passes only
+when everything in "Expected" holds.
+
+JarvOS is a local voice assistant: a tray daemon, a full-screen orb overlay, a local model (Ollama)
+that turns speech into an intent, and a skill allowlist that decides what may run. Nothing leaves
+the machine and nothing is kept as history. Most cases need a **real microphone and speakers**.
+
+## Maintenance rules
+
+1. **Everything reachable in the UI has at least one case:** the tray menu, every orb state, every
+   Settings control and every onboarding step. Diff the UI Surface Index against
+   `frontend/src/screens` and the tray menu in `src-tauri/src/main.rs`.
+2. **Update the plan in the same change that changes the UI.** A UI change without a plan change is
+   incomplete.
+3. **IDs are stable.** New cases take the next free number (currently **TC-075**) and go in their
+   topical section. Numbers are never reused. A case retired while its code still exists is marked
+   `**RETIRED —** reason`; a case whose code is deleted is removed.
+4. **Tauri commands with no UI caller** are marked `[IPC only]`.
+5. **When a case fails because the app changed on purpose,** fix the case. When it fails because the
+   app broke, file the bug. Never delete a failing case to make the run pass.
+
+## Environment
+
+| What | Value |
+| --- | --- |
+| App | The Windows installer from the public `jarvos-downloads` releases (Windows is the MVP target; macOS / Linux adapters are stubs) |
+| Model engine | [Ollama](https://ollama.com) running at `127.0.0.1:11434` with at least one model pulled (`ollama pull llama3.2`) |
+| Audio | A microphone and speakers or headphones; a second microphone to unplug for the fallback case |
+| Skills to add | One `launch_app` (e.g. Notepad), one `open_url` (e.g. a dashboard), one `run_script` (a harmless script that writes a file) |
+
+Tags: `[REQUIRES: …]` = needs something beyond the setup above.
+
+## UI Surface Index
+
+| File | Cases |
+| --- | --- |
+| Installer, tray menu (`src-tauri/src/main.rs`), updater | TC-001 – TC-006 |
+| `screens/OnboardingStepper.tsx` | TC-007 – TC-012 |
+| `screens/Orb.tsx`, `orb/*`, `state/orbMachine.ts`, `state/useReducedMotion.ts` | TC-013 – TC-026 |
+| `audio/*`, `llm/*`, `src-tauri/src/stt.rs`, `src-tauri/src/tts.rs`, `src-tauri/src/wakeword.rs` (voice loop) | TC-027 – TC-035 |
+| `dispatch/dispatch.ts`, `src-tauri/src/os.rs`, `screens/Settings.tsx` (Skills, Permissions & Safety) | TC-036 – TC-049 |
+| `screens/Settings.tsx` (Activation, Audio & Voice, Model) | TC-050 – TC-061 |
+| `screens/Settings.tsx` (Accessibility, Notifications, Logging, Backup, Reset, Diagnostics, About), `src-tauri/src/storage.rs` | TC-062 – TC-069 |
+| Privacy and failure handling | TC-070 – TC-074 |
+
+---
+
+## 1. Install, tray, updates
+
+| ID | Case | Expected |
+| --- | --- | --- |
+| TC-001 | Install on Windows | Installs; JarvOS starts in the system tray |
+| TC-002 | Tray menu | **Summon JarvOS**, **Settings**, **Quit JarvOS**, each working |
+| TC-003 | **Quit JarvOS** | The tray icon and the process are gone; the hotkey no longer reacts |
+| TC-004 | Settings → About → **Check for updates** on the latest version | "Checking…", then "You're up to date." |
+| TC-005 | The same on an older version `[REQUIRES: an older build]` | An update offer; **Download & install** shows "Downloading and installing — JarvOS will relaunch…" and relaunches on the new version |
+| TC-006 | Update check in the browser preview | "Update checks need the desktop app." |
+
+## 2. Onboarding
+
+| ID | Case | Expected |
+| --- | --- | --- |
+| TC-007 | First start | The orb shows "FIRST TIME? TRAY ICON → SETTINGS TO PICK A MODEL & ADD A SKILL"; the onboarding stepper opens |
+| TC-008 | Model step with models pulled | "Pick a local Ollama model to power intent resolution." with the list |
+| TC-009 | Model step with none pulled | "No models found — run "ollama pull *model*", then reopen this step." |
+| TC-010 | Microphone step | "Grant microphone access so JarvOS can hear you."; Windows asks for access |
+| TC-011 | Skill step | "Create or enable one starter skill so JarvOS has something to do." |
+| TC-012 | **Back** / **Next** / **Finish** | Step through; Finish closes the stepper with the choices saved |
+
+## 3. The orb
+
+| ID | Case | Expected |
+| --- | --- | --- |
+| TC-013 | Idle | Muted cyan, slow breathing, caption |
+| TC-014 | Wake (hotkey or wake word) | Cyan flare and one ripple, then Listening |
+| TC-015 | Listening | Electric cyan; the ring pulses with your voice and thins in silence |
+| TC-016 | Thinking | Indigo / violet with counter-rotating rings |
+| TC-017 | Executing | Amber arc while the action runs |
+| TC-018 | Speaking | Cyan-white, pulsing with the spoken reply |
+| TC-019 | Success | Green bloom and ripple, then back to Idle |
+| TC-020 | Error | Desaturated red with a shake and a caption saying what went wrong |
+| TC-021 | Awaiting | Dim cyan sway with a dashed ring; answered by voice only |
+| TC-022 | Every state | A text caption as well as colour and motion (readable without colour) |
+| TC-023 | **Esc** or a click away in any state | Cancels at once; the overlay dissolves to the tray |
+| TC-024 | Type into "type your request…" and Enter | Handled like a spoken request |
+| TC-025 | Reduced motion (system or Settings) | Spins, shakes and breathing become gentle fades; captions stay |
+| TC-026 | Screen reader on the orb | "Voice orb, currently *state*" |
+
+## 4. Voice loop
+
+| ID | Case | Expected |
+| --- | --- | --- |
+| TC-027 | Hotkey `Ctrl+Shift+J`, say "open notepad" (a registered skill) | Listening → Thinking → Executing → Speaking → Success; Notepad opens; a short spoken reply |
+| TC-028 | Wake word "jarvis", then a request | The same loop without touching the keyboard |
+| TC-029 | Push-to-talk on: hold the hotkey while speaking, release | Listening only while held; the request runs after release |
+| TC-030 | Push-to-talk off: one press | Listening until silence |
+| TC-031 | A request that matches no skill (strict mode) | Error with a caption; nothing runs |
+| TC-032 | A vague request matching two skills | Awaiting with a clarifying question; answering by voice picks one |
+| TC-033 | The transcript echo | Shown during the session only; cleared afterwards |
+| TC-034 | Silence after waking | Ends without an action |
+| TC-035 | Noise or a TV in the background with wake word on | Rare false wakes; Esc dismisses |
+
+## 5. Skills and permissions
+
+| ID | Case | Expected |
+| --- | --- | --- |
+| TC-036 | Skills with none added | "No skills yet — add one so JarvOS has something to do." |
+| TC-037 | **Add skill**: name, trigger description, aliases, action type `launch_app`, target → **Save skill** | Listed; the voice request by its alias works |
+| TC-038 | `open_url` skill | Opens the URL in the default browser |
+| TC-039 | `run_script` skill with parameters (`name,type,required` per line) | The model fills the parameters from speech; the script runs |
+| TC-040 | **Requires confirmation** on a skill | The orb goes to Awaiting and runs only after a spoken "yes"; "no" cancels |
+| TC-041 | **Enabled** off | The skill is ignored |
+| TC-042 | **Edit** / **Remove** / **Cancel** in the form | Saved / removed / nothing saved |
+| TC-043 | Allowlist mode **strict** + an unregistered app | Error; nothing runs |
+| TC-044 | Allowlist mode **prompt** + an unregistered app | Awaiting; runs only after "yes"; Settings warned when switching to prompt |
+| TC-045 | Script policy **registered only** + an unregistered command | Refused; no free-form shell |
+| TC-046 | Script policy **prompt** | An unregistered script runs only after "yes" |
+| TC-047 | Script policy **off** | No script runs; apps and URLs still do |
+| TC-048 | Local audit log | Each dispatched action written to `audit.log` in the app data folder; **Clear log** empties it |
+| TC-049 | A spoken request containing shell syntax (`; del …`) for a script skill | Treated as a parameter value or refused; never executed as a command |
+
+## 6. Activation, audio and model settings
+
+| ID | Case | Expected |
+| --- | --- | --- |
+| TC-050 | Activation: **Wake word enabled** off / on | The wake word stops / works; the hotkey works either way |
+| TC-051 | **Test wake word** | Confirms detection; an unsupported phrase or missing model files is explained, with the hotkey as fallback |
+| TC-052 | Global hotkey: click, press a new combination with a modifier | Saved and active at once; a combination without a modifier is refused |
+| TC-053 | Microphone: pick a device → **Test mic** | The level bar moves when you speak |
+| TC-054 | Unplug the saved microphone | "The saved microphone is unplugged — using the system default until it returns." |
+| TC-055 | Output device | Replies come out of the chosen device |
+| TC-056 | Language | Saved; "DE/FR/IT speech support is post-MVP; the setting carries through." |
+| TC-057 | Spoken replies (TTS) off / on; Voice → **Test voice** | Silent / speaks; the test plays the chosen voice |
+| TC-058 | No offline Windows voice installed `[REQUIRES: a machine without one]` | "No offline OS voice is installed — using the bundled Piper fallback instead. JarvOS never uses a cloud voice." |
+| TC-059 | Model: pick a model, **Refresh** | The list matches `ollama list` |
+| TC-060 | Ollama stopped | "Can't reach Ollama at `http://127.0.0.1:11434` — is it running? (ollama serve)"; requests end in Error at Thinking |
+| TC-061 | A saved model that was removed | "*model* isn't present locally — pull it first (`ollama pull <model>`)."; no silent substitute |
+
+## 7. Accessibility, logging, backup, reset, about
+
+| ID | Case | Expected |
+| --- | --- | --- |
+| TC-062 | Reduced motion auto / on / off | Follows the system / always reduced / full motion |
+| TC-063 | Notifications: **Notify on background errors** | A Windows notification when a background step fails; none when off |
+| TC-064 | Logging: **Write diagnostic log to file** → **Reveal log folder** | The log file exists and the folder opens |
+| TC-065 | **Export backup…** | A file with settings and skills |
+| TC-066 | **Import backup…** → **Confirm import** | Settings and skills replaced from the file; a broken file is refused |
+| TC-067 | **Reset to defaults** → **Confirm reset** | Everything back to defaults; skills cleared |
+| TC-068 | Diagnostics → **Copy diagnostics** | Text with versions and engine status, no transcript or personal data |
+| TC-069 | About | Speech recognition and spoken-reply engines named; links to the user guide, NOTICE, EULA, **Report an issue (GitHub)** |
+
+## 8. Privacy and failure handling
+
+| ID | Case | Expected |
+| --- | --- | --- |
+| TC-070 | Watch network traffic during a full voice loop | Only `127.0.0.1:11434`; nothing to the internet (apart from the update check when asked) |
+| TC-071 | App data folder after several requests | Settings, skills and the audit log only; no audio, no transcripts |
+| TC-072 | Windows blocks microphone access for desktop apps | A dim orb with a caption explaining it; never a silent failure |
+| TC-073 | Another app holds the microphone exclusively | Explained; the hotkey does not hang |
+| TC-074 | Ollama dies mid-request | Error with a caption; the next request works once Ollama is back |
+
+---
+
+## Smoke test (release gate, ~10 minutes)
+
+1. TC-001: install; JarvOS sits in the tray.
+2. TC-037: pick a model and add a `launch_app` skill.
+3. TC-027: hotkey, say its alias; the app opens and JarvOS answers.
+4. TC-043: ask for something unregistered in strict mode; Error, nothing runs.
+5. TC-004: **Check for updates** answers.
+
+Pass = ship. Any red = block.
+
+---
+
+## Coverage notes
+
+- **Automated:** Vitest covers the orb state machine, intent policy and dispatch; Playwright runs
+  the web preview; `cargo test` covers storage and OS adapters.
+- **Not automated, so only this plan catches it:** real microphones and voices, wake-word accuracy,
+  the installer and updater, and what actually runs on the machine.
