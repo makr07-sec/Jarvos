@@ -34,7 +34,7 @@ resource directory):
 | --- | --- | --- | --- |
 | `whisper-cli.exe`, `whisper.dll`, `ggml.dll`, `ggml-base.dll`, `ggml-cpu-*.dll` | whisper.cpp CLI and libraries; ggml loads the CPU backend variant that fits the processor | `whisper-bin-x64.zip` from the [`b5130` release](https://github.com/ggml-org/whisper.cpp/releases/tag/b5130) (= v1.9.4, commit `927cfce`) | MIT |
 | `ggml-base.en-q5_1.bin` (57 MiB) | Whisper base.en, GGML, 5-bit quantized | [`ggerganov/whisper.cpp`](https://huggingface.co/ggerganov/whisper.cpp) on Hugging Face, commit `5359861` | MIT (OpenAI) |
-| `msvcp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`, `vcomp140.dll` | Microsoft Visual C++ runtime, which upstream's binaries link against | The release runner's Visual Studio redistributable folder (14.40 or newer) | Microsoft redistributable |
+| `msvcp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`, `vcomp140.dll` | Microsoft Visual C++ runtime, which upstream's binaries link against | The release runner's Visual Studio redistributable folder (14.44 or newer) | Microsoft redistributable |
 
 The binaries and the model are fetched when the release is built, not at runtime:
 `desktop-release.yml` runs
@@ -47,7 +47,15 @@ download whose hash differs, and on Windows transcribes a test clip with the res
 The Visual C++ runtime sits next to `whisper-cli.exe` ("app-local" deployment, which
 Microsoft supports) because the CLI is built against the dynamic runtime: without it,
 speech recognition would depend on which runtime version the PC happens to have, and
-binaries built with the 14.40+ toolset crash on older runtimes.
+binaries built with the 14.40+ toolset crash on older runtimes. `jarvos.exe` needs the
+runtime too (the ONNX Runtime inside it imports `MSVCP140.dll`), so the installer puts
+a second copy (`msvcp140.dll`, `msvcp140_1.dll`, `vcruntime140.dll`,
+`vcruntime140_1.dll`) next to `jarvos.exe` via `src-tauri/tauri.windows.conf.json`;
+Windows looks for a program's DLLs in that program's own folder first and then in the
+system folders, which on a clean PC don't have them, so each executable needs its own
+copy.
+`desktop-release.yml` unpacks both installers and checks this with
+[`scripts/check-windows-runtime.mjs`](../scripts/check-windows-runtime.mjs).
 
 ## Why `ggml-base.en-q5_1`
 

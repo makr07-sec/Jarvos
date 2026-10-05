@@ -12,6 +12,9 @@
 //                   The macOS/Linux bundles are previews whose OS adapters are
 //                   stubs, and upstream ships no macOS CLI, so they don't get
 //                   the speech-to-text engine yet.
+//   Windows only    the Visual C++ runtime jarvos.exe itself imports
+//                   -> resources/vcruntime/, which tauri.windows.conf.json
+//                   installs next to jarvos.exe (see VC_RUNTIME below).
 //
 // Every download is pinned to an upstream release or commit and checked
 // against a SHA-256 before anything is written; a mismatch fails the run.
@@ -39,6 +42,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const RESOURCES = join(ROOT, "src-tauri", "resources");
 const WHISPER_DIR = join(RESOURCES, "whisper");
 const WAKEWORD_DIR = join(RESOURCES, "wakeword");
+const VCRUNTIME_DIR = join(RESOURCES, "vcruntime");
 
 // whisper.cpp v1.9.4. Upstream attaches the binaries to the build tag of the
 // same commit (b5130 = v1.9.4 = 927cfce34f31707e17f2bff35c349632fb9e2c3a).
@@ -76,11 +80,23 @@ const WAKEWORD_MODELS = [
 // Shipping the runtime next to whisper-cli.exe (Microsoft's "app-local"
 // deployment) means the CLI never depends on which runtime, if any, the user
 // has installed. Below 14.40 the runtime predates the std::mutex change that
-// makes newer binaries crash on older runtimes, so that is the floor.
+// makes newer binaries crash on older runtimes; ONNX Runtime (below) is built
+// with the 14.44 toolset, so that is the floor.
+//
+// jarvos.exe needs the runtime too. ort links ONNX Runtime statically, and the
+// only prebuilt ONNX Runtime it offers for Windows is compiled with /MD, so
+// jarvos.exe imports MSVCP140.dll and MSVCP140_1.dll (which load
+// VCRUNTIME140.dll and VCRUNTIME140_1.dll). Static CRT (+crt-static) can't link
+// against /MD objects, so those four go app-local next to jarvos.exe:
+// tauri.windows.conf.json installs resources/vcruntime/* into the install
+// folder itself. Without them JarvOS doesn't start on a PC that lacks the
+// Visual C++ Redistributable. desktop-release.yml checks the installers with
+// scripts/check-windows-runtime.mjs.
 const VC_RUNTIME = {
   crt: ["msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"],
   openmp: ["vcomp140.dll"],
-  minVersion: [14, 40],
+  appLocal: ["msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll"],
+  minVersion: [14, 44],
 };
 
 function fail(message) {
@@ -286,12 +302,18 @@ if (platform === "windows") {
   for (const name of VC_RUNTIME.openmp) copyFileSync(join(vc.openmp, name), join(WHISPER_DIR, name));
   console.log(`  Visual C++ runtime ${vc.label} (${[...VC_RUNTIME.crt, ...VC_RUNTIME.openmp].join(", ")})`);
 
+  console.log(`Visual C++ runtime for jarvos.exe -> ${VCRUNTIME_DIR}`);
+  mkdirSync(VCRUNTIME_DIR, { recursive: true });
+  for (const name of VC_RUNTIME.appLocal) copyFileSync(join(vc.crt, name), join(VCRUNTIME_DIR, name));
+  console.log(`  ${vc.label} (${VC_RUNTIME.appLocal.join(", ")})`);
+
   if (args.includes("--smoke-test")) smokeTest();
 } else {
   console.log("Speech-to-text engine: not bundled on this platform (see docs/STT.md)");
 }
 
-const total = [WHISPER_DIR, WAKEWORD_DIR]
+const total = [WHISPER_DIR, WAKEWORD_DIR, VCRUNTIME_DIR]
+  .filter((d) => existsSync(d))
   .flatMap((d) => readdirSync(d).map((f) => statSync(join(d, f)).size))
   .reduce((a, b) => a + b, 0);
-console.log(`Done — ${mib(total)} in src-tauri/resources/{whisper,wakeword}`);
+console.log(`Done — ${mib(total)} in src-tauri/resources/{whisper,wakeword,vcruntime}`);

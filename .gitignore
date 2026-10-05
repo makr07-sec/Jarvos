@@ -20,6 +20,11 @@ src-tauri/resources/whisper/*
 src-tauri/resources/wakeword/*
 !src-tauri/resources/wakeword/README.md
 !src-tauri/resources/wakeword/LICENSE-*.txt
+# Visual C++ runtime DLLs jarvos.exe needs next to it on Windows: copied from
+# the build machine's Visual Studio by the same script. The licence text is
+# tracked so the folder is never empty (tauri.windows.conf.json globs it).
+src-tauri/resources/vcruntime/*
+!src-tauri/resources/vcruntime/LICENSE-*.txt
 
 # Local Piper TTS fallback binary/voice model (fetched separately, see
 # docs/TTS.md — GPL-3.0, license-bearing, not committed; used only when no

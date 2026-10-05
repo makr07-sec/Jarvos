@@ -70,7 +70,9 @@ All are Apache-2.0/MIT (`cpal` is Apache-2.0–only), standard for the Rust
 ecosystem; JarvOS bundles the dual-licensed ones under the MIT term.
 `ort` links ONNX Runtime (MIT, Microsoft) statically into the desktop binary
 for the on-device wake-word engine; the models that engine runs carry their
-own, separate licence — see below.
+own, separate licence — see below. ONNX Runtime is built against the dynamic
+Visual C++ runtime, so the Windows installer puts that runtime next to
+`jarvos.exe` (listed below too).
 
 ## Bundled speech models and binaries
 
@@ -79,23 +81,42 @@ without a download at runtime. They're fetched when a release is built by
 [`scripts/fetch-speech-models.mjs`](scripts/fetch-speech-models.mjs), which
 pins each one to an upstream version and SHA-256. They're included
 unmodified, and each installer carries their licence texts next to them
-(`whisper/LICENSE-*.txt`, `wakeword/LICENSE-openWakeWord-models.txt`).
+(`whisper/LICENSE-*.txt`, `wakeword/LICENSE-openWakeWord-models.txt`,
+`LICENSE-vcruntime.txt`).
 
 | Component | Files | In | Version / source | License |
 | --- | --- | --- | --- | --- |
 | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) | `whisper/whisper-cli.exe`, `whisper.dll`, `ggml*.dll` | Windows installer | v1.9.4, upstream's `whisper-bin-x64.zip` | MIT — Copyright (c) 2023-2026 The ggml authors |
 | [Whisper](https://github.com/openai/whisper) base.en model, GGML 5-bit quantized | `whisper/ggml-base.en-q5_1.bin` | Windows installer | [`ggerganov/whisper.cpp`](https://huggingface.co/ggerganov/whisper.cpp) @ `5359861` | MIT — Copyright (c) 2022 OpenAI |
-| Microsoft Visual C++ runtime | `whisper/msvcp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`, `vcomp140.dll` | Windows installer | Visual Studio redistributable, 14.40 or newer | Microsoft Visual Studio license terms (distributable code), redistributed unmodified alongside the application |
+| Microsoft Visual C++ runtime | `msvcp140.dll`, `msvcp140_1.dll`, `vcruntime140.dll`, `vcruntime140_1.dll` next to `jarvos.exe`; `whisper/msvcp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`, `vcomp140.dll` | Windows installer | Visual Studio redistributable, 14.44 or newer | Microsoft Visual Studio license terms (distributable code), redistributed unmodified alongside the application |
 | [openWakeWord](https://github.com/dscripka/openWakeWord) pretrained models | `wakeword/melspectrogram.onnx`, `embedding_model.onnx`, `hey_jarvis_v0.1.onnx`, `alexa_v0.1.onnx`, `hey_mycroft_v0.1.onnx`, `hey_rhasspy_v0.1.onnx` | every installer | v0.5.1 release | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) — Copyright (c) David Scripka |
 
 **The openWakeWord models are licensed for non-commercial use only**
-(CC BY-NC-SA 4.0; upstream cites training data with restrictive licences).
-That licence governs those model files, not JarvOS, and JarvOS's MIT license and
-[EULA](EULA.md) grant no rights beyond it. If you use JarvOS commercially, turn
-the wake word off (Settings → Activation) and use the global hotkey; speech
-recognition (whisper.cpp, MIT) is unaffected. The embedding model is
-openWakeWord's re-implementation of Google's
-[speech_embedding](https://tfhub.dev/google/speech_embedding/1) (Apache-2.0).
+(CC BY-NC-SA 4.0). openWakeWord's code is Apache-2.0; upstream puts its
+pretrained models under the non-commercial licence because their training data
+includes datasets with unknown or restrictive licences. That licence governs
+those model files, not JarvOS: JarvOS's MIT license and [EULA](EULA.md)
+neither extend nor restrict it. If you use JarvOS commercially, turn the wake
+word off (Settings → Activation) and use the global hotkey; speech recognition
+(whisper.cpp, MIT) is unaffected.
+
+- **Attribution:** the models are by David Scripka, from
+  [openWakeWord v0.5.1](https://github.com/dscripka/openWakeWord/releases/tag/v0.5.1),
+  licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/),
+  and included unmodified. The installers carry the same notice as
+  `wakeword/LICENSE-openWakeWord-models.txt`.
+- **ShareAlike:** JarvOS ships the files unmodified and only runs them. Anyone
+  who adapts the models (fine-tuning them, for example) has to share the
+  adaptation under CC BY-NC-SA 4.0 as well.
+- The embedding model is openWakeWord's re-implementation of Google's
+  [speech_embedding](https://tfhub.dev/google/speech_embedding/1) (Apache-2.0).
+  Upstream's licence statement covers all of its pretrained models, so JarvOS
+  treats the two shared feature models (`melspectrogram.onnx`,
+  `embedding_model.onnx`) as non-commercial too; the question is open upstream
+  ([openWakeWord#348](https://github.com/dscripka/openWakeWord/issues/348)).
+- `src-tauri/src/wakeword.rs` reimplements openWakeWord's streaming feature
+  pipeline in Rust; openWakeWord's code is Apache-2.0, by David Scripka.
+
 Details: [docs/STT.md](docs/STT.md), [docs/WAKEWORD.md](docs/WAKEWORD.md).
 
 ## Ollama model license

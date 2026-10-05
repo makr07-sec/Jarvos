@@ -62,6 +62,10 @@ doesn't match. For development, the same command fills `src-tauri/resources/wake
 (`wakeword/LICENSE-openWakeWord-models.txt`, and [`NOTICE.md`](../NOTICE.md)).
 Using JarvOS commercially? Turn the wake word off (Settings → Activation → **Wake
 word enabled**) and use the global hotkey, which doesn't touch these models.
+Upstream licenses the models non-commercially because their training data includes
+datasets with unknown or restrictive licences; the plan to replace them with a model
+trained only on commercially usable data is in [`TODO.md`](../TODO.md) ("Own wake-word
+model").
 
 ## Where `wakeword.rs` looks
 
