@@ -1,3 +1,10 @@
+## [1.3.1](https://github.com/makr07-sec/Jarvos/compare/v1.3.0...v1.3.1) (2026-10-05)
+
+
+### Bug Fixes
+
+* **speech:** bundle the speech models and make the wake word fire ([#44](https://github.com/makr07-sec/Jarvos/issues/44)) ([a7eb50d](https://github.com/makr07-sec/Jarvos/commit/a7eb50d6046e1b1cd63a1ad5c9ad0ff9f6babd7b))
+
 # [1.3.0](https://github.com/makr07-sec/Jarvos/compare/v1.2.9...v1.3.0) (2026-10-01)
 
 
