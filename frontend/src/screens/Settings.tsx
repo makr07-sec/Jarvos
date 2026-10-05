@@ -817,7 +817,12 @@ export default function Settings() {
             type="checkbox"
             checked={cfg.wake_word_enabled}
             onChange={(e) => set("wake_word_enabled", e.target.checked)}
+            aria-describedby="wake-licence-note"
           />
+        </div>
+        <div id="wake-licence-note" className="settings-note">
+          The wake-word models are licensed for non-commercial use only (CC BY-NC-SA 4.0). For
+          commercial use, switch the wake word off and summon JarvOS with the global hotkey.
         </div>
         <div className="settings-row">
           <label htmlFor="hotkey">Global hotkey</label>
@@ -1418,10 +1423,12 @@ export default function Settings() {
           <code>docs/USER_GUIDE.md</code> in the JarvOS repo.
         </div>
         <div className="settings-note">
-          JarvOS is MIT-licensed. Third-party npm and Rust component licenses are listed in{" "}
-          <code>NOTICE.md</code> at the project root. The local model you select above is pulled by
-          Ollama and carries its own license from its publisher (not covered by NOTICE.md) — review
-          it before use, e.g. <code>ollama show {cfg.model_id || "<model>"} --license</code>.
+          JarvOS is MIT-licensed. Third-party licenses (npm and Rust components, and the speech
+          models the installer bundles) are listed in <code>NOTICE.md</code> at the project root;
+          the wake-word models are for non-commercial use only. The local model you select above
+          is pulled by Ollama and carries its own license from its publisher (not covered by
+          NOTICE.md) — review it before use, e.g.{" "}
+          <code>ollama show {cfg.model_id || "<model>"} --license</code>.
         </div>
         <div className="settings-row">
           <button type="button" onClick={() => void openIssues()} aria-describedby="issues-error">

@@ -1,0 +1,12 @@
+Microsoft Visual C++ runtime
+(msvcp140.dll, msvcp140_1.dll, vcruntime140.dll, vcruntime140_1.dll)
+
+Copyright (c) Microsoft Corporation
+Source: the Visual C++ Redistributable of Visual Studio 2022 (14.44 or newer)
+
+jarvos.exe contains ONNX Runtime (for the wake word), which is built against
+the dynamic Visual C++ runtime. These DLLs sit next to jarvos.exe so JarvOS
+starts on a PC without the Visual C++ Redistributable installed. They are
+included unmodified, as Distributable Code under the Microsoft Visual Studio
+license terms: https://visualstudio.microsoft.com/license-terms/
+See also https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files
