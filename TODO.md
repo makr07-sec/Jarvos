@@ -84,34 +84,18 @@ Found and fixed 2026-09-19. **8 pass, 0 fail**, stable across repeated runs, and
 
 ## 4. Commit & release
 
-- [ ] Review and **commit the work** on `feat/implement-app` (nothing was committed for you),
-      then PR → `main`. Conventional Commits — semantic-release cuts the tag.
-- [ ] First push to `main` triggers `release.yml` → tag → `desktop-release.yml` builds
-      Tauri bundles. **Rust compiles for the first time in CI there** — watch that run.
-- [ ] **Add updater signing secrets** (required — `tauri-plugin-updater` is wired in and
-      `desktop-release.yml` already reads these): repo Settings → Secrets and variables →
-      Actions → add `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
-      Keypair is already generated at `.keys-tmp/jarvos-updater.key` (+ `.key.pub`), gitignored;
-      the public key is already pasted into `src-tauri/tauri.conf.json`. The key has no
-      password — set the secret's value to empty. Once both secrets are saved, delete or
-      relocate `.keys-tmp/` (it holds the only copy of the private key outside GitHub).
-- [ ] **Mirror token for downloads and updates** - `dl-publish.yml` copies every published
-      release (installers, `latest.json`, `SHA256SUMS`) to the public `jarvos-downloads`
-      repo, which is what the site and the in-app updater read; this private repo serves
-      release files to nobody. Needs a fine-grained token with Contents: Read and write on
-      `jarvos-downloads` only, stored as the repo secret `DOWNLOADS_REPO_TOKEN`. v1.2.8 is
-      already backfilled there by hand.
-- [ ] **macOS signing + notarization** — doable now, nothing to buy beyond the Apple Developer
-      Program membership, and no Mac required: the whole thing runs on the `macos-latest` runner.
-      Key + CSR are already generated outside this repo at `~/.signing/`. Upload `devid.csr` at
-      [Certificates, IDs & Profiles](https://developer.apple.com/account/resources/certificates/list)
-      as a **Developer ID Application** (Profile Type: G2 Sub-CA), drop the `.cer` next to the key,
-      run `bash ~/.signing/make-p12.sh`, then add the secrets. Walkthrough and the full table:
-      [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).
-      - [ ] `APPLE_CERTIFICATE` (contents of `devid.p12.b64`) + `APPLE_CERTIFICATE_PASSWORD`
-      - [ ] `APPLE_ID` + `APPLE_APP_PASSWORD` + `APPLE_TEAM_ID` — notarization is gated
-            separately, and **signed-but-not-notarized is a broken release**: the build only
-            warns, while Gatekeeper still refuses every downloaded copy.
+- [x] **Commit, first release, Rust in CI** — done; releases run from `main` through
+      `release.yml` → `desktop-release.yml` (v1.3.1 on 2026-10-05).
+- [x] **Updater signing secrets** — `TAURI_SIGNING_PRIVATE_KEY` (+ empty password) are set;
+      every `latest.json` is signed. The keypair moved out of this repo on 2026-10-05 to
+      `~/.signing/jarvos-updater.key` (+ `.pub`) — keep a backup of that folder; the GitHub
+      secret cannot be read back.
+- [x] **Mirror token for downloads and updates** — `DOWNLOADS_REPO_TOKEN` is set;
+      `dl-publish.yml` mirrors every published release to the public `jarvos-downloads` repo,
+      which the site and the in-app updater read.
+- [x] **macOS signing + notarization** — done 2026-10-01: Developer ID certificate and the five
+      `APPLE_*` secrets are set; every macOS bundle since v1.3.0 is signed and notarized.
+      Walkthrough: [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).
 - [ ] **Windows code signing** — blocked on buying a certificate, and the old plan does not work.
       There is no `.pfx` to buy any more: since 1 June 2023 every CA keeps the key on an HSM, so
       the secret-based path in `desktop-release.yml` fits only a legacy or self-signed cert. A
