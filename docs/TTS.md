@@ -54,8 +54,9 @@ no network call is made; this matches the no-persisted-audio rule in spec
 
 ## Why this isn't bundled by default
 
-Same reasoning as `whisper.cpp` (see `docs/STT.md`): Piper and its voice
-models are large, license-bearing assets (GPL-3.0) that don't belong in this
-repository or the official installer. JarvOS's own code only spawns a
+Piper and its voice models are large, license-bearing assets (GPL-3.0) that
+don't belong in this repository or the official installer. (`whisper.cpp`, by
+contrast, is MIT and the Windows installer bundles it — see `docs/STT.md`;
+Piper is only a fallback for the rare install without an offline OS voice.) JarvOS's own code only spawns a
 prebuilt sidecar binary — no Piper build dependency is added to the Rust
 crate — so shipping it is purely an opt-in, user-side step.

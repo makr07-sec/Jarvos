@@ -43,10 +43,15 @@ captures live in [`docs/media/`](docs/media/) (`orb-idle.png`, `orb-wake.png`, �
 ## Run it
 
 ```bash
+node scripts/fetch-speech-models.mjs   # speech models the installers bundle (~73 MiB on Windows, pinned + SHA-256 checked)
 cd frontend && npm ci
 npm run tauri:dev      # desktop app (orb overlay + tray + hotkey: Ctrl+Shift+J)
 npm run dev            # browser preview of the shared UI (limited: URLs only)
 ```
+
+The installers ship the speech models (whisper.cpp on Windows, the wake-word models
+everywhere); a source checkout needs the first line to get the same files — see
+[docs/STT.md](docs/STT.md) and [docs/WAKEWORD.md](docs/WAKEWORD.md).
 
 Then pick your model in tray → Settings → Model, and say the wake word ("jarvis") or hit
 the hotkey.

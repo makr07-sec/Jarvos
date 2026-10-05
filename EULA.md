@@ -11,6 +11,12 @@ By installing or running JarvOS, you agree to the following:
 You are granted a free, non-exclusive, non-transferable license to install and run
 JarvOS on devices you own or control, for any purpose, personal or commercial.
 
+Third-party components included in the installer stay under their own licenses, listed
+in [NOTICE.md](NOTICE.md); this EULA grants no rights in them beyond those licenses. In
+particular, the wake-word models (openWakeWord) are licensed under CC BY-NC-SA 4.0 for
+**non-commercial use only**. For commercial use, turn the wake word off (Settings →
+Activation) and summon JarvOS with the global hotkey.
+
 ## 2. As-is, no warranty
 
 JarvOS is provided **"AS IS", WITHOUT WARRANTY OF ANY KIND**, express or implied,

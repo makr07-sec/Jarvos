@@ -16,7 +16,7 @@ the machine and nothing is kept as history. Most cases need a **real microphone 
    `frontend/src/screens` and the tray menu in `src-tauri/src/main.rs`.
 2. **Update the plan in the same change that changes the UI.** A UI change without a plan change is
    incomplete.
-3. **IDs are stable.** New cases take the next free number (currently **TC-075**) and go in their
+3. **IDs are stable.** New cases take the next free number (currently **TC-077**) and go in their
    topical section. Numbers are never reused. A case retired while its code still exists is marked
    `**RETIRED —** reason`; a case whose code is deleted is removed.
 4. **Tauri commands with no UI caller** are marked `[IPC only]`.
@@ -38,10 +38,10 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 
 | File | Cases |
 | --- | --- |
-| Installer, tray menu (`src-tauri/src/main.rs`), updater | TC-001 – TC-006 |
+| Installer, tray menu (`src-tauri/src/main.rs`), updater, bundled speech models (`scripts/fetch-speech-models.mjs`) | TC-001 – TC-006, TC-075 |
 | `screens/OnboardingStepper.tsx` | TC-007 – TC-012 |
 | `screens/Orb.tsx`, `orb/*`, `state/orbMachine.ts`, `state/useReducedMotion.ts` | TC-013 – TC-026 |
-| `audio/*`, `llm/*`, `src-tauri/src/stt.rs`, `src-tauri/src/tts.rs`, `src-tauri/src/wakeword.rs` (voice loop) | TC-027 – TC-035 |
+| `audio/*`, `llm/*`, `src-tauri/src/stt.rs`, `src-tauri/src/tts.rs`, `src-tauri/src/wakeword.rs` (voice loop) | TC-027 – TC-035, TC-076 |
 | `dispatch/dispatch.ts`, `src-tauri/src/os.rs`, `screens/Settings.tsx` (Skills, Permissions & Safety) | TC-036 – TC-049 |
 | `screens/Settings.tsx` (Activation, Audio & Voice, Model) | TC-050 – TC-061 |
 | `screens/Settings.tsx` (Accessibility, Notifications, Logging, Backup, Reset, Diagnostics, About), `src-tauri/src/storage.rs` | TC-062 – TC-069 |
@@ -59,6 +59,7 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | TC-004 | Settings → About → **Check for updates** on the latest version | "Checking…", then "You're up to date." |
 | TC-005 | The same on an older version `[REQUIRES: an older build]` | An update offer; **Download & install** shows "Downloading and installing — JarvOS will relaunch…" and relaunches on the new version |
 | TC-006 | Update check in the browser preview | "Update checks need the desktop app." |
+| TC-075 | Fresh install on a PC that never had JarvOS (or after deleting `%APPDATA%\org.helveticlabs.jarvos`), nothing else installed by hand | Settings → About names "On-device (whisper.cpp)"; Diagnostics shows **Speech-to-text engine** and **Wake word** OK; the install folder has `whisper\` (`whisper-cli.exe`, `ggml-base.en-q5_1.bin`, DLLs, licences) and `wakeword\` (six `.onnx` files, licence) |
 
 ## 2. Onboarding
 
@@ -103,6 +104,7 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | TC-033 | The transcript echo | Shown during the session only; cleared afterwards |
 | TC-034 | Silence after waking | Ends without an action |
 | TC-035 | Noise or a TV in the background with wake word on | Rare false wakes; Esc dismisses |
+| TC-076 | Network disconnected (Wi-Fi off, cable out): say "jarvis", then "open notepad"; repeat with "hey jarvis" and with the hotkey | Wakes and transcribes exactly as online — speech recognition and wake word never need the network |
 
 ## 5. Skills and permissions
 
@@ -168,10 +170,12 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 ## Smoke test (release gate, ~10 minutes)
 
 1. TC-001: install; JarvOS sits in the tray.
-2. TC-037: pick a model and add a `launch_app` skill.
-3. TC-027: hotkey, say its alias; the app opens and JarvOS answers.
-4. TC-043: ask for something unregistered in strict mode; Error, nothing runs.
-5. TC-004: **Check for updates** answers.
+2. TC-075: About names "On-device (whisper.cpp)"; Diagnostics shows speech and wake word OK.
+3. TC-037: pick a model and add a `launch_app` skill.
+4. TC-027: hotkey, say its alias; the app opens and JarvOS answers.
+5. TC-028: say "jarvis", then a request; the same without the keyboard.
+6. TC-043: ask for something unregistered in strict mode; Error, nothing runs.
+7. TC-004: **Check for updates** answers.
 
 Pass = ship. Any red = block.
 

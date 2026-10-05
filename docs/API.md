@@ -49,7 +49,7 @@ the global hotkey (`Config.hotkey`) is the only activation path there.
 openWakeWord ships one trained model per phrase, not a phrase-independent recognizer, so only a
 fixed catalog is detectable (`SUPPORTED_PHRASES` in `wakeword.rs`). `checkWakeWordPhrase` (backed
 by `wakeword_check_phrase`) reports whether the configured `Config.wake_word` is in that catalog
-and whether its model files are installed; `Settings.tsx`'s Activation section calls it on every
+and whether its model files are installed (every installer bundles them); `Settings.tsx`'s Activation section calls it on every
 `wake_word` change and surfaces both failure modes distinctly, rather than the wake word just
 silently never firing (spec §12's open question on custom-phrase support, resolved: no). See
 [`docs/WAKEWORD.md`](WAKEWORD.md).
@@ -389,8 +389,9 @@ zero-network-egress claim. In the browser preview (`!isTauri()`), config/skills 
 above.
 
 `stt_status` reports `{ available, engine, detail }` by checking whether a `whisper-cli`
-binary and GGML model exist (bundled resources, or `JARVOS_WHISPER_BIN`/`JARVOS_WHISPER_MODEL`
-overrides) — no process is spawned just to check. `stt_transcribe` takes the 16kHz mono PCM
+binary and GGML model exist (`JARVOS_WHISPER_BIN`/`JARVOS_WHISPER_MODEL` overrides first, then the
+resource dir's `whisper/`, which the Windows installer fills with `whisper-cli.exe` and
+`ggml-base.en-q5_1.bin`) — no process is spawned just to check. `stt_transcribe` takes the 16kHz mono PCM
 bytes the webview already resampled, wraps them in a WAV header, runs `whisper-cli` against the
 temp file, and deletes that temp file immediately after (win or lose) before returning the
 transcript — see `docs/STT.md`.

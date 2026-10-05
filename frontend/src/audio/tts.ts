@@ -10,9 +10,9 @@
 // 2. A bundled Piper engine (`src-tauri/src/tts.rs`), used only when tier 1
 //    has zero offline voices to offer at all — most Windows installs ship at
 //    least one SAPI/OneCore voice, so this tier exists for the installs that
-//    don't (see PRIVACY.md). Same non-bundled-by-default convention as
-//    whisper.cpp in `stt.ts`: optional, user-installed, not shipped in the
-//    official installer.
+//    don't (see PRIVACY.md). Optional and user-installed: unlike whisper.cpp
+//    in `stt.ts` (which the Windows installer bundles), Piper isn't shipped
+//    in the official installer.
 //
 // Exposes a coarse output envelope for the Speaking-state ring: tier 1 pulses
 // it on word-boundary events and decays between words; tier 2 drives it from

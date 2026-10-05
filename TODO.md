@@ -24,13 +24,14 @@ Everything the build can't do for you, in the order you'll hit it.
       `tccutil reset Microphone org.helveticlabs.jarvos` when testing.
 - [ ] Tray → **Settings → Model** → select your pulled Ollama model (intent resolution
       errors with "no model selected" until you do).
-- [ ] Test the loop: `Ctrl+Shift+J` (or say "jarvis" where a recognizer exists) →
-      "open notepad". Three starter skills are seeded (Notepad, Calculator, File Explorer) —
-      add your own apps/dashboards/scripts under Settings → Skills.
-- [ ] Note: **WebView2 has no built-in speech recognizer** — inside the desktop app you may
-      get the typed-command fallback instead of live STT, and wake word may be unavailable
-      (hotkey always works). If on-device STT matters to you, the next step is wiring a
-      Whisper/Vosk engine behind the existing `SttEngine` interface (`frontend/src/audio/stt.ts`).
+- [ ] Test the loop: `Ctrl+Shift+J` (or say "jarvis") → "open notepad". Three starter
+      skills are seeded (Notepad, Calculator, File Explorer) — add your own
+      apps/dashboards/scripts under Settings → Skills.
+- [x] ~~WebView2 has no usable speech recognizer~~ — the Windows installer now bundles
+      whisper.cpp + `ggml-base.en-q5_1` and every installer the openWakeWord models
+      (`scripts/fetch-speech-models.mjs`, run by `desktop-release.yml`; docs/STT.md,
+      docs/WAKEWORD.md). Settings → About should read "On-device (whisper.cpp)" right after
+      install. The macOS/Linux previews still lack the STT engine.
 
 ## 2b. e2e suite - fixed and now gated
 

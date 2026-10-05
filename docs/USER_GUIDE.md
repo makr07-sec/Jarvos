@@ -9,16 +9,25 @@ permission modes mean, and how to fix the common problems.
 Two ways to start a request. Both work anywhere — JarvOS lives in the system tray and
 listens globally, no need to click into a window first.
 
-- **Wake word** — say the configured phrase (default `"jarvis"`, set in Settings →
-  Activation) and the orb appears listening. Good for fully hands-free use. Only a fixed
-  set of phrases is supported and it needs its models installed (see `docs/WAKEWORD.md`
-  and Troubleshooting if the option is greyed out).
+- **Wake word** — say the configured phrase (default `"jarvis"`; "hey jarvis" works too,
+  set in Settings → Activation) and the orb appears listening. Good for fully hands-free
+  use. Only a fixed set of phrases is supported (`jarvis`, `hey jarvis`, `alexa`,
+  `hey mycroft`, `hey rhasspy`); their models come with the app (see `docs/WAKEWORD.md`,
+  and Troubleshooting if the option is greyed out). The wake-word models are licensed
+  for non-commercial use only — for commercial use, switch the wake word off and use the
+  hotkey (`NOTICE.md`).
 - **Global hotkey** (default `Ctrl+Shift+J`) — press it to summon the orb. If
   **push-to-talk** is on, hold the hotkey down while you speak and release when done;
   otherwise one press opens listening and it closes on silence, same as wake word.
 
 Use the hotkey in noisy rooms or open-plan spaces where the wake word might mis-trigger
 or get missed. Use the wake word when your hands are busy.
+
+Speech recognition runs on your machine: the Windows app comes with its own engine
+(whisper.cpp, English), so there's nothing to install or download — Settings → About
+shows "On-device (whisper.cpp)". Requests are recognized in English for now, whatever
+the Language setting says. If no recognizer is available at all, a "type your request…"
+field appears instead.
 
 To dismiss at any time: press **Esc** or click away from the orb. This cancels
 immediately, no matter what state it's in.
@@ -86,6 +95,14 @@ command might trigger. Settings will warn you when you relax either one.
 - If wake word / hotkey capture never enters Listening at all, confirm no other
   application is holding the mic exclusively.
 
+### JarvOS hears you but never gets the words
+- Settings → About names the speech recognition engine. On Windows it should read
+  "On-device (whisper.cpp)". If it says anything else, the install is incomplete —
+  reinstall JarvOS from the download page. (The macOS and Linux previews don't include
+  the engine yet; see `docs/STT.md` to add it by hand.)
+- Recognition takes a few seconds on the processor after you stop speaking; the orb
+  shows **Thinking** meanwhile.
+
 ### Ollama is down
 - Settings → Model shows: *"Can't reach Ollama at `http://127.0.0.1:11434` — is it
   running? (ollama serve)"*
@@ -107,8 +124,8 @@ command might trigger. Settings will warn you when you relax either one.
 - **Nothing happens on wake word**: three possible causes, and Settings → Activation
   tells you which — the on-device engine only runs in the desktop app (not the browser
   preview); your configured phrase isn't one of the fixed set the engine supports; or
-  that phrase's model files aren't installed yet (see `docs/WAKEWORD.md`). The hotkey
-  always works regardless.
+  that phrase's model files are missing, which means a damaged install — reinstall (see
+  `docs/WAKEWORD.md`). The hotkey always works regardless.
 - **Command misunderstood repeatedly**: check the skill's trigger description and
   aliases in Settings → Skills; the local model matches against those, so vague or
   overlapping descriptions cause bad matches.

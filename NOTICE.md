@@ -2,9 +2,12 @@
 
 JarvOS itself is MIT-licensed (see [LICENSE](LICENSE)). This file lists the
 licenses of production third-party components it bundles: npm packages
-shipped in the frontend build, and the Rust crates statically linked into
-the Tauri desktop binary. It does **not** cover the local LLM you point
-Ollama at — see [Ollama model license](#ollama-model-license) below.
+shipped in the frontend build, the Rust crates statically linked into
+the Tauri desktop binary, and the speech models and binaries the installers
+carry (see [Bundled speech models and binaries](#bundled-speech-models-and-binaries)
+— **the wake-word models are licensed for non-commercial use only**). It does
+**not** cover the local LLM you point Ollama at — see
+[Ollama model license](#ollama-model-license) below.
 
 ## npm production dependencies
 
@@ -65,14 +68,40 @@ run one of those tools in CI where the Rust toolchain is guaranteed to link.
 
 All are Apache-2.0/MIT (`cpal` is Apache-2.0–only), standard for the Rust
 ecosystem; JarvOS bundles the dual-licensed ones under the MIT term.
-`ort` binds to the ONNX Runtime shared library at runtime for the on-device
-wake-word engine — see [docs/WAKEWORD.md](docs/WAKEWORD.md) for that
-component's model-license caveats, which are separate from `ort`'s own
-license above.
+`ort` links ONNX Runtime (MIT, Microsoft) statically into the desktop binary
+for the on-device wake-word engine; the models that engine runs carry their
+own, separate licence — see below.
+
+## Bundled speech models and binaries
+
+The installers ship these so speech works without installing anything and
+without a download at runtime. They're fetched when a release is built by
+[`scripts/fetch-speech-models.mjs`](scripts/fetch-speech-models.mjs), which
+pins each one to an upstream version and SHA-256. They're included
+unmodified, and each installer carries their licence texts next to them
+(`whisper/LICENSE-*.txt`, `wakeword/LICENSE-openWakeWord-models.txt`).
+
+| Component | Files | In | Version / source | License |
+| --- | --- | --- | --- | --- |
+| [whisper.cpp](https://github.com/ggml-org/whisper.cpp) | `whisper/whisper-cli.exe`, `whisper.dll`, `ggml*.dll` | Windows installer | v1.9.4, upstream's `whisper-bin-x64.zip` | MIT — Copyright (c) 2023-2026 The ggml authors |
+| [Whisper](https://github.com/openai/whisper) base.en model, GGML 5-bit quantized | `whisper/ggml-base.en-q5_1.bin` | Windows installer | [`ggerganov/whisper.cpp`](https://huggingface.co/ggerganov/whisper.cpp) @ `5359861` | MIT — Copyright (c) 2022 OpenAI |
+| Microsoft Visual C++ runtime | `whisper/msvcp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`, `vcomp140.dll` | Windows installer | Visual Studio redistributable, 14.40 or newer | Microsoft Visual Studio license terms (distributable code), redistributed unmodified alongside the application |
+| [openWakeWord](https://github.com/dscripka/openWakeWord) pretrained models | `wakeword/melspectrogram.onnx`, `embedding_model.onnx`, `hey_jarvis_v0.1.onnx`, `alexa_v0.1.onnx`, `hey_mycroft_v0.1.onnx`, `hey_rhasspy_v0.1.onnx` | every installer | v0.5.1 release | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) — Copyright (c) David Scripka |
+
+**The openWakeWord models are licensed for non-commercial use only**
+(CC BY-NC-SA 4.0; upstream cites training data with restrictive licences).
+That licence governs those model files, not JarvOS, and JarvOS's MIT license and
+[EULA](EULA.md) grant no rights beyond it. If you use JarvOS commercially, turn
+the wake word off (Settings → Activation) and use the global hotkey; speech
+recognition (whisper.cpp, MIT) is unaffected. The embedding model is
+openWakeWord's re-implementation of Google's
+[speech_embedding](https://tfhub.dev/google/speech_embedding/1) (Apache-2.0).
+Details: [docs/STT.md](docs/STT.md), [docs/WAKEWORD.md](docs/WAKEWORD.md).
 
 ## Ollama model license
 
-JarvOS ships no model weights. The local model you select in
+JarvOS ships no language-model weights (only the speech models listed above).
+The local model you select in
 **Settings → Model** is pulled by Ollama from whatever registry the user
 configures, and carries **its own license set by that model's publisher**
 (e.g. Llama, Gemma, Mistral, Qwen), independent of JarvOS's MIT license and

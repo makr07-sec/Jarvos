@@ -12,12 +12,14 @@
 // Settings surface that limitation instead of silently failing (spec §12's
 // open question on custom-phrase support, resolved: no).
 //
-// Model weights aren't vendored in the repo (large, license-bearing binary
-// assets — same reasoning as `stt.rs`'s whisper-cli/ggml model). Looked up the
-// same way: `JARVOS_WAKEWORD_DIR` env override, else
-// `resource_dir()/wakeword/`. See resources/wakeword/README.md and
-// docs/WAKEWORD.md for what goes there. `wakeword_start` fails with an
-// actionable error when they're missing.
+// Model weights aren't committed to the repo (license-bearing binary assets),
+// but every installer ships them: desktop-release.yml runs
+// scripts/fetch-speech-models.mjs before `tauri build`, which puts the pinned,
+// SHA-256-verified openWakeWord v0.5.1 models into resources/wakeword/, and
+// tauri.conf.json carries them into `resource_dir()/wakeword/`. Lookup: the
+// `JARVOS_WAKEWORD_DIR` env override, then that bundled dir — the first one
+// holding all three files a phrase needs wins. See docs/WAKEWORD.md.
+// `wakeword_start` fails with an actionable error when none does.
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use ort::inputs;
@@ -36,7 +38,12 @@ const SAMPLE_RATE: u32 = 16_000;
 const CHUNK_SAMPLES: usize = 1280; // 80ms @ 16kHz — openWakeWord's native step
 const MEL_BINS: usize = 32;
 const MEL_WINDOW: usize = 76; // mel frames per embedding window
-const MEL_STRIDE: usize = 8; // mel frames advanced per embedding step
+/// Samples of the previous chunk prepended to each melspectrogram call — three
+/// 10ms hops, exactly what openWakeWord's streaming feature extractor carries
+/// over. With them an 80ms chunk yields 8 mel frames (without them only 5: the
+/// model's 25ms window can't start before the chunk does), so the mel time
+/// series stays continuous at the frame rate the classifiers were trained on.
+const MEL_CONTEXT_SAMPLES: usize = 480;
 const EMBED_DIM: usize = 96;
 const EMBED_WINDOW: usize = 16; // embeddings stacked per classifier call
 const DETECTION_THRESHOLD: f32 = 0.5;
@@ -71,21 +78,59 @@ fn resource_wakeword_dir(app: &AppHandle) -> Option<PathBuf> {
     app.path().resource_dir().ok().map(|d| d.join(RESOURCE_SUBDIR))
 }
 
+/// Directories that may hold the models, in lookup order: the env override (an
+/// explicit opt-in, used only when it is a directory), then the installer's
+/// bundled `resource_dir()/wakeword/`.
+///
 /// `env_override`/`resource_dir` are plain inputs rather than read from the
 /// process environment directly, so this stays unit-testable without
 /// mutating global state — mirrors `stt.rs`'s `resolve_path`.
-fn resolve_models_dir(env_override: Option<String>, resource_dir: Option<&Path>) -> Option<PathBuf> {
+fn candidate_dirs(env_override: Option<String>, resource_dir: Option<&Path>) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
     if let Some(p) = env_override {
         let path = PathBuf::from(p);
         if path.is_dir() {
-            return Some(path);
+            dirs.push(path);
         }
     }
-    resource_dir.map(Path::to_path_buf).filter(|d| d.is_dir())
+    if let Some(dir) = resource_dir.filter(|d| d.is_dir()) {
+        dirs.push(dir.to_path_buf());
+    }
+    dirs
 }
 
-fn models_dir(app: &AppHandle) -> Option<PathBuf> {
-    resolve_models_dir(env::var(DIR_ENV).ok(), resource_wakeword_dir(app).as_deref())
+fn model_dirs(app: &AppHandle) -> Vec<PathBuf> {
+    candidate_dirs(env::var(DIR_ENV).ok(), resource_wakeword_dir(app).as_deref())
+}
+
+/// The three model files one phrase needs.
+struct PhraseModels {
+    mel: PathBuf,
+    embed: PathBuf,
+    classifier: PathBuf,
+}
+
+impl PhraseModels {
+    fn in_dir(dir: &Path, stem: &str) -> Self {
+        Self {
+            mel: dir.join(MEL_FILENAME),
+            embed: dir.join(EMBED_FILENAME),
+            classifier: dir.join(format!("{stem}.onnx")),
+        }
+    }
+
+    fn files(&self) -> [&PathBuf; 3] {
+        [&self.mel, &self.embed, &self.classifier]
+    }
+}
+
+/// The first of `dirs` holding all three files `stem` needs. A dir with only
+/// some of them (say, an override holding one custom classifier) doesn't
+/// shadow a complete set further down the list.
+fn find_phrase_models(dirs: &[PathBuf], stem: &str) -> Option<PhraseModels> {
+    dirs.iter()
+        .map(|d| PhraseModels::in_dir(d, stem))
+        .find(|m| m.files().iter().all(|p| p.is_file()))
 }
 
 #[derive(Serialize, Clone, PartialEq, Debug)]
@@ -100,21 +145,16 @@ fn candidates() -> Vec<String> {
     SUPPORTED_PHRASES.iter().map(|(p, _)| p.to_string()).collect()
 }
 
-fn phrase_status(dir: Option<&Path>, phrase: &str) -> PhraseStatus {
+fn phrase_status(dirs: &[PathBuf], phrase: &str) -> PhraseStatus {
     let stem = model_stem_for(phrase);
-    let model_installed = match (stem, dir) {
-        (Some(s), Some(d)) => [d.join(MEL_FILENAME), d.join(EMBED_FILENAME), d.join(format!("{s}.onnx"))]
-            .iter()
-            .all(|p| p.is_file()),
-        _ => false,
-    };
+    let model_installed = stem.and_then(|s| find_phrase_models(dirs, s)).is_some();
     PhraseStatus { supported: stem.is_some(), model_installed, candidates: candidates() }
 }
 
 /// Static (no audio/model loading) — safe to call on every Settings keystroke.
 #[tauri::command]
 pub fn wakeword_check_phrase(app: AppHandle, phrase: String) -> PhraseStatus {
-    phrase_status(models_dir(&app).as_deref(), &phrase)
+    phrase_status(&model_dirs(&app), &phrase)
 }
 
 // ---------- session lifecycle ----------
@@ -140,54 +180,54 @@ pub fn wakeword_start(app: AppHandle, state: tauri::State<WakewordState>, phrase
     let stem = model_stem_for(&phrase).ok_or_else(|| {
         format!("\"{phrase}\" isn't a wake phrase this on-device engine supports.")
     })?;
-    let dir = models_dir(&app).ok_or_else(|| {
-        "No local wake word models installed — see docs/WAKEWORD.md.".to_string()
-    })?;
-    let mel_path = dir.join(MEL_FILENAME);
-    let embed_path = dir.join(EMBED_FILENAME);
-    let cls_path = dir.join(format!("{stem}.onnx"));
-    for p in [&mel_path, &embed_path, &cls_path] {
-        if !p.is_file() {
-            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("model");
-            return Err(format!(
-                "Wake word model \"{name}\" isn't installed — see docs/WAKEWORD.md."
-            ));
-        }
-    }
+    let dirs = model_dirs(&app);
+    let models = find_phrase_models(&dirs, stem).ok_or_else(|| missing_models_error(&dirs, stem))?;
 
     let (tx, rx) = std::sync::mpsc::channel::<()>();
     *state.0.lock().unwrap() = Some(tx);
 
     std::thread::spawn(move || {
-        if let Err(e) = run_capture(&app, mel_path, embed_path, cls_path, rx) {
+        if let Err(e) = run_capture(&app, models, rx) {
             eprintln!("wake word engine stopped: {e}");
         }
     });
     Ok(())
 }
 
+/// Every installer bundles the models, so a missing file means a damaged
+/// install or an override pointing somewhere incomplete.
+fn missing_models_error(dirs: &[PathBuf], stem: &str) -> String {
+    let missing = dirs.first().and_then(|d| {
+        PhraseModels::in_dir(d, stem)
+            .files()
+            .into_iter()
+            .find(|p| !p.is_file())
+            .and_then(|p| p.file_name())
+            .map(|n| n.to_string_lossy().into_owned())
+    });
+    match missing {
+        Some(name) => format!("Wake word model \"{name}\" isn't installed — reinstall JarvOS, or see docs/WAKEWORD.md."),
+        None => "No local wake word models installed — reinstall JarvOS, or see docs/WAKEWORD.md.".to_string(),
+    }
+}
+
 // ---------- capture + inference thread ----------
 
-fn run_capture(
-    app: &AppHandle,
-    mel_path: PathBuf,
-    embed_path: PathBuf,
-    cls_path: PathBuf,
-    stop_rx: Receiver<()>,
-) -> Result<(), String> {
-    let build_session = |path: &PathBuf| -> Result<Session, String> {
-        Session::builder()
-            .map_err(|e| e.to_string())?
-            .with_optimization_level(GraphOptimizationLevel::Level1)
-            .map_err(|e| e.to_string())?
-            .with_intra_threads(1)
-            .map_err(|e| e.to_string())?
-            .commit_from_file(path)
-            .map_err(|e| format!("couldn't load {}: {e}", path.display()))
-    };
-    let mel_session = build_session(&mel_path)?;
-    let embed_session = build_session(&embed_path)?;
-    let cls_session = build_session(&cls_path)?;
+fn load_session(path: &Path) -> Result<Session, String> {
+    Session::builder()
+        .map_err(|e| e.to_string())?
+        .with_optimization_level(GraphOptimizationLevel::Level1)
+        .map_err(|e| e.to_string())?
+        .with_intra_threads(1)
+        .map_err(|e| e.to_string())?
+        .commit_from_file(path)
+        .map_err(|e| format!("couldn't load {}: {e}", path.display()))
+}
+
+fn run_capture(app: &AppHandle, models: PhraseModels, stop_rx: Receiver<()>) -> Result<(), String> {
+    let mel_session = load_session(&models.mel)?;
+    let embed_session = load_session(&models.embed)?;
+    let cls_session = load_session(&models.classifier)?;
 
     let host = cpal::default_host();
     let device = host.default_input_device().ok_or("No input device available.")?;
@@ -343,15 +383,18 @@ impl LinearResampler {
 }
 
 /// The three-stage openWakeWord pipeline, holding just enough buffered state
-/// (mel frames, embeddings) to slide each model's window forward as chunks
-/// arrive.
+/// (audio context, mel frames, embeddings) to slide each model's window
+/// forward as chunks arrive. Mirrors openWakeWord's own streaming feature
+/// extractor (`AudioFeatures._streaming_features`): each 80ms chunk goes
+/// through the melspectrogram model together with the last
+/// `MEL_CONTEXT_SAMPLES` of the chunk before it, and yields one embedding of
+/// the newest `MEL_WINDOW` mel frames.
 struct Pipeline {
     mel_session: Session,
     embed_session: Session,
     cls_session: Session,
-    mel_buffer: Vec<f32>, // flat, MEL_BINS floats per frame
-    mel_frames: usize,
-    embed_cursor: usize, // mel-frame index of the next embedding window
+    audio_context: Vec<f32>, // tail of the previous chunk, prepended to the next
+    mel_buffer: Vec<f32>,    // flat, MEL_BINS floats per frame, newest last
     embed_buffer: VecDeque<[f32; EMBED_DIM]>,
 }
 
@@ -361,9 +404,8 @@ impl Pipeline {
             mel_session,
             embed_session,
             cls_session,
-            mel_buffer: Vec::new(),
-            mel_frames: 0,
-            embed_cursor: 0,
+            audio_context: Vec::with_capacity(MEL_CONTEXT_SAMPLES),
+            mel_buffer: Vec::with_capacity((MEL_WINDOW + 8) * MEL_BINS),
             embed_buffer: VecDeque::with_capacity(EMBED_WINDOW + 1),
         }
     }
@@ -372,9 +414,16 @@ impl Pipeline {
     /// pipeline. Returns the latest classifier score once enough context has
     /// accumulated to run it, `None` while still warming up.
     fn feed(&mut self, chunk: &[f32]) -> Result<Option<f32>, String> {
-        let shape = vec![1i64, chunk.len() as i64];
+        let mut audio = Vec::with_capacity(self.audio_context.len() + chunk.len());
+        audio.extend_from_slice(&self.audio_context);
+        audio.extend_from_slice(chunk);
+        let keep = chunk.len().min(MEL_CONTEXT_SAMPLES);
+        self.audio_context.clear();
+        self.audio_context.extend_from_slice(&chunk[chunk.len() - keep..]);
+
+        let shape = vec![1i64, audio.len() as i64];
         let input =
-            TensorRef::from_array_view((shape, chunk)).map_err(|e| format!("melspectrogram input: {e}"))?;
+            TensorRef::from_array_view((shape, audio.as_slice())).map_err(|e| format!("melspectrogram input: {e}"))?;
         let outputs = self.mel_session.run(inputs![input]).map_err(|e| format!("melspectrogram run: {e}"))?;
         let (_, mel_data) =
             outputs[0].try_extract_tensor::<f32>().map_err(|e| format!("melspectrogram output: {e}"))?;
@@ -384,37 +433,29 @@ impl Pipeline {
         // openWakeWord rescales the raw ONNX melspectrogram output to
         // approximate its native (TF-trained) feature range.
         self.mel_buffer.extend(mel_data.iter().map(|&v| v / 10.0 + 2.0));
-        self.mel_frames = self.mel_buffer.len() / MEL_BINS;
 
-        while self.embed_cursor + MEL_WINDOW <= self.mel_frames {
-            let start = self.embed_cursor * MEL_BINS;
-            let end = start + MEL_WINDOW * MEL_BINS;
-            let window = &self.mel_buffer[start..end];
-            let shape = vec![1i64, MEL_WINDOW as i64, MEL_BINS as i64, 1i64];
-            let input = TensorRef::from_array_view((shape, window)).map_err(|e| format!("embedding input: {e}"))?;
-            let outputs = self.embed_session.run(inputs![input]).map_err(|e| format!("embedding run: {e}"))?;
-            let (_, embed_data) =
-                outputs[0].try_extract_tensor::<f32>().map_err(|e| format!("embedding output: {e}"))?;
-            if embed_data.len() != EMBED_DIM {
-                return Err(format!("embedding output length {} != {EMBED_DIM}", embed_data.len()));
-            }
-            let mut vec96 = [0f32; EMBED_DIM];
-            vec96.copy_from_slice(embed_data);
-            if self.embed_buffer.len() == EMBED_WINDOW {
-                self.embed_buffer.pop_front();
-            }
-            self.embed_buffer.push_back(vec96);
-            self.embed_cursor += MEL_STRIDE;
+        let frames = self.mel_buffer.len() / MEL_BINS;
+        if frames < MEL_WINDOW {
+            return Ok(None);
         }
+        // Only the newest window is ever read again — bounds memory during
+        // long idle listens.
+        self.mel_buffer.drain(..(frames - MEL_WINDOW) * MEL_BINS);
 
-        // Bound memory during long idle listens — keep only what the sliding
-        // window still needs.
-        if self.embed_cursor > MEL_WINDOW * 4 {
-            let drop_frames = self.embed_cursor - MEL_WINDOW;
-            self.mel_buffer.drain(..drop_frames * MEL_BINS);
-            self.mel_frames -= drop_frames;
-            self.embed_cursor -= drop_frames;
+        let shape = vec![1i64, MEL_WINDOW as i64, MEL_BINS as i64, 1i64];
+        let input = TensorRef::from_array_view((shape, self.mel_buffer.as_slice()))
+            .map_err(|e| format!("embedding input: {e}"))?;
+        let outputs = self.embed_session.run(inputs![input]).map_err(|e| format!("embedding run: {e}"))?;
+        let (_, embed_data) = outputs[0].try_extract_tensor::<f32>().map_err(|e| format!("embedding output: {e}"))?;
+        if embed_data.len() != EMBED_DIM {
+            return Err(format!("embedding output length {} != {EMBED_DIM}", embed_data.len()));
         }
+        let mut vec96 = [0f32; EMBED_DIM];
+        vec96.copy_from_slice(embed_data);
+        if self.embed_buffer.len() == EMBED_WINDOW {
+            self.embed_buffer.pop_front();
+        }
+        self.embed_buffer.push_back(vec96);
 
         if self.embed_buffer.len() < EMBED_WINDOW {
             return Ok(None);
@@ -459,35 +500,70 @@ mod tests {
         assert_eq!(model_stem_for(""), None);
     }
 
+    fn install_phrase(dir: &Path, stem: &str) {
+        std::fs::write(dir.join(MEL_FILENAME), b"x").unwrap();
+        std::fs::write(dir.join(EMBED_FILENAME), b"x").unwrap();
+        std::fs::write(dir.join(format!("{stem}.onnx")), b"x").unwrap();
+    }
+
     #[test]
-    fn resolve_models_dir_prefers_a_valid_env_override() {
+    fn candidate_dirs_lists_a_valid_env_override_before_the_bundled_dir() {
+        let over = temp_dir();
+        let bundled = temp_dir();
+        let dirs = candidate_dirs(Some(over.to_string_lossy().to_string()), Some(&bundled));
+        assert_eq!(dirs, vec![over.clone(), bundled.clone()]);
+        std::fs::remove_dir_all(&over).ok();
+        std::fs::remove_dir_all(&bundled).ok();
+    }
+
+    #[test]
+    fn candidate_dirs_skips_an_override_that_is_not_a_directory() {
         let dir = temp_dir();
-        let found = resolve_models_dir(Some(dir.to_string_lossy().to_string()), None);
-        assert_eq!(found, Some(dir.clone()));
+        let bogus = dir.join("does-not-exist");
+        let dirs = candidate_dirs(Some(bogus.to_string_lossy().to_string()), Some(&dir));
+        assert_eq!(dirs, vec![dir.clone()]);
         std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
-    fn resolve_models_dir_falls_back_to_resource_dir_when_override_missing() {
+    fn candidate_dirs_empty_when_nothing_present() {
         let dir = temp_dir();
         let bogus = dir.join("does-not-exist");
-        let found = resolve_models_dir(Some(bogus.to_string_lossy().to_string()), Some(&dir));
-        assert_eq!(found, Some(dir.clone()));
+        assert!(candidate_dirs(None, Some(&bogus)).is_empty());
+        assert!(candidate_dirs(None, None).is_empty());
         std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
-    fn resolve_models_dir_none_when_nothing_present() {
+    fn find_phrase_models_skips_an_incomplete_override_for_the_bundled_set() {
+        let over = temp_dir();
+        let bundled = temp_dir();
+        std::fs::write(over.join("hey_jarvis_v0.1.onnx"), b"x").unwrap(); // classifier only
+        install_phrase(&bundled, "hey_jarvis_v0.1");
+        let dirs = vec![over.clone(), bundled.clone()];
+        let found = find_phrase_models(&dirs, "hey_jarvis_v0.1").expect("bundled set found");
+        assert_eq!(found.classifier, bundled.join("hey_jarvis_v0.1.onnx"));
+
+        install_phrase(&over, "hey_jarvis_v0.1");
+        let found = find_phrase_models(&dirs, "hey_jarvis_v0.1").expect("override set found");
+        assert_eq!(found.classifier, over.join("hey_jarvis_v0.1.onnx"));
+        std::fs::remove_dir_all(&over).ok();
+        std::fs::remove_dir_all(&bundled).ok();
+    }
+
+    #[test]
+    fn missing_models_error_names_the_first_missing_file() {
         let dir = temp_dir();
-        let bogus = dir.join("does-not-exist");
-        assert_eq!(resolve_models_dir(None, Some(&bogus)), None);
-        assert_eq!(resolve_models_dir(None, None), None);
+        std::fs::write(dir.join(MEL_FILENAME), b"x").unwrap();
+        let msg = missing_models_error(std::slice::from_ref(&dir), "hey_jarvis_v0.1");
+        assert!(msg.contains(EMBED_FILENAME), "{msg}");
+        assert!(missing_models_error(&[], "hey_jarvis_v0.1").starts_with("No local wake word models"));
         std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
     fn phrase_status_unsupported_phrase_reports_candidates_but_not_supported() {
-        let status = phrase_status(None, "banana");
+        let status = phrase_status(&[], "banana");
         assert!(!status.supported);
         assert!(!status.model_installed);
         assert!(status.candidates.contains(&"jarvis".to_string()));
@@ -495,7 +571,7 @@ mod tests {
 
     #[test]
     fn phrase_status_supported_but_no_dir_is_not_installed() {
-        let status = phrase_status(None, "jarvis");
+        let status = phrase_status(&[], "jarvis");
         assert!(status.supported);
         assert!(!status.model_installed);
     }
@@ -503,17 +579,18 @@ mod tests {
     #[test]
     fn phrase_status_installed_only_when_all_three_files_present() {
         let dir = temp_dir();
-        let status = phrase_status(Some(&dir), "jarvis");
+        let dirs = vec![dir.clone()];
+        let status = phrase_status(&dirs, "jarvis");
         assert!(status.supported);
         assert!(!status.model_installed);
 
         std::fs::write(dir.join(MEL_FILENAME), b"x").unwrap();
         std::fs::write(dir.join(EMBED_FILENAME), b"x").unwrap();
-        let status = phrase_status(Some(&dir), "jarvis");
+        let status = phrase_status(&dirs, "jarvis");
         assert!(!status.model_installed, "classifier model still missing");
 
         std::fs::write(dir.join("hey_jarvis_v0.1.onnx"), b"x").unwrap();
-        let status = phrase_status(Some(&dir), "jarvis");
+        let status = phrase_status(&dirs, "jarvis");
         assert!(status.model_installed);
 
         std::fs::remove_dir_all(&dir).ok();
@@ -553,5 +630,90 @@ mod tests {
         for (a, b) in out_whole.iter().zip(out_split.iter()) {
             assert!((a - b).abs() < 1e-4, "{a} vs {b}");
         }
+    }
+
+    /// Reads a 16kHz mono 16-bit PCM WAV into int16-range samples, the form
+    /// `run_capture` hands the pipeline.
+    fn read_wav_16k_mono(path: &Path) -> Vec<f32> {
+        let bytes = std::fs::read(path).expect("read wav");
+        assert_eq!(&bytes[0..4], b"RIFF");
+        assert_eq!(&bytes[8..12], b"WAVE");
+        let mut pos = 12;
+        let mut format_ok = false;
+        while pos + 8 <= bytes.len() {
+            let id = &bytes[pos..pos + 4];
+            let len = u32::from_le_bytes(bytes[pos + 4..pos + 8].try_into().unwrap()) as usize;
+            let body = &bytes[pos + 8..(pos + 8 + len).min(bytes.len())];
+            if id == b"fmt " {
+                let channels = u16::from_le_bytes([body[2], body[3]]);
+                let rate = u32::from_le_bytes(body[4..8].try_into().unwrap());
+                let bits = u16::from_le_bytes([body[14], body[15]]);
+                assert_eq!((channels, rate, bits), (1, SAMPLE_RATE, 16), "need 16kHz mono 16-bit PCM");
+                format_ok = true;
+            } else if id == b"data" {
+                assert!(format_ok, "fmt chunk must come before data");
+                return body.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32).collect();
+            }
+            pos += 8 + len + (len & 1);
+        }
+        panic!("no data chunk in {}", path.display());
+    }
+
+    /// Runs real recordings through the real openWakeWord models — the check
+    /// that the pipeline reproduces upstream's streaming features (it didn't
+    /// before MEL_CONTEXT_SAMPLES: "hey jarvis" scored at most 0.4 here,
+    /// against 0.99 in openWakeWord itself). Needs the models, so CI skips it:
+    ///
+    ///   node scripts/fetch-speech-models.mjs
+    ///   JARVOS_WAKEWORD_TEST_WAVS="yes.wav;no:other.wav" \
+    ///     cargo test wakeword -- --ignored --nocapture
+    ///
+    /// Files are separated by the platform's PATH separator; a `no:` prefix
+    /// marks one that must *not* wake. 16kHz mono 16-bit PCM WAV only.
+    /// `JARVOS_WAKEWORD_DIR` overrides the models dir (default
+    /// resources/wakeword) and `JARVOS_WAKEWORD_TEST_PHRASE` the phrase
+    /// (default "hey jarvis").
+    #[test]
+    #[ignore = "needs the fetched wake word models and recordings"]
+    fn real_models_detect_the_phrase_in_recordings() {
+        let dir = env::var(DIR_ENV)
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| Path::new(env!("CARGO_MANIFEST_DIR")).join("resources").join(RESOURCE_SUBDIR));
+        let phrase = env::var("JARVOS_WAKEWORD_TEST_PHRASE").unwrap_or_else(|_| "hey jarvis".into());
+        let stem = model_stem_for(&phrase).expect("supported phrase");
+        let models = find_phrase_models(std::slice::from_ref(&dir), stem)
+            .unwrap_or_else(|| panic!("models for {phrase:?} missing in {}", dir.display()));
+        let wavs = env::var_os("JARVOS_WAKEWORD_TEST_WAVS").expect("set JARVOS_WAKEWORD_TEST_WAVS");
+
+        let mut failures = Vec::new();
+        for entry in env::split_paths(&wavs) {
+            let text = entry.to_string_lossy();
+            let (should_wake, path) = match text.strip_prefix("no:") {
+                Some(rest) => (false, PathBuf::from(rest)),
+                None => (true, entry.clone()),
+            };
+            // A second of silence on each side: the classifier needs ~1.3s of
+            // embeddings before it scores anything, as in live use.
+            let silence = vec![0f32; SAMPLE_RATE as usize];
+            let audio: Vec<f32> =
+                silence.iter().chain(read_wav_16k_mono(&path).iter()).chain(silence.iter()).copied().collect();
+            let mut pipeline = Pipeline::new(
+                load_session(&models.mel).unwrap(),
+                load_session(&models.embed).unwrap(),
+                load_session(&models.classifier).unwrap(),
+            );
+            let mut best = 0f32;
+            for chunk in audio.chunks_exact(CHUNK_SAMPLES) {
+                if let Some(score) = pipeline.feed(chunk).expect("pipeline runs") {
+                    best = best.max(score);
+                }
+            }
+            let woke = best > DETECTION_THRESHOLD;
+            eprintln!("{}: best score {best:.3} (expected wake: {should_wake})", path.display());
+            if woke != should_wake {
+                failures.push(format!("{}: {best:.3}", path.display()));
+            }
+        }
+        assert!(failures.is_empty(), "wrong detections: {failures:?}");
     }
 }

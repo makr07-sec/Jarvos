@@ -75,6 +75,18 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      # The installers carry the speech models so JarvOS can listen right after
+      # install, with nothing downloaded at runtime (zero network egress).
+      # Without this step resources/whisper/ and resources/wakeword/ hold only
+      # their READMEs, and every bundle shipped without speech recognition and
+      # wake word. The script downloads each file from its pinned upstream
+      # release and fails on any SHA-256 mismatch; on Windows it also bundles
+      # the whisper.cpp CLI with the Visual C++ runtime from this runner's
+      # Visual Studio and transcribes a test clip before the build starts.
+      # docs/STT.md and docs/WAKEWORD.md list what goes where.
+      - name: Fetch the bundled speech models
+        run: node scripts/fetch-speech-models.mjs --smoke-test
+
       # Imports the Developer ID certificate into a throwaway keychain. Tauri
       # can build its own keychain out of APPLE_CERTIFICATE, but doing it here
       # first is what makes the identity readable (so APPLE_SIGNING_IDENTITY

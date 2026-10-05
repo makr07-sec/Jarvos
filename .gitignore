@@ -10,15 +10,16 @@ src-tauri/gen/
 # so the lockfile is what makes the build reproducible. Leaving it out once let
 # cpal resolve to a version that did not compile, with nothing in git to show it.
 
-# Local whisper.cpp STT binary/model (fetched separately, see docs/STT.md —
-# large, license-bearing binary assets, not committed)
+# whisper.cpp STT binary/model and openWakeWord ONNX models: fetched by
+# scripts/fetch-speech-models.mjs (pinned + SHA-256 verified) when a release is
+# built, never committed — large, license-bearing binary assets. Only the
+# READMEs and the licence texts that ship next to them are tracked.
 src-tauri/resources/whisper/*
 !src-tauri/resources/whisper/README.md
-
-# Local openWakeWord ONNX models (fetched separately, see docs/WAKEWORD.md —
-# CC-BY-NC-SA-4.0, not committed)
+!src-tauri/resources/whisper/LICENSE-*.txt
 src-tauri/resources/wakeword/*
 !src-tauri/resources/wakeword/README.md
+!src-tauri/resources/wakeword/LICENSE-*.txt
 
 # Local Piper TTS fallback binary/voice model (fetched separately, see
 # docs/TTS.md — GPL-3.0, license-bearing, not committed; used only when no

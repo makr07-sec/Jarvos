@@ -1,0 +1,22 @@
+openWakeWord pretrained models, release v0.5.1
+(melspectrogram.onnx, embedding_model.onnx, hey_jarvis_v0.1.onnx,
+alexa_v0.1.onnx, hey_mycroft_v0.1.onnx, hey_rhasspy_v0.1.onnx)
+
+Copyright (c) David Scripka
+Source: https://github.com/dscripka/openWakeWord/releases/tag/v0.5.1
+
+These models are licensed under the Creative Commons
+Attribution-NonCommercial-ShareAlike 4.0 International licence (CC BY-NC-SA 4.0):
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+Full legal code: https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
+
+They are included unmodified. The licence permits non-commercial use only. It
+applies to these model files, not to JarvOS itself (MIT) — see NOTICE.md and
+EULA.md in the JarvOS repository.
+
+The licensor provides the models as-is and makes no representations or
+warranties of any kind concerning them (CC BY-NC-SA 4.0, Section 5).
+
+The embedding model is openWakeWord's re-implementation of Google's
+speech_embedding model (https://tfhub.dev/google/speech_embedding/1,
+Apache-2.0).

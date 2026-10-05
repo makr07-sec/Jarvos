@@ -8,6 +8,12 @@
 // dependency is added to this crate. `stt_status` reports `available: false`
 // when the binary/model aren't installed so frontend/src/audio/stt.ts falls
 // back to the webview's Web Speech engine (or typed input) instead.
+//
+// The Windows installer ships both: desktop-release.yml runs
+// scripts/fetch-speech-models.mjs before `tauri build`, which puts the pinned,
+// SHA-256-verified whisper.cpp CLI and `BUNDLED_MODEL` into
+// resources/whisper/, and tauri.conf.json's `resources` map carries them into
+// `resource_dir()/whisper/`. Nothing is downloaded at runtime. See docs/STT.md.
 
 use serde::Serialize;
 use std::env;
@@ -24,7 +30,15 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const MODEL_ENV: &str = "JARVOS_WHISPER_MODEL";
 const BINARY_ENV: &str = "JARVOS_WHISPER_BIN";
 const RESOURCE_SUBDIR: &str = "whisper";
-const MODEL_FILENAME: &str = "ggml-base.en.bin";
+/// The model the release workflow bundles (scripts/fetch-speech-models.mjs).
+/// Base-size English model, 5-bit quantized: base.en accuracy at less than
+/// half its size — docs/STT.md has the comparison behind the choice.
+const BUNDLED_MODEL: &str = "ggml-base.en-q5_1.bin";
+/// The file name docs/STT.md told people to install by hand before the
+/// installer bundled a model. Still honoured, after the bundled one.
+const MANUAL_MODEL: &str = "ggml-base.en.bin";
+/// Model files looked for in the resource dir, in order.
+const MODEL_FILENAMES: &[&str] = &[BUNDLED_MODEL, MANUAL_MODEL];
 
 #[derive(Serialize, Clone)]
 pub struct SttStatus {
@@ -46,11 +60,16 @@ fn resource_whisper_dir(app: &AppHandle) -> Option<PathBuf> {
     app.path().resource_dir().ok().map(|d| d.join(RESOURCE_SUBDIR))
 }
 
+/// Lookup order: the env override when it names an existing file (an explicit
+/// opt-in, e.g. a multilingual model — only honoured if the file is there),
+/// then `resource_dir/<name>` for each of `filenames` in order: the file the
+/// installer bundles first, then the name of a manual install.
+///
 /// `env_override`/`resource_dir` are plain inputs rather than read from the
 /// process environment directly, so this stays unit-testable without
 /// mutating global state — mirrors `storage.rs`'s `read_json`/`read_json_at`
 /// split (real entry point vs. a pure, testable core).
-fn resolve_path(env_override: Option<String>, resource_dir: Option<&Path>, filename: &str) -> Option<PathBuf> {
+fn resolve_path(env_override: Option<String>, resource_dir: Option<&Path>, filenames: &[&str]) -> Option<PathBuf> {
     if let Some(p) = env_override {
         let path = PathBuf::from(p);
         if path.is_file() {
@@ -58,16 +77,15 @@ fn resolve_path(env_override: Option<String>, resource_dir: Option<&Path>, filen
         }
     }
     let dir = resource_dir?;
-    let candidate = dir.join(filename);
-    candidate.is_file().then_some(candidate)
+    filenames.iter().map(|name| dir.join(name)).find(|candidate| candidate.is_file())
 }
 
 fn find_binary(app: &AppHandle) -> Option<PathBuf> {
-    resolve_path(env::var(BINARY_ENV).ok(), resource_whisper_dir(app).as_deref(), sidecar_name())
+    resolve_path(env::var(BINARY_ENV).ok(), resource_whisper_dir(app).as_deref(), &[sidecar_name()])
 }
 
 fn find_model(app: &AppHandle) -> Option<PathBuf> {
-    resolve_path(env::var(MODEL_ENV).ok(), resource_whisper_dir(app).as_deref(), MODEL_FILENAME)
+    resolve_path(env::var(MODEL_ENV).ok(), resource_whisper_dir(app).as_deref(), MODEL_FILENAMES)
 }
 
 fn status(app: &AppHandle) -> SttStatus {
@@ -81,9 +99,11 @@ fn status(app: &AppHandle) -> SttStatus {
         };
     }
     let detail = match (bin.is_some(), model.is_some()) {
-        (false, false) => "No local speech recognizer installed — see docs/STT.md.",
-        (false, true) => "Local speech recognizer binary missing — see docs/STT.md.",
-        (true, false) => "Local speech recognizer model missing — see docs/STT.md.",
+        // The Windows installer bundles both, so on Windows this means a
+        // damaged install; the macOS/Linux previews don't bundle them yet.
+        (false, false) => "No local speech recognizer installed — reinstall JarvOS, or see docs/STT.md.",
+        (false, true) => "Local speech recognizer binary missing — reinstall JarvOS, or see docs/STT.md.",
+        (true, false) => "Local speech recognizer model missing — reinstall JarvOS, or see docs/STT.md.",
         (true, true) => unreachable!(),
     };
     SttStatus {
@@ -209,7 +229,7 @@ mod tests {
         let dir = temp_dir();
         let override_path = dir.join("custom-bin");
         fs::write(&override_path, b"x").unwrap();
-        let found = resolve_path(Some(override_path.to_string_lossy().to_string()), None, "irrelevant");
+        let found = resolve_path(Some(override_path.to_string_lossy().to_string()), None, &["irrelevant"]);
         assert_eq!(found, Some(override_path));
         fs::remove_dir_all(&dir).ok();
     }
@@ -220,7 +240,7 @@ mod tests {
         let candidate = dir.join("whisper-cli");
         fs::write(&candidate, b"x").unwrap();
         let bogus = dir.join("does-not-exist");
-        let found = resolve_path(Some(bogus.to_string_lossy().to_string()), Some(&dir), "whisper-cli");
+        let found = resolve_path(Some(bogus.to_string_lossy().to_string()), Some(&dir), &["whisper-cli"]);
         assert_eq!(found, Some(candidate));
         fs::remove_dir_all(&dir).ok();
     }
@@ -228,8 +248,33 @@ mod tests {
     #[test]
     fn resolve_path_none_when_nothing_present() {
         let dir = temp_dir();
-        assert_eq!(resolve_path(None, Some(&dir), "missing"), None);
-        assert_eq!(resolve_path(None, None, "missing"), None);
+        assert_eq!(resolve_path(None, Some(&dir), &["missing"]), None);
+        assert_eq!(resolve_path(None, None, &["missing"]), None);
+        assert_eq!(resolve_path(None, Some(&dir), MODEL_FILENAMES), None);
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn resolve_path_prefers_the_bundled_model_over_a_manual_install() {
+        let dir = temp_dir();
+        let manual = dir.join(MANUAL_MODEL);
+        fs::write(&manual, b"x").unwrap();
+        assert_eq!(resolve_path(None, Some(&dir), MODEL_FILENAMES), Some(manual.clone()));
+
+        let bundled = dir.join(BUNDLED_MODEL);
+        fs::write(&bundled, b"x").unwrap();
+        assert_eq!(resolve_path(None, Some(&dir), MODEL_FILENAMES), Some(bundled));
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn resolve_path_env_override_beats_the_bundled_model() {
+        let dir = temp_dir();
+        fs::write(dir.join(BUNDLED_MODEL), b"x").unwrap();
+        let custom = dir.join("ggml-small.bin");
+        fs::write(&custom, b"x").unwrap();
+        let found = resolve_path(Some(custom.to_string_lossy().to_string()), Some(&dir), MODEL_FILENAMES);
+        assert_eq!(found, Some(custom));
         fs::remove_dir_all(&dir).ok();
     }
 
@@ -249,6 +294,40 @@ mod tests {
         assert_eq!(u32::from_le_bytes([bytes[40], bytes[41], bytes[42], bytes[43]]), pcm.len() as u32);
         assert_eq!(&bytes[44..], &pcm[..]);
         fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Runs the real whisper.cpp CLI and model from resources/whisper/ exactly
+    /// the way `stt_transcribe` does. Needs the fetched files (Windows), so CI
+    /// skips it:
+    ///
+    ///   node scripts/fetch-speech-models.mjs
+    ///   JARVOS_STT_TEST_WAV=clip.wav JARVOS_STT_TEST_EXPECT="open notepad" \
+    ///     cargo test bundled_whisper -- --ignored --nocapture
+    ///
+    /// JARVOS_STT_TEST_EXPECT is optional; it's compared case- and
+    /// punctuation-insensitively.
+    #[test]
+    #[ignore = "needs the fetched whisper.cpp CLI and model"]
+    fn bundled_whisper_transcribes_a_recording() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources").join(RESOURCE_SUBDIR);
+        let bin = resolve_path(None, Some(&dir), &[sidecar_name()]).expect("whisper-cli fetched");
+        let model = resolve_path(None, Some(&dir), MODEL_FILENAMES).expect("model fetched");
+        assert!(model.ends_with(BUNDLED_MODEL), "picked {}", model.display());
+        let wav = PathBuf::from(env::var("JARVOS_STT_TEST_WAV").expect("set JARVOS_STT_TEST_WAV"));
+        let text = run_whisper_cli(&bin, &model, &wav, "en").expect("whisper-cli transcribes");
+        eprintln!("transcript: {text:?}");
+        if let Ok(expected) = env::var("JARVOS_STT_TEST_EXPECT") {
+            let norm = |s: &str| {
+                s.to_lowercase()
+                    .chars()
+                    .map(|c| if c.is_alphanumeric() { c } else { ' ' })
+                    .collect::<String>()
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            };
+            assert_eq!(norm(&text), norm(&expected));
+        }
     }
 
     #[test]

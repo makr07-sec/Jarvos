@@ -6,35 +6,108 @@ JarvOS's speech-to-text has three tiers, tried in order by
 1. **Local (`whisper.cpp`, on-device)** — [`src-tauri/src/stt.rs`](../src-tauri/src/stt.rs)
    shells out to a bundled `whisper-cli` binary against a 16kHz mono WAV recorded in
    the webview. Zero network egress; this is the tier the spec's "on-device
-   speech-to-text" requirement (§3 MVP) means, and the one that closes the gap
-   described below.
+   speech-to-text" requirement (§3 MVP) means. **The Windows installer includes
+   it** — nothing to install.
 2. **Web Speech** — the webview's built-in `SpeechRecognition`, used only when the
    local engine isn't installed. Whether it stays on-device depends on the
    platform's speech stack, not on JarvOS's code — see `PRIVACY.md`. Treat it as a
-   fallback, not a substitute.
+   fallback, not a substitute: WebView2 (Windows) exposes the API, but it is
+   backed by an online service and currently fails with a `network` error
+   ([WebView2Feedback#5724](https://github.com/MicrosoftEdge/WebView2Feedback/issues/5724)).
 3. **Typed input** — when neither exists, `useJarvos` shows a typed command field
    instead (spec: keyboard fallback).
 
 Settings → About and the Diagnostics panel report which tier is active
-(`sttEngineLabel()`).
+(`sttEngineLabel()`). On a normal Windows install it reads "On-device (whisper.cpp)".
 
-## Installing the local engine
+## What the installer ships
 
-Not bundled in this repository — `whisper-cli` and its model are large,
-license-bearing binary assets. To enable it:
+| Platform | Speech-to-text engine |
+| --- | --- |
+| Windows (x64) | Bundled: whisper.cpp v1.9.4 + `ggml-base.en-q5_1.bin` |
+| macOS, Linux (preview builds) | Not bundled yet — install by hand (below), or the Web Speech / typed fallback applies |
 
-1. Build or download a `whisper.cpp` CLI release for your platform (upstream
-   project: `ggml-org/whisper.cpp`). Name the binary `whisper-cli`
-   (`whisper-cli.exe` on Windows) — some releases call it `main`; rename it to
-   match, or point `JARVOS_WHISPER_BIN` at whatever it's actually called.
-2. Download a GGML model, e.g. `ggml-base.en.bin` (English) or a multilingual
-   variant if you use `Config.language` beyond `en`. Rename it to
-   `ggml-base.en.bin`, or point `JARVOS_WHISPER_MODEL` at it directly.
-3. Place both files in `src-tauri/resources/whisper/` (see the README there —
-   they're gitignored, not committed), or set the `JARVOS_WHISPER_BIN` /
-   `JARVOS_WHISPER_MODEL` environment variables to their actual paths.
-4. Restart JarvOS. Settings → Diagnostics → "Speech-to-text engine" should flip
-   to OK with "On-device (whisper.cpp)".
+On Windows the installer puts these into `whisper\` in the install folder (Tauri's
+resource directory):
+
+| File(s) | What | Source (pinned) | Licence |
+| --- | --- | --- | --- |
+| `whisper-cli.exe`, `whisper.dll`, `ggml.dll`, `ggml-base.dll`, `ggml-cpu-*.dll` | whisper.cpp CLI and libraries; ggml loads the CPU backend variant that fits the processor | `whisper-bin-x64.zip` from the [`b5130` release](https://github.com/ggml-org/whisper.cpp/releases/tag/b5130) (= v1.9.4, commit `927cfce`) | MIT |
+| `ggml-base.en-q5_1.bin` (57 MiB) | Whisper base.en, GGML, 5-bit quantized | [`ggerganov/whisper.cpp`](https://huggingface.co/ggerganov/whisper.cpp) on Hugging Face, commit `5359861` | MIT (OpenAI) |
+| `msvcp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`, `vcomp140.dll` | Microsoft Visual C++ runtime, which upstream's binaries link against | The release runner's Visual Studio redistributable folder (14.40 or newer) | Microsoft redistributable |
+
+The binaries and the model are fetched when the release is built, not at runtime:
+`desktop-release.yml` runs
+[`scripts/fetch-speech-models.mjs`](../scripts/fetch-speech-models.mjs) before
+`tauri build`. The script holds the pinned URLs and SHA-256 hashes, refuses any
+download whose hash differs, and on Windows transcribes a test clip with the result
+(`--smoke-test`) before the build starts. Licence texts ship next to the files
+(`LICENSE-*.txt`); see also [`NOTICE.md`](../NOTICE.md).
+
+The Visual C++ runtime sits next to `whisper-cli.exe` ("app-local" deployment, which
+Microsoft supports) because the CLI is built against the dynamic runtime: without it,
+speech recognition would depend on which runtime version the PC happens to have, and
+binaries built with the 14.40+ toolset crash on older runtimes.
+
+## Why `ggml-base.en-q5_1`
+
+The smallest model that still holds up with a microphone in a real room. Measured
+(2026-10) with whisper.cpp v1.9.4 and the exact command line `stt.rs` uses, on 30
+commands ("open spotify", "launch visual studio code", "set a timer for ten
+minutes", …) spoken by three Windows text-to-speech voices, once clean and once with
+background noise mixed in at 5 dB SNR. Word error rate:
+
+| Model | Size | Clean | Noisy | Time per command* |
+| --- | --- | --- | --- | --- |
+| `ggml-tiny.en-q5_1` | 31 MiB | 2.4% | 29.4% | ~2 s |
+| `ggml-tiny.en` | 74 MiB | 4.0% | 27.8% | ~2 s |
+| **`ggml-base.en-q5_1`** | **57 MiB** | **4.0%** | **20.6%** | ~3 s |
+| `ggml-base.en` | 141 MiB | 5.6% | 18.3% | ~3.5 s |
+
+\* Process start to transcript on a 12-thread laptop CPU (whisper-cli's default 4
+threads). Most of it is the encoder, which always processes a 30-second window.
+Synthetic voices and noise are a stand-in for real recordings: the ranking is the
+useful part, not the absolute numbers.
+
+On clean speech every candidate is fine; with noise the tiny models garble about
+three words in ten ("open spotify" became "open's pretty cool"), which the intent
+step can't recover from. base.en-q5_1 gets nearly all of the full base model's
+accuracy at 40% of its size, and is smaller than the unquantized tiny model. The
+small model (465 MiB) and up would multiply the installer for little gain on short
+commands. It is English-only, like the MVP: with `Config.language` set to anything
+else, whisper.cpp ignores the language and transcribes English.
+
+## Where `stt.rs` looks
+
+For each of the binary and the model, the first hit wins:
+
+1. `JARVOS_WHISPER_BIN` / `JARVOS_WHISPER_MODEL`, when the variable names an
+   existing file — an explicit override, e.g. a multilingual or larger model.
+2. The resource directory's `whisper/` folder: the bundled `ggml-base.en-q5_1.bin`
+   first, then `ggml-base.en.bin` (the name earlier versions of this guide had you
+   install by hand). The binary is `whisper-cli.exe` (`whisper-cli` elsewhere).
+
+If either is missing, `stt_status` reports `available: false` with a hint, and the
+fallback tiers above apply. On Windows that only happens when the install is damaged
+— reinstall.
+
+## Installing it by hand (macOS / Linux, or a different model)
+
+1. Build or download a `whisper.cpp` CLI for your platform (upstream project:
+   `ggml-org/whisper.cpp`; Linux binaries are on its releases, macOS needs a build).
+   Name it `whisper-cli` (`whisper-cli.exe` on Windows), or point
+   `JARVOS_WHISPER_BIN` at whatever it's called.
+2. Download a GGML model, e.g. `ggml-base.en-q5_1.bin`, or a multilingual one if you
+   use `Config.language` beyond `en`. Point `JARVOS_WHISPER_MODEL` at it, or name it
+   `ggml-base.en-q5_1.bin` and put it next to the binary.
+3. Put both in the app's resource folder under `whisper/`, or set the environment
+   variables to their paths.
+4. Restart JarvOS. Settings → Diagnostics → "Speech-to-text engine" should flip to
+   OK with "On-device (whisper.cpp)".
+
+For development, `node scripts/fetch-speech-models.mjs` fills
+`src-tauri/resources/whisper/` with exactly what the Windows installer ships;
+`tauri dev` and `tauri build` pick it up from there.
 
 ## Verifying it actually stays local
 
@@ -42,7 +115,8 @@ license-bearing binary assets. To enable it:
 recorded utterance to a temp WAV file, runs `whisper-cli` against it, and deletes
 the temp file immediately after — win or lose — before returning the transcript to
 the webview. Nothing is written anywhere else and no network call is made; this
-matches the no-persisted-history rule in spec §11 and `docs/THREAT_MODEL.md`.
+matches the no-persisted-history rule in spec §11 and `docs/THREAT_MODEL.md`. The
+model is part of the installer, so nothing is downloaded at runtime either.
 
 ## Why this exists
 
