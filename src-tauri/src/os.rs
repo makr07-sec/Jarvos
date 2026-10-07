@@ -1,6 +1,6 @@
 // OS-abstraction dispatch layer (spec §4): each capability has per-OS
-// adapters behind one interface. Windows is the MVP implementation; macOS and
-// Linux are stubs behind the same trait so they slot in without refactoring.
+// adapters behind one interface: Windows, macOS and Linux implement it, and
+// any other target gets an adapter that reports the capability as unsupported.
 
 pub trait OsAdapter: Send + Sync {
     fn launch_app(&self, target: &str) -> Result<(), String>;

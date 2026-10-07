@@ -244,10 +244,12 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: "JarvOS ${{ github.ref_name }}"
           releaseBody: |
-            macOS and Linux bundles are **preview** builds: the OS adapters in
-            `src-tauri/src/os.rs` are stubs on those platforms (launch/open/run
-            all return "not implemented yet"). Only the Windows bundle is fully
-            functional. See spec §4 / §11.
+            macOS and Linux bundles are **preview** builds: they do not bundle
+            the on-device speech-to-text engine yet. Summon JarvOS and type the
+            command instead, or install a whisper.cpp CLI and a GGML model
+            (https://github.com/ggml-org/whisper.cpp) and point
+            `JARVOS_WHISPER_BIN` / `JARVOS_WHISPER_MODEL` at them. Only the
+            Windows bundle ships the full voice loop.
           releaseDraft: true
           args: ${{ matrix.args }}
           releaseAssetNamePattern: ${{ matrix.assetPattern }}

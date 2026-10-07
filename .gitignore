@@ -6,6 +6,9 @@ frontend/dist/
 # Tauri / Rust
 src-tauri/target/
 src-tauri/gen/
+# `tauri icon` also writes mobile launcher icons; the app is desktop-only.
+src-tauri/icons/android/
+src-tauri/icons/ios/
 # src-tauri/Cargo.lock is committed on purpose: the crate is a shipped binary,
 # so the lockfile is what makes the build reproducible. Leaving it out once let
 # cpal resolve to a version that did not compile, with nothing in git to show it.
@@ -32,11 +35,7 @@ src-tauri/resources/vcruntime/*
 src-tauri/resources/piper/*
 !src-tauri/resources/piper/README.md
 
-# Capacitor native projects (generated via `npx cap add`)
-android/
-ios/
-
-# Python (optional backend)
+# Python (local tooling)
 __pycache__/
 *.py[cod]
 .venv/
@@ -50,10 +49,7 @@ playwright-report/
 test-results/
 frontend/coverage/
 
-# fastlane
-fastlane/report.xml
-fastlane/Preview.html
-fastlane/test_output/
+# Signing material
 *.mobileprovision
 *.p12
 *.keystore

@@ -24,15 +24,16 @@ to `licenses/npm-licenses.md`. Summary as of the last regeneration:
 
 | Package | License |
 | --- | --- |
-| @capacitor/app | MIT |
-| @capacitor/core | MIT |
 | @fontsource/ibm-plex-mono | OFL-1.1 |
 | @fontsource/space-grotesk | OFL-1.1 |
 | @tauri-apps/api | Apache-2.0 OR MIT |
+| @tauri-apps/plugin-dialog | MIT OR Apache-2.0 |
+| @tauri-apps/plugin-fs | MIT OR Apache-2.0 |
+| @tauri-apps/plugin-process | MIT OR Apache-2.0 |
+| @tauri-apps/plugin-updater | MIT OR Apache-2.0 |
 | react | MIT |
 | react-dom | MIT |
 | scheduler | MIT |
-| tslib | 0BSD |
 
 The two `@fontsource` packages bundle font files under the SIL Open Font
 License 1.1, not MIT — OFL requires the font to keep its name/license if
