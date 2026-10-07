@@ -27,7 +27,7 @@ the machine and nothing is kept as history. Most cases need a **real microphone 
 
 | What | Value |
 | --- | --- |
-| App | The Windows installer from the public `jarvos-downloads` releases (Windows is the MVP target; macOS / Linux adapters are stubs) |
+| App | The Windows installer from the public `jarvos-downloads` releases (Windows is the MVP target; the macOS / Linux previews lack the bundled STT engine) |
 | Model engine | [Ollama](https://ollama.com) running at `127.0.0.1:11434` with at least one model pulled (`ollama pull llama3.2`) |
 | Audio | A microphone and speakers or headphones; a second microphone to unplug for the fallback case |
 | Skills to add | One `launch_app` (e.g. Notepad), one `open_url` (e.g. a dashboard), one `run_script` (a harmless script that writes a file) |

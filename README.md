@@ -35,7 +35,9 @@ captures live in [`docs/media/`](docs/media/) (`orb-idle.png`, `orb-wake.png`, �
 
 ## Requirements
 
-- Windows (MVP target — macOS/Linux adapters are stubs behind the same interface)
+- Windows for the full voice loop. macOS and Linux builds are previews: speech-to-text
+  isn't bundled there yet (install it by hand, see [docs/STT.md](docs/STT.md), or type
+  commands)
 - [Ollama](https://ollama.com) running locally with at least one model pulled
   (e.g. `ollama pull llama3.2`), reachable at `http://127.0.0.1:11434`
 - Rust toolchain + Node 24 (`frontend/.nvmrc`) for building
@@ -73,11 +75,12 @@ persist to a single local JSON document.
 ## Layout
 
 ```text
-frontend/    shared Vite/React/TS SPA — orb renderer, state machine, voice pipeline, settings
+frontend/    Vite/React/TS SPA — orb renderer, state machine, voice pipeline, settings
 src-tauri/   Tauri 2 shell — tray daemon, global hotkey, overlay/settings windows, OS dispatch
 handoff/     product spec + design references (source of truth)
-backend/     OPTIONAL FastAPI scaffold from the template — unused; JarvOS is fully local
-docs/        architecture, runbook, deployment, user guide
+scripts/     release helpers — speech-model fetch, Windows runtime check, download mirror
+site/        static landing page (jarvos.app)
+docs/        architecture, runbook, deployment, user guide, speech engines, code signing
 ```
 
 ## Release model

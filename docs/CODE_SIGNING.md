@@ -10,7 +10,7 @@ this file is only about trust.
 |---|---|---|
 | Purpose | The updater refuses an update it cannot verify | Windows/macOS decide whether to run the app at all |
 | Key | `TAURI_SIGNING_PRIVATE_KEY`, pubkey in `tauri.conf.json` | Developer ID (macOS) / Authenticode cert (Windows) |
-| Status | **working** | macOS ready, Windows blocked — see below |
+| Status | **working** | macOS working, Windows blocked — see below |
 | Costs | nothing | Apple $99/yr; Windows cert or Store fee |
 
 Updater signing is already correct. It is not a substitute: it protects the
@@ -21,7 +21,7 @@ warning shown on first install.
 
 | Platform | State | Blocker |
 |---|---|---|
-| macOS | Pipeline ready, needs secrets | none — Apple Developer account exists |
+| macOS | Signed and notarized since v1.3.0 (secrets set 2026-09-29) | none |
 | Windows | Pipeline ready for a legacy `.pfx` only | **address validation** — no CA accepts the registered `c/o` address; see [Windows](#windows) |
 | Linux | n/a | Linux bundles carry no OS signature |
 
@@ -31,7 +31,8 @@ unconfigured repo still builds — unsigned — rather than failing.
 
 ## macOS
 
-Nothing to buy beyond the Apple Developer Program membership. Do this once.
+Nothing to buy beyond the Apple Developer Program membership. Done once, on
+2026-09-29; the steps below stay as the reference for renewing the certificate.
 
 ### 1. Developer ID certificate
 

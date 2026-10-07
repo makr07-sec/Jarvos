@@ -68,14 +68,11 @@ Found and fixed 2026-09-19. **8 pass, 0 fail**, stable across repeated runs, and
 
 ## 3. Repo decisions
 
-- [ ] **`backend/` keep-or-delete**: JarvOS is fully local; the FastAPI scaffold is unused.
-      If you delete it, also remove the `backend` job from `.github/workflows/ci.yml` and the
-      backend/HelveticOAuth block from `.env.example` (plus
-      `frontend/src/components/auth/HelveticOAuthButton.tsx`).
-- [ ] **Mobile shell**: Capacitor config, `fastlane/`, and the android/ios release workflows
-      came with the template but the product is desktop-only. Leave them dormant or strip them
-      (and their workflows) — your call.
-- [ ] `MASTERPROMPT.md` shows as deleted in `git status` — commit that deletion or restore it.
+- [x] **`backend/` and the mobile shell removed (2026-09-19)**: the FastAPI scaffold, the
+      HelveticOAuth button, Capacitor, `fastlane/` and the android/ios workflows are gone; the
+      last references (Dependabot's pip entry, docs) went on 2026-10-07. See
+      [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) → "No backend, no mobile shell".
+- [x] `MASTERPROMPT.md` deletion committed.
 - [x] **`docs/IMPRINT.md` filled (2026-09-19)**: real operator details in place — Marvin Krieg /
       HelveticLabs (sole proprietorship), c/o SwissMailBox 170, 12 Rue Le Corbusier, 1208 Genève,
       Switzerland, `contact@helveticlabs.org`, not registered / not VAT-registered. The block is
@@ -108,8 +105,6 @@ Found and fixed 2026-09-19. **8 pass, 0 fail**, stable across repeated runs, and
             *variable* `WINDOWS_TIMESTAMP_URL`, defaulting to DigiCert's.
       - [ ] Until then: ship unsigned, and say so on the download page — SmartScreen screenshot,
             "More info → Run anyway", plus the published `SHA256SUMS` and a VirusTotal link.
-- [ ] Skip Android/iOS secrets (`ANDROID_KEYSTORE`, `PLAY_JSON_KEY_FILE`, …) unless you decide
-      to ship mobile after all.
 
 ## 5. Nice-to-have (not blocking)
 
