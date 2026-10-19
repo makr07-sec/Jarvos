@@ -1,77 +1,40 @@
-# Lean config: monthly cadence, one grouped PR per ecosystem (majors included),
-# routed to refactor/dependabot so main stays quiet. Every Dependabot PR runs the
-# full CI, and single major PRs used most of October 2026's Actions minutes; the
-# monthly catch-up applies and checks the bumps in one branch anyway.
+# Lean config: one Dependabot PR a month for the whole repo (all ecosystems, majors
+# included, through a multi-ecosystem group), routed to refactor/dependabot so main
+# stays quiet. Every Dependabot PR runs the full CI, and single major PRs used most of
+# October 2026's Actions minutes; the monthly catch-up applies and checks the bumps in
+# one branch anyway. Security updates still come one by one, at once, against main.
+# target-branch and the PR limit belong to the group (Dependabot rejects them on its
+# ecosystems); ignore rules stay per ecosystem. Proven in web-template (2026-10-19).
 version: 2
+multi-ecosystem-groups:
+  monthly-updates:
+    target-branch: "refactor/dependabot"
+    open-pull-requests-limit: 5
+    schedule:
+      interval: monthly
+      time: "06:00"
+      timezone: Europe/Berlin
+    labels:
+      - dependencies
+
 updates:
   - package-ecosystem: npm
     directory: "/frontend"
-    target-branch: "refactor/dependabot"
-    schedule:
-      interval: monthly
-      day: monday
-      time: "06:00"
-      timezone: Europe/Berlin
-    open-pull-requests-limit: 5
-    labels:
-      - dependencies
-      - frontend
+    multi-ecosystem-group: monthly-updates
+    patterns: ["*"]
     ignore:
       # typescript-eslint 8.70 accepts TypeScript ">=4.8.4 <6.1.0", so a 6.1+
       # bump would break `npm ci` with ERESOLVE (package.json pins ~6.0.x for
       # the same reason, as in the fleet templates).
       - dependency-name: "typescript"
         versions: [">=6.1.0"]
-    groups:
-      frontend-updates:
-        applies-to: version-updates
-        patterns:
-          - "*"
-        update-types:
-          - major
-          - minor
-          - patch
 
   - package-ecosystem: cargo
     directory: "/src-tauri"
-    target-branch: "refactor/dependabot"
-    schedule:
-      interval: monthly
-      day: monday
-      time: "06:00"
-      timezone: Europe/Berlin
-    open-pull-requests-limit: 5
-    labels:
-      - dependencies
-      - desktop
-    groups:
-      desktop-updates:
-        applies-to: version-updates
-        patterns:
-          - "*"
-        update-types:
-          - major
-          - minor
-          - patch
+    multi-ecosystem-group: monthly-updates
+    patterns: ["*"]
 
   - package-ecosystem: github-actions
     directory: "/"
-    target-branch: "refactor/dependabot"
-    schedule:
-      interval: monthly
-      day: monday
-      time: "06:00"
-      timezone: Europe/Berlin
-    open-pull-requests-limit: 5
-    labels:
-      - dependencies
-      - ci
-    groups:
-      ci-updates:
-        applies-to: version-updates
-        patterns:
-          - "*"
-        update-types:
-          - major
-          - minor
-          - patch
+    multi-ecosystem-group: monthly-updates
+    patterns: ["*"]
