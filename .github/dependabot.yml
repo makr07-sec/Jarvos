@@ -1,6 +1,7 @@
-# Lean config: monthly cadence, grouped minor/patch (one PR per ecosystem),
-# routed to refactor/dependabot so main stays quiet. Majors come as individual
-# PRs (review/migrate one at a time). Keeps GitHub Actions spend bounded.
+# Lean config: monthly cadence, one grouped PR per ecosystem (majors included),
+# routed to refactor/dependabot so main stays quiet. Every Dependabot PR runs the
+# full CI, and single major PRs used most of October 2026's Actions minutes; the
+# monthly catch-up applies and checks the bumps in one branch anyway.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -22,11 +23,12 @@ updates:
       - dependency-name: "typescript"
         versions: [">=6.1.0"]
     groups:
-      frontend-minor-patch:
+      frontend-updates:
         applies-to: version-updates
         patterns:
           - "*"
         update-types:
+          - major
           - minor
           - patch
 
@@ -43,11 +45,12 @@ updates:
       - dependencies
       - desktop
     groups:
-      desktop-minor-patch:
+      desktop-updates:
         applies-to: version-updates
         patterns:
           - "*"
         update-types:
+          - major
           - minor
           - patch
 
@@ -64,10 +67,11 @@ updates:
       - dependencies
       - ci
     groups:
-      ci-minor-patch:
+      ci-updates:
         applies-to: version-updates
         patterns:
           - "*"
         update-types:
+          - major
           - minor
           - patch
