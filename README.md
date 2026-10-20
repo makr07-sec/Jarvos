@@ -5,7 +5,9 @@ Summon it by wake word or global hotkey, speak a request, and a **local LLM** (O
 resolves your intent and executes real actions on your machine — launching apps, opening
 dashboards, running registered scripts — while speaking a reply back. The core loop
 (speech → reasoning → dispatch → voice) runs entirely on-device: zero network egress,
-no telemetry, no chat log, no history.
+no telemetry, no chat log, no history. The one optional exception is the SignalForge inbox
+("remember that ...", needs your own API key and sends only that sentence); see
+[`PRIVACY.md`](PRIVACY.md).
 
 Spec: [`handoff/JarvOS-spec.md`](handoff/JarvOS-spec.md) · Design:
 [`handoff/Design/`](handoff/Design/) — one orb, nine states, zero clutter. Using it day

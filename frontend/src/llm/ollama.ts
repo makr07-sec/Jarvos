@@ -8,7 +8,7 @@ import { ollamaChat } from "../platform/platform";
 const INTENT_SCHEMA = {
   type: "object",
   properties: {
-    kind: { type: "string", enum: ["skill", "adhoc", "clarify", "none"] },
+    kind: { type: "string", enum: ["skill", "adhoc", "note", "clarify", "none"] },
     skill_id: { type: ["string", "null"] },
     action_type: { type: ["string", "null"], enum: ["launch_app", "open_url", "run_script", null] },
     target: { type: ["string", "null"] },
@@ -40,6 +40,7 @@ function systemPrompt(skills: Skill[]): string {
     "Rules:",
     '- If the request clearly matches one registered skill, answer kind="skill" with its skill_id and any extracted params.',
     '- If it is a concrete launch/open/run request that matches NO registered skill, answer kind="adhoc" with action_type and target (an app name, a full URL, or a script).',
+    '- If the user asks you to remember, note down or be reminded of something ("remember that ...", "remind me to ...", "note that ..."), answer kind="note" with params.text set to the thing to remember as one short standalone sentence (keep any time or date words), and action_type and target null.',
     '- If the request is ambiguous, could match several skills, or is missing a required parameter, answer kind="clarify" with a short spoken question.',
     '- If the request is not an action you could ever perform, answer kind="none".',
     "- confidence is your 0..1 certainty that the chosen intent is what the user meant. Be honest; never guess high.",
@@ -63,7 +64,9 @@ function coerceIntent(raw: unknown): Intent {
     }
   }
   return {
-    kind: kind === "skill" || kind === "adhoc" || kind === "clarify" || kind === "none" ? kind : "none",
+    kind: kind === "skill" || kind === "adhoc" || kind === "note" || kind === "clarify" || kind === "none"
+        ? kind
+        : "none",
     skill_id: typeof o.skill_id === "string" ? o.skill_id : null,
     action_type:
       actionType === "launch_app" || actionType === "open_url" || actionType === "run_script"

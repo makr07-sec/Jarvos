@@ -66,6 +66,8 @@ run one of those tools in CI where the Rust toolchain is guaranteed to link.
 | chrono | 0.4 | Apache-2.0 OR MIT |
 | ort | 2.0.0-rc.13 | Apache-2.0 OR MIT |
 | cpal | 0.18 | Apache-2.0 |
+| arboard | 3.7 | MIT OR Apache-2.0 |
+| enigo | 0.6 | MIT |
 
 All are Apache-2.0/MIT (`cpal` is Apache-2.0–only), standard for the Rust
 ecosystem; JarvOS bundles the dual-licensed ones under the MIT term.

@@ -1,6 +1,8 @@
 // Local JSON persistence for Config and the Skill registry (spec §7: Config is
 // a single local document; nothing else is ever persisted — Interactions stay
-// in memory in the frontend).
+// in memory in the frontend). The optional SignalForge API key lives in its
+// own owner-only file next to them (inbox.rs), so it never travels with a
+// settings backup and never reaches the webview.
 
 use serde_json::Value;
 use std::fs;
@@ -25,6 +27,18 @@ pub fn write_json(app: &AppHandle, name: &str, value: &Value) -> Result<(), Stri
     write_json_at(&data_dir(app)?, name, value)
 }
 
+/// Like `write_json`, for a file that holds a credential: on Unix the file is
+/// created readable by the owner only (0600). On Windows the per-user app data
+/// folder's ACL already keeps other accounts out.
+pub fn write_private_json(app: &AppHandle, name: &str, value: &Value) -> Result<(), String> {
+    write_private_json_at(&data_dir(app)?, name, value)
+}
+
+/// Deletes `name` from the data dir; a file that is already gone is fine.
+pub fn remove_file(app: &AppHandle, name: &str) -> Result<(), String> {
+    remove_file_at(&data_dir(app)?, name)
+}
+
 // Split out from read_json/write_json so the round-trip logic is testable
 // against a plain temp directory instead of a live Tauri AppHandle.
 fn read_json_at(dir: &Path, name: &str) -> Result<Option<Value>, String> {
@@ -45,6 +59,38 @@ fn write_json_at(dir: &Path, name: &str, value: &Value) -> Result<(), String> {
     fs::write(&tmp, text).map_err(|e| format!("Couldn't write {name}: {e}"))?;
     fs::rename(&tmp, &path).map_err(|e| format!("Couldn't save {name}: {e}"))?;
     Ok(())
+}
+
+fn write_private_json_at(dir: &Path, name: &str, value: &Value) -> Result<(), String> {
+    let path = dir.join(name);
+    let tmp = dir.join(format!("{name}.tmp"));
+    let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
+    // A leftover temp file could carry wider permissions from an earlier
+    // run; start from scratch so the mode below applies.
+    let _ = fs::remove_file(&tmp);
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options
+        .open(&tmp)
+        .map_err(|e| format!("Couldn't write {name}: {e}"))?;
+    file.write_all(text.as_bytes())
+        .map_err(|e| format!("Couldn't write {name}: {e}"))?;
+    drop(file);
+    fs::rename(&tmp, &path).map_err(|e| format!("Couldn't save {name}: {e}"))?;
+    Ok(())
+}
+
+fn remove_file_at(dir: &Path, name: &str) -> Result<(), String> {
+    match fs::remove_file(dir.join(name)) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(format!("Couldn't delete {name}: {e}")),
+    }
 }
 
 // ---------- audit log (opt-in, off by default — no-history promise, spec §11) ----------
@@ -162,6 +208,50 @@ mod tests {
             Some(json!({"a": 2}))
         );
         assert!(!dir.join("config.json.tmp").exists());
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn private_write_round_trips_and_replaces_the_old_value() {
+        let dir = temp_dir();
+        write_private_json_at(&dir, "secret.json", &json!({"k": "one"})).unwrap();
+        write_private_json_at(&dir, "secret.json", &json!({"k": "two"})).unwrap();
+        assert_eq!(
+            read_json_at(&dir, "secret.json").unwrap(),
+            Some(json!({"k": "two"}))
+        );
+        assert!(!dir.join("secret.json.tmp").exists());
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn private_write_is_owner_only_on_unix() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = temp_dir();
+        // A stale temp file with wide permissions must not leak its mode.
+        fs::write(dir.join("secret.json.tmp"), "old").unwrap();
+        fs::set_permissions(
+            dir.join("secret.json.tmp"),
+            fs::Permissions::from_mode(0o644),
+        )
+        .unwrap();
+        write_private_json_at(&dir, "secret.json", &json!({"k": "v"})).unwrap();
+        let mode = fs::metadata(dir.join("secret.json"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn remove_file_deletes_and_tolerates_a_missing_file() {
+        let dir = temp_dir();
+        fs::write(dir.join("gone.json"), "{}").unwrap();
+        remove_file_at(&dir, "gone.json").unwrap();
+        assert!(!dir.join("gone.json").exists());
+        remove_file_at(&dir, "gone.json").unwrap();
         fs::remove_dir_all(&dir).ok();
     }
 

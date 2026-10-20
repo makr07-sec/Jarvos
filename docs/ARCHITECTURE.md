@@ -28,7 +28,9 @@ and runs the frontend's `dev`/`build` scripts. Rust commands (e.g. `greet`) are 
 JarvOS is desktop-only and fully local. The template's Capacitor mobile shell, `fastlane/`,
 the android/ios release workflows and the optional FastAPI `backend/` were removed on
 2026-09-19 — the product has no server side, and the core loop must not grow one: zero
-network egress is the promise the whole design rests on.
+network egress is the promise the whole design rests on. The single, opt-in exception is
+the SignalForge inbox note (`src-tauri/src/inbox.rs`): it only fires when the user pasted an
+API key, and sends one note to `api.signalforge.it.com`.
 
 ## Conventions
 

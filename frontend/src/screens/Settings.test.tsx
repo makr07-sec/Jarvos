@@ -113,3 +113,27 @@ describe("Settings — first-run onboarding", () => {
     expect(screen.getByText(/✓ Pick a model/)).toBeDefined();
   });
 });
+
+describe("Settings — rewrite hotkey and SignalForge inbox", () => {
+  beforeEach(() => {
+    window.localStorage.setItem("jarvos.config", JSON.stringify({ onboarding_completed: true }));
+  });
+
+  it("starts with the rewrite hotkey off and no inbox key", async () => {
+    render(<Settings />);
+    const field = await screen.findByLabelText("Rewrite-selection hotkey");
+    expect((field as HTMLInputElement).value).toBe("off");
+    expect(screen.getByRole("button", { name: "Turn off" })).toHaveProperty("disabled", true);
+    expect(screen.getByText("No key saved yet.")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Save key" })).toHaveProperty("disabled", true);
+  });
+
+  it("keeps the API key out of the saved config and explains when the desktop app is needed", async () => {
+    render(<Settings />);
+    const input = await screen.findByLabelText("SignalForge API key");
+    fireEvent.change(input, { target: { value: "sf_live_secret123" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save key" }));
+    await screen.findByText(/needs the JarvOS desktop app/);
+    expect(window.localStorage.getItem("jarvos.config") ?? "").not.toContain("sf_live_");
+  });
+});

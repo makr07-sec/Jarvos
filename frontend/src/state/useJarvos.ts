@@ -3,7 +3,7 @@
 // Timing constants mirror the design reference (handoff/Design/JarvOS App.dc.html).
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Config, IntentDecision, OrbState, Skill } from "../types";
+import type { Config, DispatchResult, IntentDecision, OrbState, Skill } from "../types";
 import { DEFAULT_CONFIG } from "../types";
 import { OrbMachine } from "./orbMachine";
 import { decide, parseConfirmation } from "../llm/intent";
@@ -22,6 +22,7 @@ import {
   notifyFailure,
   onSettingsChanged,
   onShellEvent,
+  saveInboxNote,
 } from "../platform/platform";
 
 const WAKE_SETTLE_MS = 620;
@@ -216,6 +217,30 @@ export function useJarvos(): JarvosView & JarvosActions {
 
   // ---------- execution ----------
 
+  /** Shared tail of every action: error, or speak the line and succeed. */
+  const finishAction = useCallback(
+    (session: number, result: DispatchResult, speech: string) => {
+      if (sessionRef.current !== session) return;
+      if (!result.ok) {
+        toError(result.error ?? "That didn't work.");
+        return;
+      }
+      if (configRef.current.tts_enabled && speech) {
+        machine.transition("speaking");
+        setCaption(speech);
+        const playback = speak(speech, configRef.current.tts_voice, configRef.current.language);
+        ttsRef.current = playback;
+        void playback.done.then(() => {
+          if (sessionRef.current !== session) return;
+          if (machine.state === "speaking") toSuccess("Done.");
+        });
+      } else {
+        toSuccess("Done.");
+      }
+    },
+    [machine, toError, toSuccess],
+  );
+
   const runPending = useCallback(
     (pending: PendingAction) => {
       machine.transition("executing");
@@ -224,31 +249,29 @@ export function useJarvos(): JarvosView & JarvosActions {
       if (pending.action_type === "run_script") setCaption(`Running ${label}…`);
       setEcho("");
       const session = sessionRef.current;
-      void executeAction(pending.action_type, pending.target, ACTION_TIMEOUT_MS, pending.skill?.id).then((result) => {
-        if (sessionRef.current !== session) return;
-        if (!result.ok) {
-          toError(result.error ?? "That didn't work.");
+      void executeAction(pending.action_type, pending.target, ACTION_TIMEOUT_MS, pending.skill?.id).then(
+        (result) => finishAction(session, result, pending.speech),
+      );
+    },
+    [finishAction, machine],
+  );
+
+  const runNote = useCallback(
+    (note: Extract<IntentDecision, { type: "note" }>) => {
+      machine.transition("executing");
+      setCaption("Saving to your SignalForge inbox…");
+      setEcho("");
+      const session = sessionRef.current;
+      void saveInboxNote(note.text).then((result) => {
+        if (sessionRef.current !== session) {
+          // The orb moved on, but the request already went out: don't hide a rejection.
+          if (!result.ok) void notifyFailure(result.error ?? "The note wasn't saved.");
           return;
         }
-        if (configRef.current.tts_enabled && pending.speech) {
-          machine.transition("speaking");
-          setCaption(pending.speech);
-          const playback = speak(
-            pending.speech,
-            configRef.current.tts_voice,
-            configRef.current.language,
-          );
-          ttsRef.current = playback;
-          void playback.done.then(() => {
-            if (sessionRef.current !== session) return;
-            if (machine.state === "speaking") toSuccess("Done.");
-          });
-        } else {
-          toSuccess("Done.");
-        }
+        finishAction(session, result, note.speech);
       });
     },
-    [machine, toError, toSuccess],
+    [finishAction, machine],
   );
 
   // ---------- intent resolution ----------
@@ -259,6 +282,10 @@ export function useJarvos(): JarvosView & JarvosActions {
         case "execute":
           awaitingRef.current = null;
           runPending(decision);
+          break;
+        case "note":
+          awaitingRef.current = null;
+          runNote(decision);
           break;
         case "clarify":
           awaitingRef.current = {
@@ -301,7 +328,7 @@ export function useJarvos(): JarvosView & JarvosActions {
           break;
       }
     },
-    [machine, runPending, toError],
+    [machine, runNote, runPending, toError],
   );
 
   const think = useCallback(

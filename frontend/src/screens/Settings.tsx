@@ -6,11 +6,15 @@ import type { AllowlistMode, ActionType, Config, ReducedMotionOverride, ScriptPo
 import { DEFAULT_CONFIG } from "../types";
 import {
   applyHotkey,
+  applyRewriteHotkey,
   checkForUpdate,
   clearAuditLog,
   dispatchAction,
   exportBackupToFile,
   importBackupFromFile,
+  inboxClearKey,
+  inboxHasKey,
+  inboxSetKey,
   installUpdate,
   isTauri,
   loadConfig,
@@ -226,7 +230,11 @@ function validateBackupConfig(raw: unknown): Config | { error: string } {
   if (!REDUCED_MOTION_MODES.includes(r.reduced_motion_override as ReducedMotionOverride)) {
     return { error: `config.reduced_motion_override must be one of ${REDUCED_MOTION_MODES.join(", ")}.` };
   }
-  return r as unknown as Config;
+  if (r.rewrite_hotkey !== undefined && typeof r.rewrite_hotkey !== "string") {
+    return { error: "config.rewrite_hotkey must be a string." };
+  }
+  // Backups from before the rewrite hotkey existed simply leave it off.
+  return { ...DEFAULT_CONFIG, ...r } as unknown as Config;
 }
 
 /** Maps a raw (untrusted) backup skill entry onto the same SkillDraft shape
@@ -305,6 +313,11 @@ export default function Settings() {
   const [hotkeyError, setHotkeyError] = useState("");
   const [wakeError, setWakeError] = useState("");
   const [capturingHotkey, setCapturingHotkey] = useState(false);
+  const [rewriteHotkeyError, setRewriteHotkeyError] = useState("");
+  const [capturingRewrite, setCapturingRewrite] = useState(false);
+  const [inboxKeySet, setInboxKeySet] = useState(false);
+  const [inboxKeyInput, setInboxKeyInput] = useState("");
+  const [inboxMessage, setInboxMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [micLevel, setMicLevel] = useState(-1);
   const [micError, setMicError] = useState("");
   const [wakeTest, setWakeTest] = useState("");
@@ -349,6 +362,7 @@ export default function Settings() {
   useEffect(() => {
     void loadConfig().then(setCfg);
     void loadSkills().then(setSkills);
+    void inboxHasKey().then(setInboxKeySet);
     void listAudioDevices().then((d) => {
       setInputs(d.inputs);
       setOutputs(d.outputs);
@@ -449,6 +463,50 @@ export default function Settings() {
         // e.g. already bound by the system — reject, keep the old binding.
         setHotkeyError(`Couldn't bind ${combo}: ${String(err)}`);
       });
+  };
+
+  const bindRewriteHotkey = (combo: string) => {
+    setRewriteHotkeyError("");
+    applyRewriteHotkey(combo)
+      .then(() => void persist({ ...cfg, rewrite_hotkey: combo }))
+      .catch((err: unknown) => {
+        setRewriteHotkeyError(`Couldn't bind ${combo || "the rewrite hotkey"}: ${String(err)}`);
+      });
+  };
+
+  const onRewriteHotkeyCapture = (e: React.KeyboardEvent) => {
+    e.preventDefault();
+    if (e.key === "Escape") {
+      setCapturingRewrite(false);
+      return;
+    }
+    const combo = hotkeyFromEvent(e);
+    if (!combo) return;
+    setCapturingRewrite(false);
+    bindRewriteHotkey(combo);
+  };
+
+  const saveInboxKey = async () => {
+    setInboxMessage(null);
+    try {
+      await inboxSetKey(inboxKeyInput);
+      setInboxKeyInput("");
+      setInboxKeySet(true);
+      setInboxMessage({ ok: true, text: "API key saved on this computer." });
+    } catch (e) {
+      setInboxMessage({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    }
+  };
+
+  const removeInboxKey = async () => {
+    setInboxMessage(null);
+    try {
+      await inboxClearKey();
+      setInboxKeySet(false);
+      setInboxMessage({ ok: true, text: "API key removed." });
+    } catch (e) {
+      setInboxMessage({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    }
   };
 
   const testMic = async () => {
@@ -580,6 +638,8 @@ export default function Settings() {
     setResetConfirming(false);
     await persist({ ...DEFAULT_CONFIG });
     await persistSkills([...DEFAULT_SKILLS]);
+    // Keep the live shortcut in step with the stored (now empty) setting.
+    await applyRewriteHotkey("").catch(() => undefined);
     setResetStatus("Reset to defaults.");
     clearTimeout(resetTimer.current);
     resetTimer.current = setTimeout(() => setResetStatus(""), 2000);
@@ -653,6 +713,16 @@ export default function Settings() {
     if (!importFile) return;
     await persist(importFile.config);
     await persistSkills(importFile.skills);
+    setRewriteHotkeyError("");
+    try {
+      await applyRewriteHotkey(importFile.config.rewrite_hotkey);
+    } catch (err: unknown) {
+      // Taken by another app on this machine: don't keep a binding that never fires.
+      await persist({ ...importFile.config, rewrite_hotkey: "" });
+      setRewriteHotkeyError(
+        `The rewrite hotkey from the backup couldn't be bound and was turned off: ${String(err)}`,
+      );
+    }
     setImportFile(null);
     setImportStatus("Imported.");
     clearTimeout(importTimer.current);
@@ -853,6 +923,73 @@ export default function Settings() {
             checked={cfg.push_to_talk}
             onChange={(e) => set("push_to_talk", e.target.checked)}
           />
+        </div>
+        <div className="settings-row">
+          <label htmlFor="rewrite-hotkey">Rewrite-selection hotkey</label>
+          <input
+            id="rewrite-hotkey"
+            type="text"
+            readOnly
+            value={capturingRewrite ? "press a key combination…" : cfg.rewrite_hotkey || "off"}
+            onFocus={() => setCapturingRewrite(true)}
+            onBlur={() => setCapturingRewrite(false)}
+            onKeyDown={onRewriteHotkeyCapture}
+            aria-describedby="rewrite-hotkey-note rewrite-hotkey-error"
+          />
+          <button
+            type="button"
+            onClick={() => bindRewriteHotkey("")}
+            disabled={!cfg.rewrite_hotkey}
+          >
+            Turn off
+          </button>
+        </div>
+        <div id="rewrite-hotkey-note" className="settings-note">
+          Off by default. Select text in any app, press this combination, and the local model
+          rewrites it in place; text and images on your clipboard are put back afterwards (other
+          formats, such as copied files, are not). The text never leaves your computer. Do not
+          use it in a terminal: the copy step sends Ctrl+C, which stops the running program.
+          Stay in the same window until it finishes. On macOS, allow JarvOS under Privacy
+          &amp; Security, Accessibility.
+        </div>
+        {rewriteHotkeyError && (
+          <div id="rewrite-hotkey-error" className="settings-error">
+            {rewriteHotkeyError}
+          </div>
+        )}
+      </fieldset>
+
+      {/* -------- SignalForge inbox -------- */}
+      <fieldset className="settings-section">
+        <legend>SignalForge inbox</legend>
+        <div className="settings-note">
+          Say &quot;remember that ...&quot; or &quot;remind me to ...&quot; and JarvOS adds the
+          note to your SignalForge inbox. Apart from update checks, this is the only feature that
+          goes online, and only once you give it a key. In SignalForge open Settings, then API Keys,
+          create a key and paste it here. The key stays on this computer in a file only you can
+          read; it is not part of settings backups.
+        </div>
+        <div className="settings-row">
+          <label htmlFor="inbox-key">SignalForge API key</label>
+          <input
+            id="inbox-key"
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={inboxKeySet ? "a key is saved" : "sf_live_..."}
+            value={inboxKeyInput}
+            onChange={(e) => setInboxKeyInput(e.target.value)}
+            aria-describedby="inbox-status"
+          />
+          <button type="button" onClick={() => void saveInboxKey()} disabled={!inboxKeyInput.trim()}>
+            Save key
+          </button>
+          <button type="button" onClick={() => void removeInboxKey()} disabled={!inboxKeySet}>
+            Remove key
+          </button>
+        </div>
+        <div id="inbox-status" className={inboxMessage && !inboxMessage.ok ? "settings-error" : "settings-note"}>
+          {inboxMessage ? inboxMessage.text : inboxKeySet ? "A key is saved." : "No key saved yet."}
         </div>
       </fieldset>
 

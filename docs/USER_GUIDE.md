@@ -29,6 +29,28 @@ shows "On-device (whisper.cpp)". Requests are recognized in English for now, wha
 the Language setting says. If no recognizer is available at all, a "type your request…"
 field appears instead.
 
+### Rewrite selected text (optional)
+
+Settings → Activation → **Rewrite-selection hotkey** is off until you set it (for example
+`Ctrl+Alt+R`). Select text in any app and press it: JarvOS copies the selection, has your
+local model fix and tighten it (same language, same meaning), pastes the result over the
+selection and puts your old clipboard back (text and images; copied files or rich text are
+not restored). Nothing is shown while it works (a few seconds on a small model); stay in the
+same window, because the result is pasted wherever the focus is when it finishes. If it can't
+rewrite, a notification says why and your text is left alone. Don't use it in a terminal:
+the copy step presses Ctrl+C, which stops the running program there.
+Selections over 6000 characters are refused. On macOS, allow JarvOS under System Settings →
+Privacy & Security → Accessibility so it may press Cmd+C and Cmd+V for you. Clipboard
+history tools may record the two temporary clipboard values.
+
+### Remember things in SignalForge (optional)
+
+In SignalForge open Settings → API Keys, create a key, and paste it into JarvOS Settings →
+SignalForge inbox. Then say "jarvis, remember that the invoice is due on the 3rd" or
+"remind me to call Anna on Friday" and the note lands in your SignalForge inbox, tagged
+`jarvos`. Without a key JarvOS tells you where to create one. This is the only feature that
+sends anything online.
+
 To dismiss at any time: press **Esc** or click away from the orb. This cancels
 immediately, no matter what state it's in.
 
