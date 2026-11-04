@@ -83,8 +83,9 @@ fn chat_request(model: &str, text: &str) -> Value {
 
 /// The model's reply, or an error if it is empty, was cut off, or is far
 /// longer than the text it was given (a rewrite does not need that, and it is
-/// the usual sign of a runaway or a refusal essay). Only surrounding
-/// whitespace is removed; the text is otherwise pasted exactly as returned.
+/// the usual sign of a runaway or a refusal essay). The whitespace around the
+/// selection is kept (a triple-click often takes the line break too); the rest
+/// is pasted exactly as returned.
 fn reply_text(response: &Value, original: &str) -> Result<String, String> {
     if response.get("done_reason").and_then(|d| d.as_str()) == Some("length") {
         return Err("The local model ran out of room, so your text was left as it was.".into());
@@ -100,7 +101,9 @@ fn reply_text(response: &Value, original: &str) -> Result<String, String> {
     } else if text.chars().count() > original.chars().count() * 3 + 200 {
         Err("The local model's answer looked wrong, so your text was left as it was.".into())
     } else {
-        Ok(text.to_string())
+        let lead = &original[..original.len() - original.trim_start().len()];
+        let trail = &original[original.trim_end().len()..];
+        Ok(format!("{lead}{text}{trail}"))
     }
 }
 
@@ -144,6 +147,22 @@ fn restore(cb: &mut Clipboard, saved: Saved) {
     };
 }
 
+/// Sets one of our temporary clipboard values. Windows' clipboard history and
+/// cloud sync are told to skip it.
+#[cfg(windows)]
+fn set_temporary_text(cb: &mut Clipboard, text: String) -> Result<(), arboard::Error> {
+    use arboard::SetExtWindows;
+    cb.set()
+        .exclude_from_cloud()
+        .exclude_from_history()
+        .text(text)
+}
+
+#[cfg(not(windows))]
+fn set_temporary_text(cb: &mut Clipboard, text: String) -> Result<(), arboard::Error> {
+    cb.set_text(text)
+}
+
 fn copy_marker() -> String {
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -157,6 +176,17 @@ fn open_clipboard() -> Result<Clipboard, String> {
 }
 
 // ---------- simulated keys ----------
+
+/// The chord's letter key. On Windows it is the virtual key ('C' is VK_C), which
+/// works on any layout; on a layout without that letter `Key::Unicode` would
+/// type it as text, over the selection.
+fn chord_key(letter: char) -> Key {
+    if cfg!(windows) {
+        Key::Other(letter.to_ascii_uppercase() as u32)
+    } else {
+        Key::Unicode(letter)
+    }
+}
 
 fn press_chord(letter: char) -> Result<(), String> {
     let mut enigo = Enigo::new(&Settings::default())
@@ -173,7 +203,7 @@ fn press_chord(letter: char) -> Result<(), String> {
     }
     let fail = |e: enigo::InputError| format!("Couldn't send keystrokes to the other app: {e}");
     enigo.key(modifier, Direction::Press).map_err(fail)?;
-    let clicked = enigo.key(Key::Unicode(letter), Direction::Click);
+    let clicked = enigo.key(chord_key(letter), Direction::Click);
     let released = enigo.key(modifier, Direction::Release);
     clicked.map_err(fail)?;
     released.map_err(fail)
@@ -201,7 +231,7 @@ fn capture_selection(app: &AppHandle) -> Result<(String, Saved), String> {
     // A marker no copy can produce, so a stale clipboard is never mistaken
     // for the selection (and a clipboard we can't write to stops us here).
     let marker = copy_marker();
-    if let Err(e) = cb.set_text(marker.clone()) {
+    if let Err(e) = set_temporary_text(&mut cb, marker.clone()) {
         restore(&mut cb, saved);
         return Err(format!("Couldn't use the clipboard: {e}"));
     }
@@ -232,7 +262,7 @@ fn capture_selection(app: &AppHandle) -> Result<(String, Saved), String> {
 
 fn paste_and_restore(app: &AppHandle, text: String, saved: Saved) -> Result<(), String> {
     let mut cb = open_clipboard()?;
-    if let Err(e) = cb.set_text(text) {
+    if let Err(e) = set_temporary_text(&mut cb, text) {
         restore(&mut cb, saved);
         return Err(format!("Couldn't put the result on the clipboard: {e}"));
     }
@@ -253,7 +283,13 @@ async fn ask_model(model: &str, text: &str) -> Result<String, String> {
         .json(&chat_request(model, text))
         .send()
         .await
-        .map_err(|_| "I can't reach the local model. Is Ollama running?".to_string())?;
+        .map_err(|e| {
+            if e.is_timeout() {
+                "The local model took too long, so your text was left as it was.".to_string()
+            } else {
+                "I can't reach the local model. Is Ollama running?".to_string()
+            }
+        })?;
     let status = res.status();
     if !status.is_success() {
         return Err(format!("The local model answered with HTTP {status}."));
@@ -347,6 +383,13 @@ mod tests {
         );
         assert!(reply_text(&json!({"message": {"content": "   "}}), "x").is_err());
         assert!(reply_text(&json!({"error": "x"}), "x").is_err());
+    }
+
+    #[test]
+    fn reply_keeps_the_whitespace_around_the_selection() {
+        let reply = json!({"message": {"content": " Foo bar.\n"}});
+        assert_eq!(reply_text(&reply, "  foo bar\r\n").unwrap(), "  Foo bar.\r\n");
+        assert_eq!(reply_text(&reply, "foo bar").unwrap(), "Foo bar.");
     }
 
     #[test]

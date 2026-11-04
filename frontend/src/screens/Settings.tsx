@@ -720,7 +720,9 @@ export default function Settings() {
     try {
       await applyRewriteHotkey(importFile.config.rewrite_hotkey);
     } catch (err: unknown) {
-      // Taken by another app on this machine: don't keep a binding that never fires.
+      // Taken by another app on this machine: don't keep a binding that never fires,
+      // and drop the old one too, which the failed attempt left live.
+      await applyRewriteHotkey("").catch(() => undefined);
       await persist({ ...importFile.config, rewrite_hotkey: "" });
       setRewriteHotkeyError(
         `The rewrite hotkey from the backup couldn't be bound and was turned off: ${String(err)}`,
@@ -950,7 +952,7 @@ export default function Settings() {
         <div id="rewrite-hotkey-note" className="settings-note">
           Off by default. Select text in any app, press this combination, and the local model
           rewrites it in place; text and images on your clipboard are put back afterwards (other
-          formats, such as copied files, are not). The text never leaves your computer. Do not
+          formats, such as copied files, are not). JarvOS sends the text only to your local model. Do not
           use it in a terminal: the copy step sends Ctrl+C, which stops the running program.
           Stay in the same window until it finishes. On macOS, allow JarvOS under Privacy
           &amp; Security, Accessibility.

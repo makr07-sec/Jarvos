@@ -264,8 +264,9 @@ export function useJarvos(): JarvosView & JarvosActions {
       const session = sessionRef.current;
       void saveInboxNote(note.text).then((result) => {
         if (sessionRef.current !== session) {
-          // The orb moved on, but the request already went out: don't hide a rejection.
-          if (!result.ok) void notifyFailure(result.error ?? "The note wasn't saved.");
+          // The orb moved on, but the request already went out: don't hide a rejection,
+          // even if a newer session has the overlay open.
+          if (!result.ok) void notifyFailure(result.error ?? "The note wasn't saved.", true);
           return;
         }
         finishAction(session, result, note.speech);

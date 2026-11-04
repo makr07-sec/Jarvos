@@ -10,7 +10,7 @@
   Tauri (src-tauri/)                                    Web preview (dev/e2e)
   Rust + WebView                                        browser
         │
-   desktop bundles          no server, no network egress — Ollama is localhost
+   desktop bundles          no server, no default egress — Ollama is localhost
 ```
 
 The built SPA in `frontend/dist/` is loaded by the Tauri shell. Platform access (global

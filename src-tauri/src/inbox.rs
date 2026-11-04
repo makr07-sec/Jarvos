@@ -19,7 +19,6 @@ const KEY_PREFIX: &str = "sf_live_";
 /// Anything longer than a spoken or typed note is almost certainly a mistake
 /// (and would only bounce off the server's own limits).
 const MAX_NOTE_CHARS: usize = 4000;
-const MAX_TITLE_CHARS: usize = 80;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(12);
 
 const NO_KEY_HINT: &str = "No SignalForge API key is set. In SignalForge open Settings, then \
@@ -57,19 +56,12 @@ fn html_escape(text: &str) -> String {
     out
 }
 
-/// First line of the note, capped, as the note's title. The full text is
-/// always in the body, so the cap only shortens the list entry.
-fn title_for(text: &str) -> String {
-    let first = text
-        .lines()
+/// First line of the note, as the note's title.
+fn title_for(text: &str) -> &str {
+    text.lines()
         .map(str::trim)
         .find(|l| !l.is_empty())
-        .unwrap_or("");
-    let mut title: String = first.chars().take(MAX_TITLE_CHARS).collect();
-    if first.chars().count() > MAX_TITLE_CHARS {
-        title.push('\u{2026}');
-    }
-    title
+        .unwrap_or("")
 }
 
 /// Request body for `POST /api/v1/notes`. `content` is HTML, so the spoken
@@ -184,17 +176,11 @@ mod tests {
     }
 
     #[test]
-    fn title_is_the_first_line_and_only_long_ones_are_shortened() {
+    fn title_is_the_whole_first_line() {
         assert_eq!(title_for("  buy milk \nlater"), "buy milk");
         assert_eq!(title_for("\n\nremind me"), "remind me");
-        let long = "a".repeat(120);
-        let title = title_for(&long);
-        assert_eq!(title.chars().count(), MAX_TITLE_CHARS + 1);
-        assert!(title.ends_with('\u{2026}'));
-        assert_eq!(
-            title_for(&"b".repeat(MAX_TITLE_CHARS)),
-            "b".repeat(MAX_TITLE_CHARS)
-        );
+        let long = "a".repeat(500);
+        assert_eq!(title_for(&long), long);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 # User Guide — JarvOS
 
-Everything JarvOS does runs on your machine. No cloud, no account, no history log. This
-guide covers day-to-day use: how to summon it, what the orb is telling you, what the
+JarvOS runs on your machine. No cloud, no account, no history log; the one exception is the
+optional SignalForge inbox below, which you switch on with your own API key. This guide covers day-to-day use: how to summon it, what the orb is telling you, what the
 permission modes mean, and how to fix the common problems.
 
 ## Summoning JarvOS
@@ -37,11 +37,13 @@ local model fix and tighten it (same language, same meaning), pastes the result 
 selection and puts your old clipboard back (text and images; copied files or rich text are
 not restored). Nothing is shown while it works (a few seconds on a small model); stay in the
 same window, because the result is pasted wherever the focus is when it finishes. If it can't
-rewrite, a notification says why and your text is left alone. Don't use it in a terminal:
+rewrite, your text is left alone and a notification says why (if OS notifications are on in
+Settings; with them off, nothing is shown). Don't use it in a terminal:
 the copy step presses Ctrl+C, which stops the running program there.
 Selections over 6000 characters are refused. On macOS, allow JarvOS under System Settings →
-Privacy & Security → Accessibility so it may press Cmd+C and Cmd+V for you. Clipboard
-history tools may record the two temporary clipboard values.
+Privacy & Security → Accessibility so it may press Cmd+C and Cmd+V for you. On Windows the two
+temporary clipboard values skip clipboard history and cloud sync; other clipboard tools may
+record them, and your selection itself is copied like any other text.
 
 ### Remember things in SignalForge (optional)
 

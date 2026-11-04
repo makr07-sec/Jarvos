@@ -25,10 +25,10 @@ On Windows this local data directory is
 - No telemetry, analytics, or crash reporting.
 - No chat log or interaction history — nothing is persisted beyond `config.json` and `skills.json`, plus `signalforge.json` if you save an API key.
 - No account, no auth, no cloud sync.
-- No data is sold, shared, or transmitted to Anthropic, Helveticlabs, or any third party.
-  The requests that reach a third party at all are the update check you start
-  yourself, which carries nothing but the request, and the SignalForge inbox note you
-  ask for with your own API key (see below).
+- No data is sold or shared, and none is transmitted to Anthropic, Helveticlabs, or any third
+  party, with two exceptions: the update check you start yourself, which carries nothing but
+  the request, and the SignalForge inbox note you ask for with your own API key, which goes
+  to your own account on SignalForge, also operated by HelveticLabs (see below).
 
 ## Network connections
 
@@ -54,8 +54,10 @@ fn ensure_local(base_url: &str) -> Result<(), String> {
 
 Two things here are opt-in and local-first. The **rewrite-selection hotkey** copies
 the text you selected, sends it to the same local Ollama model, pastes the result back and
-restores your previous clipboard (text or image); the selected text goes nowhere else and is
-never logged. The **SignalForge inbox** is the one feature that sends data to a remote
+restores your previous clipboard (text or image); JarvOS sends the selected text nowhere else
+and never logs it. Copying it uses your system clipboard, so an OS or third-party clipboard
+sync treats it like any other copy; on Windows, the two values JarvOS itself puts there are
+marked to skip clipboard history and cloud sync. The **SignalForge inbox** is the one feature that sends data to a remote
 host: only when you have pasted a SignalForge API key into Settings and you say "remember
 ..." or "remind me ...", JarvOS sends that sentence to `https://api.signalforge.it.com` as
 a note in your own inbox (`src-tauri/src/inbox.rs`). Without a key nothing is sent. The key

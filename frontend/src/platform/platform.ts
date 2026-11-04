@@ -194,8 +194,8 @@ export async function hideOverlay(): Promise<void> {
 
 /** Native tray toast for a hands-free failure (spec: overlay hidden + os_notifications on).
  *  Visibility/toggle checks happen Rust-side (single source of truth on window state). */
-export async function notifyFailure(message: string): Promise<void> {
-  if (isTauri()) await invoke("notify_failure", { message });
+export async function notifyFailure(message: string, evenIfVisible = false): Promise<void> {
+  if (isTauri()) await invoke("notify_failure", { message, evenIfVisible });
 }
 
 export async function openSettingsWindow(): Promise<void> {

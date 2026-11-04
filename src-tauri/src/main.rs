@@ -258,8 +258,14 @@ fn overlay_visible(app: &AppHandle) -> bool {
 /// command) isn't silently lost. Skipped when the overlay is already showing
 /// the same message, or when the user has turned notifications off.
 #[tauri::command]
-fn notify_failure(app: AppHandle, message: String) -> Result<(), String> {
-    if !notifications_enabled(&app) || overlay_visible(&app) {
+fn notify_failure(
+    app: AppHandle,
+    message: String,
+    even_if_visible: Option<bool>,
+) -> Result<(), String> {
+    if !notifications_enabled(&app)
+        || (overlay_visible(&app) && !even_if_visible.unwrap_or(false))
+    {
         return Ok(());
     }
     app.notification()
