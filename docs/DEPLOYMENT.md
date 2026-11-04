@@ -1,6 +1,6 @@
 # Deployment — jarvos
 
-Project-specific reference. Fleet ground truth: [`00_infra/DEPLOYMENT.md`](../../00_infra/DEPLOYMENT.md).
+Project-specific reference. Fleet ground truth: [`fleet-infra/DEPLOYMENT.md`](../../fleet-infra/DEPLOYMENT.md).
 
 This app ships as desktop installers through a public download mirror. Nothing runs on the
 VPS: JarvOS has no server side.
