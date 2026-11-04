@@ -23,7 +23,7 @@ On Windows this local data directory is
 ## What JarvOS does not do
 
 - No telemetry, analytics, or crash reporting.
-- No chat log or interaction history — nothing is persisted beyond `config.json` and `skills.json`.
+- No chat log or interaction history — nothing is persisted beyond `config.json` and `skills.json`, plus `signalforge.json` if you save an API key.
 - No account, no auth, no cloud sync.
 - No data is sold, shared, or transmitted to Anthropic, Helveticlabs, or any third party.
   The requests that reach a third party at all are the update check you start

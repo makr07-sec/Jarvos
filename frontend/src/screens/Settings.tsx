@@ -640,6 +640,9 @@ export default function Settings() {
     await persistSkills([...DEFAULT_SKILLS]);
     // Keep the live shortcut in step with the stored (now empty) setting.
     await applyRewriteHotkey("").catch(() => undefined);
+    // A leftover key would keep the one online feature on after a reset.
+    setInboxKeyInput("");
+    if (inboxKeySet) await removeInboxKey();
     setResetStatus("Reset to defaults.");
     clearTimeout(resetTimer.current);
     resetTimer.current = setTimeout(() => setResetStatus(""), 2000);
@@ -1486,8 +1489,8 @@ export default function Settings() {
         ) : (
           <div>
             <div className="settings-warn">
-              This restores every setting above to its factory default and replaces your skills
-              with the three starter skills (Notepad, Calculator, File Explorer). Custom skills
+              This restores every setting above to its factory default, removes a saved SignalForge
+              API key, and replaces your skills with the three starter skills (Notepad, Calculator, File Explorer). Custom skills
               and any settings changes are lost — this can't be undone.
             </div>
             <div className="settings-row">

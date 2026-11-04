@@ -443,7 +443,16 @@ fn run_rewrite(app: &AppHandle) {
 
 // ---------- main ----------
 
+/// Selects ring as the process-wide TLS provider. reqwest is built without one
+/// (Cargo.toml) and panics on any client build if none is installed, even for
+/// plain HTTP to Ollama, so this has to run before the first request. Err only
+/// means a provider is already installed.
+fn install_tls_provider() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+}
+
 fn main() {
+    install_tls_provider();
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             // Second launch: summon the existing overlay, don't spawn anew.
@@ -647,6 +656,16 @@ fn main() {
                 }
             }
         });
+}
+
+#[cfg(test)]
+mod tls_tests {
+    #[test]
+    fn http_clients_build_once_the_provider_is_installed() {
+        super::install_tls_provider();
+        super::install_tls_provider(); // a second call must not panic either
+        let _ = reqwest::Client::new();
+    }
 }
 
 #[cfg(test)]

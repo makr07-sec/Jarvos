@@ -112,6 +112,11 @@ independently of whatever the webview already decided:
 
 ## Residual risks (accepted for MVP — not fixed by this change)
 
+- **A "note" intent is sent without a confirmation.** With a SignalForge key
+  saved, anything the local model reads as "remember ..." above the confidence
+  threshold goes to the user's own inbox at the fixed `API_BASE`. Attackers A
+  and B can therefore add a note to that account, but cannot pick the host or
+  read anything back, and the key never reaches the webview.
 - **No speaker verification.** Attacker A is explicitly out of scope per
   spec §10's authentication model (physical access to the machine is the
   boundary, not a voice). If `script_policy = "prompt"`, a spoken "yes" from

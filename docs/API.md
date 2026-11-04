@@ -377,6 +377,8 @@ when running under the desktop shell (`platform.isTauri()`):
 | `dispatch_action` | `dispatch_action` | `platform.dispatchAction` (backs `executeAction`) |
 | `ollama_get` / `ollama_post` | `ollama_get` / `ollama_post` | `platform.ollamaListModels` / `ollamaChat` (backs `resolveIntent`) |
 | `hide_overlay` / `open_settings` / `register_hotkey` | same | `platform.hideOverlay` / `openSettingsWindow` / `applyHotkey` |
+| `register_rewrite_hotkey` | same (`src-tauri/src/rewrite.rs` runs the flow) | `platform.applyRewriteHotkey` |
+| `inbox_status` / `inbox_set_key` / `inbox_clear_key` / `inbox_add` | `inbox::*` (`src-tauri/src/inbox.rs`) | `platform.inboxHasKey` / `inboxSetKey` / `inboxClearKey` / `saveInboxNote` |
 | `stt_status` / `stt_transcribe` | `stt::stt_status` / `stt::stt_transcribe` (`src-tauri/src/stt.rs`) | `audio/stt.ts`'s `LocalSttEngine` (backs `sttEngine`/`sttEngineReady`) |
 | `tts_status` / `tts_speak` | `tts::tts_status` / `tts::tts_speak` (`src-tauri/src/tts.rs`) | `audio/tts.ts`'s `LocalTtsEngine` (backs `ttsEngineKind`/`ttsEngineReady`) |
 
@@ -384,7 +386,8 @@ when running under the desktop shell (`platform.isTauri()`):
 `storage::read_json`/`write_json`; `dispatch_action` fans out to `os::adapter()`'s
 `launch_app`/`open_url`/`run_script`; `ollama_get`/`ollama_post` reject any `base_url` that
 isn't `127.0.0.1`/`localhost`/`::1` (`ensure_local`) — the enforcement point for spec §1's
-zero-network-egress claim. In the browser preview (`!isTauri()`), config/skills fall back to
+zero-network-egress claim (the opt-in SignalForge inbox is the one exception, and it never
+takes a URL from the caller). In the browser preview (`!isTauri()`), config/skills fall back to
 `localStorage` and `dispatch_action`/Ollama calls go straight to `fetch` — see each op's section
 above.
 
