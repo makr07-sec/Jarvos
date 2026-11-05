@@ -1,3 +1,10 @@
+# [1.4.0](https://github.com/makr07-sec/Jarvos/compare/v1.3.1...v1.4.0) (2026-11-05)
+
+
+### Features
+
+* rewrite-selection hotkey and SignalForge inbox note ([#54](https://github.com/makr07-sec/Jarvos/issues/54)) ([88a24c8](https://github.com/makr07-sec/Jarvos/commit/88a24c88cb547c537844a90a34707cf9c22579ef))
+
 ## [1.3.1](https://github.com/makr07-sec/Jarvos/compare/v1.3.0...v1.3.1) (2026-10-05)
 
 
