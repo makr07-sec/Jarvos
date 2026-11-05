@@ -179,11 +179,22 @@ fn ensure_local(base_url: &str) -> Result<(), String> {
     }
 }
 
+/// Client for the local model. No proxy: the target is always loopback, and a
+/// system proxy would otherwise get the transcript in plain text.
+fn local_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .no_proxy()
+        .build()
+        .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 async fn ollama_get(base_url: String, path: String) -> Result<String, String> {
     ensure_local(&base_url)?;
     let url = format!("{}{}", base_url.trim_end_matches('/'), path);
-    let res = reqwest::get(&url)
+    let res = local_client()?
+        .get(&url)
+        .send()
         .await
         .map_err(|e| format!("Ollama unreachable: {e}"))?;
     let status = res.status();
@@ -198,8 +209,7 @@ async fn ollama_get(base_url: String, path: String) -> Result<String, String> {
 async fn ollama_post(base_url: String, path: String, body: String) -> Result<String, String> {
     ensure_local(&base_url)?;
     let url = format!("{}{}", base_url.trim_end_matches('/'), path);
-    let client = reqwest::Client::new();
-    let res = client
+    let res = local_client()?
         .post(&url)
         .header("Content-Type", "application/json")
         .body(body)
@@ -670,7 +680,7 @@ mod tls_tests {
     fn http_clients_build_once_the_provider_is_installed() {
         super::install_tls_provider();
         super::install_tls_provider(); // a second call must not panic either
-        let _ = reqwest::Client::new();
+        assert!(super::local_client().is_ok());
     }
 }
 

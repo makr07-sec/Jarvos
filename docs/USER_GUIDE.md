@@ -41,9 +41,10 @@ rewrite, your text is left alone and a notification says why (if OS notification
 Settings; with them off, nothing is shown). Don't use it in a terminal:
 the copy step presses Ctrl+C, which stops the running program there.
 Selections over 6000 characters are refused. On macOS, allow JarvOS under System Settings →
-Privacy & Security → Accessibility so it may press Cmd+C and Cmd+V for you. On Windows the two
-temporary clipboard values skip clipboard history and cloud sync; other clipboard tools may
-record them, and your selection itself is copied like any other text.
+Privacy & Security → Accessibility so it may press Cmd+C and Cmd+V for you. What JarvOS writes
+to the clipboard, including the restore, is marked to skip clipboard history (and on Windows
+cloud sync); tools that ignore the mark may still record it, and your selection itself is
+copied like any other text.
 
 ### Remember things in SignalForge (optional)
 

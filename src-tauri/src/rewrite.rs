@@ -139,28 +139,29 @@ fn snapshot(cb: &mut Clipboard) -> Saved {
     }
 }
 
+/// A clipboard write that clipboard history (and on Windows cloud sync) should
+/// skip. Used for our temporary values and for the restore: the old content may
+/// be a password its manager had marked this way, and the snapshot can't see
+/// that mark. Ordinary content is already in the history from its own copy.
+fn quiet_set(cb: &mut Clipboard) -> arboard::Set<'_> {
+    #[cfg(windows)]
+    use arboard::SetExtWindows as _;
+    #[cfg(target_os = "macos")]
+    use arboard::SetExtApple as _;
+    #[cfg(all(unix, not(target_os = "macos")))]
+    use arboard::SetExtLinux as _;
+    let set = cb.set().exclude_from_history();
+    #[cfg(windows)]
+    let set = set.exclude_from_cloud();
+    set
+}
+
 fn restore(cb: &mut Clipboard, saved: Saved) {
     let _ = match saved {
-        Saved::Text(text) => cb.set_text(text),
-        Saved::Image(image) => cb.set_image(image),
+        Saved::Text(text) => quiet_set(cb).text(text),
+        Saved::Image(image) => quiet_set(cb).image(image),
         Saved::Empty => cb.clear(),
     };
-}
-
-/// Sets one of our temporary clipboard values. Windows' clipboard history and
-/// cloud sync are told to skip it.
-#[cfg(windows)]
-fn set_temporary_text(cb: &mut Clipboard, text: String) -> Result<(), arboard::Error> {
-    use arboard::SetExtWindows;
-    cb.set()
-        .exclude_from_cloud()
-        .exclude_from_history()
-        .text(text)
-}
-
-#[cfg(not(windows))]
-fn set_temporary_text(cb: &mut Clipboard, text: String) -> Result<(), arboard::Error> {
-    cb.set_text(text)
 }
 
 fn copy_marker() -> String {
@@ -231,7 +232,7 @@ fn capture_selection(app: &AppHandle) -> Result<(String, Saved), String> {
     // A marker no copy can produce, so a stale clipboard is never mistaken
     // for the selection (and a clipboard we can't write to stops us here).
     let marker = copy_marker();
-    if let Err(e) = set_temporary_text(&mut cb, marker.clone()) {
+    if let Err(e) = quiet_set(&mut cb).text(marker.clone()) {
         restore(&mut cb, saved);
         return Err(format!("Couldn't use the clipboard: {e}"));
     }
@@ -262,7 +263,7 @@ fn capture_selection(app: &AppHandle) -> Result<(String, Saved), String> {
 
 fn paste_and_restore(app: &AppHandle, text: String, saved: Saved) -> Result<(), String> {
     let mut cb = open_clipboard()?;
-    if let Err(e) = set_temporary_text(&mut cb, text) {
+    if let Err(e) = quiet_set(&mut cb).text(text) {
         restore(&mut cb, saved);
         return Err(format!("Couldn't put the result on the clipboard: {e}"));
     }
@@ -274,7 +275,9 @@ fn paste_and_restore(app: &AppHandle, text: String, saved: Saved) -> Result<(), 
 }
 
 async fn ask_model(model: &str, text: &str) -> Result<String, String> {
+    // no_proxy: a system proxy would otherwise get the selection in plain text.
     let client = reqwest::Client::builder()
+        .no_proxy()
         .timeout(MODEL_TIMEOUT)
         .build()
         .map_err(|e| e.to_string())?;

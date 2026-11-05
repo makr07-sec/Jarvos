@@ -56,8 +56,8 @@ Two things here are opt-in and local-first. The **rewrite-selection hotkey** cop
 the text you selected, sends it to the same local Ollama model, pastes the result back and
 restores your previous clipboard (text or image); JarvOS sends the selected text nowhere else
 and never logs it. Copying it uses your system clipboard, so an OS or third-party clipboard
-sync treats it like any other copy; on Windows, the two values JarvOS itself puts there are
-marked to skip clipboard history and cloud sync. The **SignalForge inbox** is the one feature that sends data to a remote
+sync treats it like any other copy; what JarvOS itself puts there, including your restored
+clipboard, is marked to skip clipboard history (and on Windows cloud sync). The **SignalForge inbox** is the one feature that sends data to a remote
 host: only when you have pasted a SignalForge API key into Settings and you say "remember
 ..." or "remind me ...", JarvOS sends that sentence to `https://api.signalforge.it.com` as
 a note in your own inbox (`src-tauri/src/inbox.rs`). Without a key nothing is sent. The key

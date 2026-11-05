@@ -112,6 +112,10 @@ independently of whatever the webview already decided:
 
 ## Residual risks (accepted for MVP — not fixed by this change)
 
+- **The rewrite result is pasted wherever the focus is.** Up to 45 s pass between
+  copy and paste and the foreground window is not compared, so switching to a
+  chat or a terminal meanwhile puts the text there. Settings and the user guide
+  warn about it; the focus is the user's own, not an attacker's.
 - **A "note" intent is sent without a confirmation.** With a SignalForge key
   saved, anything the local model reads as "remember ..." above the confidence
   threshold goes to the user's own inbox at the fixed `API_BASE`. Attackers A
