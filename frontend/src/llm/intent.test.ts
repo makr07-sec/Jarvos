@@ -45,6 +45,25 @@ describe("decide (spec §8.2 branching)", () => {
     expect(d.type).toBe("clarify");
   });
 
+  it("kind note → note decision carrying the text to save", () => {
+    const d = decide(
+      intent({ kind: "note", skill_id: null, params: { text: " call Anna on Friday " }, speech: "I will remind you at 5." }),
+      [],
+      cfg(),
+    );
+    expect(d).toEqual({ type: "note", text: "call Anna on Friday", speech: "Saved to your inbox." });
+  });
+
+  it("kind note without text → asks what to remember", () => {
+    const d = decide(intent({ kind: "note", skill_id: null, params: {} }), [], cfg());
+    expect(d).toEqual({ type: "clarify", question: "What should I remember?" });
+  });
+
+  it("kind note with low confidence → clarify, nothing is saved", () => {
+    const d = decide(intent({ kind: "note", params: { text: "x" }, confidence: 0.2 }), [], cfg());
+    expect(d.type).toBe("clarify");
+  });
+
   it("kind none → error 'I don't know how to do that'", () => {
     const d = decide(intent({ kind: "none" }), [skill({})], cfg());
     expect(d.type).toBe("error");

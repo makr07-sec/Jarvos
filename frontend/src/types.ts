@@ -30,6 +30,9 @@ export interface Config {
   wake_word: string;
   wake_word_enabled: boolean;
   hotkey: string;
+  /** Global hotkey that rewrites the selected text in any app through the
+   *  local model. Empty = off (the default). */
+  rewrite_hotkey: string;
   push_to_talk: boolean;
   mic_device_id: string;
   output_device_id: string;
@@ -59,6 +62,7 @@ export const DEFAULT_CONFIG: Config = {
   wake_word: "jarvis",
   wake_word_enabled: true,
   hotkey: "Ctrl+Shift+J",
+  rewrite_hotkey: "",
   push_to_talk: false,
   mic_device_id: "",
   output_device_id: "",
@@ -90,8 +94,10 @@ export type OrbState =
 /** Structured intent returned by the local LLM (spec §8.2). */
 export interface Intent {
   /** "skill" = registered skill match; "adhoc" = unregistered but concrete
-   *  action proposal; "clarify" = needs user input; "none" = no match. */
-  kind: "skill" | "adhoc" | "clarify" | "none";
+   *  action proposal; "note" = save `params.text` to the SignalForge inbox
+   *  ("remember ...", "remind me ..."); "clarify" = needs user input;
+   *  "none" = no match. */
+  kind: "skill" | "adhoc" | "note" | "clarify" | "none";
   skill_id: string | null;
   action_type: ActionType | null;
   target: string | null;
@@ -106,6 +112,7 @@ export interface Intent {
 /** What the pipeline decided to do with an intent (spec §8.2/§8.3 branching). */
 export type IntentDecision =
   | { type: "execute"; action_type: ActionType; target: string; params: Record<string, string>; speech: string; skill: Skill | null }
+  | { type: "note"; text: string; speech: string }
   | { type: "clarify"; question: string }
   | {
       type: "confirm";

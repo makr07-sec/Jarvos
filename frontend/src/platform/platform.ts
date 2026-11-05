@@ -194,8 +194,8 @@ export async function hideOverlay(): Promise<void> {
 
 /** Native tray toast for a hands-free failure (spec: overlay hidden + os_notifications on).
  *  Visibility/toggle checks happen Rust-side (single source of truth on window state). */
-export async function notifyFailure(message: string): Promise<void> {
-  if (isTauri()) await invoke("notify_failure", { message });
+export async function notifyFailure(message: string, evenIfVisible = false): Promise<void> {
+  if (isTauri()) await invoke("notify_failure", { message, evenIfVisible });
 }
 
 export async function openSettingsWindow(): Promise<void> {
@@ -209,6 +209,44 @@ export async function openSettingsWindow(): Promise<void> {
 
 export async function applyHotkey(hotkey: string): Promise<void> {
   if (isTauri()) await invoke("register_hotkey", { hotkey });
+}
+
+/** Binds the "rewrite selected text" hotkey; an empty string turns it off.
+ *  Rejects with the reason if the combination can't be registered. */
+export async function applyRewriteHotkey(hotkey: string): Promise<void> {
+  if (isTauri()) await invoke("register_rewrite_hotkey", { hotkey });
+}
+
+// ---------- SignalForge inbox ("remember ...", "remind me ...") ----------
+//
+// The API key is write-only from here: Rust stores it in its own owner-only
+// file and answers only "is one set". It is not part of Config, so it never
+// lands in settings backups or in this window's state.
+
+const NOT_DESKTOP = "Saving to SignalForge needs the JarvOS desktop app.";
+
+export async function inboxHasKey(): Promise<boolean> {
+  return isTauri() ? invoke<boolean>("inbox_status") : false;
+}
+
+export async function inboxSetKey(key: string): Promise<void> {
+  if (!isTauri()) throw new Error(NOT_DESKTOP);
+  await invoke("inbox_set_key", { key });
+}
+
+export async function inboxClearKey(): Promise<void> {
+  if (isTauri()) await invoke("inbox_clear_key");
+}
+
+/** Saves `text` as a note in the user's SignalForge inbox. */
+export async function saveInboxNote(text: string): Promise<DispatchResult> {
+  if (!isTauri()) return { ok: false, error: NOT_DESKTOP };
+  try {
+    await invoke("inbox_add", { text });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
 }
 
 /** Settings → Permissions "Clear log" — wipes the local audit log and its rotated backups. */

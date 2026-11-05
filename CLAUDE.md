@@ -9,7 +9,9 @@ reactive orb. Desktop via **Tauri** (Rust shell); desktop-only by design — the
 Capacitor mobile shell and FastAPI backend were removed 2026-09-19. Core loop is fully
 on-device: wake word/hotkey → on-device STT → local LLM (Ollama) intent resolution →
 OS action dispatch (launch app / open URL / run registered script) → TTS reply.
-No chat log, no history persistence, zero network egress (Ollama is localhost).
+No chat log, no history persistence, zero network egress (Ollama is localhost) except the opt-in SignalForge inbox
+(`src-tauri/src/inbox.rs`, only with a user-supplied API key). Also: opt-in "rewrite selected
+text" global hotkey (`src-tauri/src/rewrite.rs`).
 Spec: `handoff/JarvOS-spec.md`; visual reference: `handoff/Design/`.
 
 ## Tech stack

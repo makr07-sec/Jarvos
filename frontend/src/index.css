@@ -331,6 +331,7 @@ body {
 }
 
 .settings-root input[type="text"],
+.settings-root input[type="password"],
 .settings-root select,
 .settings-root textarea {
   background: var(--jv-bg-0);

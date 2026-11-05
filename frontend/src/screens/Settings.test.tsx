@@ -1,12 +1,15 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Settings from "./Settings";
+import { inboxClearKey, inboxHasKey } from "../platform/platform";
 
 vi.mock("../platform/platform", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../platform/platform")>();
   return {
     ...actual,
     ollamaListModels: vi.fn().mockResolvedValue(["llama3"]),
+    inboxHasKey: vi.fn(actual.inboxHasKey),
+    inboxClearKey: vi.fn(actual.inboxClearKey),
   };
 });
 
@@ -111,5 +114,40 @@ describe("Settings — first-run onboarding", () => {
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(await screen.findByText("Get started (1 of 3)")).toBeDefined();
     expect(screen.getByText(/✓ Pick a model/)).toBeDefined();
+  });
+});
+
+describe("Settings — rewrite hotkey and SignalForge inbox", () => {
+  beforeEach(() => {
+    window.localStorage.setItem("jarvos.config", JSON.stringify({ onboarding_completed: true }));
+  });
+
+  it("starts with the rewrite hotkey off and no inbox key", async () => {
+    render(<Settings />);
+    const field = await screen.findByLabelText("Rewrite-selection hotkey");
+    expect((field as HTMLInputElement).value).toBe("off");
+    expect(screen.getByRole("button", { name: "Turn off" })).toHaveProperty("disabled", true);
+    expect(screen.getByText("No key saved yet.")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Save key" })).toHaveProperty("disabled", true);
+  });
+
+  it("removes a saved API key on Reset to defaults", async () => {
+    vi.mocked(inboxHasKey).mockResolvedValueOnce(true);
+    render(<Settings />);
+    await screen.findByText("A key is saved.");
+    fireEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm reset" }));
+    await screen.findByText("API key removed.");
+    expect(inboxClearKey).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "Remove key" })).toHaveProperty("disabled", true);
+  });
+
+  it("keeps the API key out of the saved config and explains when the desktop app is needed", async () => {
+    render(<Settings />);
+    const input = await screen.findByLabelText("SignalForge API key");
+    fireEvent.change(input, { target: { value: "sf_live_secret123" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save key" }));
+    await screen.findByText(/needs the JarvOS desktop app/);
+    expect(window.localStorage.getItem("jarvos.config") ?? "").not.toContain("sf_live_");
   });
 });

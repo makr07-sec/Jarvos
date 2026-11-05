@@ -5,7 +5,9 @@
 // the full-screen always-on-top orb overlay (window "main"), Settings is a
 // separate conventional window. Spec: handoff/JarvOS-spec.md §4.
 
+mod inbox;
 mod os;
+mod rewrite;
 mod storage;
 mod wakeword;
 mod stt;
@@ -177,11 +179,22 @@ fn ensure_local(base_url: &str) -> Result<(), String> {
     }
 }
 
+/// Client for the local model. No proxy: the target is always loopback, and a
+/// system proxy would otherwise get the transcript in plain text.
+fn local_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .no_proxy()
+        .build()
+        .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 async fn ollama_get(base_url: String, path: String) -> Result<String, String> {
     ensure_local(&base_url)?;
     let url = format!("{}{}", base_url.trim_end_matches('/'), path);
-    let res = reqwest::get(&url)
+    let res = local_client()?
+        .get(&url)
+        .send()
         .await
         .map_err(|e| format!("Ollama unreachable: {e}"))?;
     let status = res.status();
@@ -196,8 +209,7 @@ async fn ollama_get(base_url: String, path: String) -> Result<String, String> {
 async fn ollama_post(base_url: String, path: String, body: String) -> Result<String, String> {
     ensure_local(&base_url)?;
     let url = format!("{}{}", base_url.trim_end_matches('/'), path);
-    let client = reqwest::Client::new();
-    let res = client
+    let res = local_client()?
         .post(&url)
         .header("Content-Type", "application/json")
         .body(body)
@@ -256,8 +268,14 @@ fn overlay_visible(app: &AppHandle) -> bool {
 /// command) isn't silently lost. Skipped when the overlay is already showing
 /// the same message, or when the user has turned notifications off.
 #[tauri::command]
-fn notify_failure(app: AppHandle, message: String) -> Result<(), String> {
-    if !notifications_enabled(&app) || overlay_visible(&app) {
+fn notify_failure(
+    app: AppHandle,
+    message: String,
+    even_if_visible: Option<bool>,
+) -> Result<(), String> {
+    if !notifications_enabled(&app)
+        || (overlay_visible(&app) && !even_if_visible.unwrap_or(false))
+    {
         return Ok(());
     }
     app.notification()
@@ -339,26 +357,118 @@ fn stored_hotkey(app: &AppHandle) -> String {
         .unwrap_or_else(|| DEFAULT_HOTKEY.to_string())
 }
 
+/// `config.json`'s `rewrite_hotkey` ("" or missing = the feature is off).
+fn stored_rewrite_hotkey(app: &AppHandle) -> String {
+    storage::read_json(app, "config.json")
+        .ok()
+        .flatten()
+        .and_then(|v| {
+            v.get("rewrite_hotkey")
+                .and_then(|h| h.as_str().map(String::from))
+        })
+        .unwrap_or_default()
+}
+
+fn stored_model(app: &AppHandle) -> Option<String> {
+    storage::read_json(app, "config.json")
+        .ok()
+        .flatten()
+        .and_then(|v| v.get("model_id").and_then(|m| m.as_str().map(String::from)))
+}
+
 #[tauri::command]
 fn register_hotkey(app: AppHandle, hotkey: String) -> Result<(), String> {
     let new = parse_shortcut(&hotkey)?;
-    let previous = stored_hotkey(&app);
+    if app.state::<rewrite::RewriteState>().is_rewrite(&new) {
+        return Err(format!(
+            "\"{hotkey}\" is already the rewrite hotkey. Pick another combination."
+        ));
+    }
+    let previous = parse_shortcut(&stored_hotkey(&app)).ok();
+    let rewrite = app.state::<rewrite::RewriteState>().current();
     let gs = app.global_shortcut();
+    // Drop whatever is live (it may differ from the stored value after a
+    // backup import), then put the rewrite hotkey back alongside the new one.
     let _ = gs.unregister_all();
-    if let Err(e) = gs.register(new) {
+    let registered = gs.register(new);
+    if registered.is_err() {
         // Keep the old binding working if the new one is rejected (e.g.
         // already bound by the system — Settings validation, spec §6.5).
-        if let Ok(old) = parse_shortcut(&previous) {
+        if let Some(old) = previous {
+            let _ = gs.register(old);
+        }
+    }
+    if let Some(r) = rewrite {
+        let _ = gs.register(r);
+    }
+    registered.map_err(|e| format!("Couldn't register \"{hotkey}\": {e}"))
+}
+
+/// Binds (or, with an empty string, unbinds) the "rewrite selected text"
+/// hotkey. Like `register_hotkey`, a rejected combination leaves the previous
+/// binding in place.
+#[tauri::command]
+fn register_rewrite_hotkey(app: AppHandle, hotkey: String) -> Result<(), String> {
+    let state = app.state::<rewrite::RewriteState>();
+    let gs = app.global_shortcut();
+    // The lock is never held across a register call: the shortcut handler
+    // takes it too, and may be waiting on the same event-loop thread.
+    let current = state.current();
+    if hotkey.trim().is_empty() {
+        if let Some(old) = current {
+            let _ = gs.unregister(old);
+        }
+        state.set(None);
+        return Ok(());
+    }
+    let new = parse_shortcut(&hotkey)?;
+    if parse_shortcut(&stored_hotkey(&app)).ok() == Some(new) {
+        return Err(format!(
+            "\"{hotkey}\" is already the summon hotkey. Pick another combination."
+        ));
+    }
+    if let Some(old) = current {
+        let _ = gs.unregister(old);
+    }
+    if let Err(e) = gs.register(new) {
+        if let Some(old) = current {
             let _ = gs.register(old);
         }
         return Err(format!("Couldn't register \"{hotkey}\": {e}"));
     }
+    state.set(Some(new));
     Ok(())
+}
+
+/// Hotkey press for the rewrite shortcut: runs the flow and shows a tray
+/// notification if it fails (the overlay stays hidden the whole time).
+fn run_rewrite(app: &AppHandle) {
+    let state = app.state::<rewrite::RewriteState>();
+    let notify_app = app.clone();
+    rewrite::trigger(app, &state, stored_model(app), move |message| {
+        if notifications_enabled(&notify_app) {
+            let _ = notify_app
+                .notification()
+                .builder()
+                .title("JarvOS")
+                .body(message)
+                .show();
+        }
+    });
 }
 
 // ---------- main ----------
 
+/// Selects ring as the process-wide TLS provider. reqwest is built without one
+/// (Cargo.toml) and panics on any client build if none is installed, even for
+/// plain HTTP to Ollama, so this has to run before the first request. Err only
+/// means a provider is already installed.
+fn install_tls_provider() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+}
+
 fn main() {
+    install_tls_provider();
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             // Second launch: summon the existing overlay, don't spawn anew.
@@ -379,13 +489,21 @@ fn main() {
         )
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _shortcut, event| match event.state() {
-                    ShortcutState::Pressed => {
-                        summon_overlay(app);
-                        let _ = app.emit("jarvos://hotkey", "pressed");
+                .with_handler(|app, shortcut, event| {
+                    if app.state::<rewrite::RewriteState>().is_rewrite(shortcut) {
+                        if event.state() == ShortcutState::Pressed {
+                            run_rewrite(app);
+                        }
+                        return;
                     }
-                    ShortcutState::Released => {
-                        let _ = app.emit("jarvos://hotkey", "released");
+                    match event.state() {
+                        ShortcutState::Pressed => {
+                            summon_overlay(app);
+                            let _ = app.emit("jarvos://hotkey", "pressed");
+                        }
+                        ShortcutState::Released => {
+                            let _ = app.emit("jarvos://hotkey", "released");
+                        }
                     }
                 })
                 .build(),
@@ -402,6 +520,11 @@ fn main() {
             hide_overlay,
             open_settings,
             register_hotkey,
+            register_rewrite_hotkey,
+            inbox::inbox_status,
+            inbox::inbox_set_key,
+            inbox::inbox_clear_key,
+            inbox::inbox_add,
             notify_failure,
             clear_audit_log,
             set_file_logging,
@@ -416,6 +539,7 @@ fn main() {
             wakeword::wakeword_stop
         ])
         .manage(wakeword::WakewordState::default())
+        .manage(rewrite::RewriteState::default())
         .setup(|app| {
             let handle = app.handle().clone();
 
@@ -463,6 +587,24 @@ fn main() {
                     }
                 }
                 Err(e) => log::warn!("{e}"),
+            }
+
+            // Optional "rewrite selected text" hotkey (off until set in Settings).
+            let rewrite_combo = stored_rewrite_hotkey(&handle);
+            if !rewrite_combo.trim().is_empty() {
+                if let Err(e) = register_rewrite_hotkey(handle.clone(), rewrite_combo) {
+                    log::warn!("{e}");
+                    // Unlike the summon hotkey this one is optional, so a
+                    // silent failure would look like a broken feature.
+                    if notifications_enabled(&handle) {
+                        let _ = handle
+                            .notification()
+                            .builder()
+                            .title("JarvOS")
+                            .body(format!("The rewrite hotkey isn't active: {e}"))
+                            .show();
+                    }
+                }
             }
 
             // File logging starts wherever Settings last left it (default off —
@@ -530,6 +672,16 @@ fn main() {
                 }
             }
         });
+}
+
+#[cfg(test)]
+mod tls_tests {
+    #[test]
+    fn http_clients_build_once_the_provider_is_installed() {
+        super::install_tls_provider();
+        super::install_tls_provider(); // a second call must not panic either
+        assert!(super::local_client().is_ok());
+    }
 }
 
 #[cfg(test)]

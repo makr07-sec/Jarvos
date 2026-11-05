@@ -1,7 +1,7 @@
 # User Guide — JarvOS
 
-Everything JarvOS does runs on your machine. No cloud, no account, no history log. This
-guide covers day-to-day use: how to summon it, what the orb is telling you, what the
+JarvOS runs on your machine. No cloud, no account, no history log; the one exception is the
+optional SignalForge inbox below, which you switch on with your own API key. This guide covers day-to-day use: how to summon it, what the orb is telling you, what the
 permission modes mean, and how to fix the common problems.
 
 ## Summoning JarvOS
@@ -28,6 +28,31 @@ Speech recognition runs on your machine: the Windows app comes with its own engi
 shows "On-device (whisper.cpp)". Requests are recognized in English for now, whatever
 the Language setting says. If no recognizer is available at all, a "type your request…"
 field appears instead.
+
+### Rewrite selected text (optional)
+
+Settings → Activation → **Rewrite-selection hotkey** is off until you set it (for example
+`Ctrl+Alt+R`). Select text in any app and press it: JarvOS copies the selection, has your
+local model fix and tighten it (same language, same meaning), pastes the result over the
+selection and puts your old clipboard back (text and images; copied files or rich text are
+not restored). Nothing is shown while it works (a few seconds on a small model); stay in the
+same window, because the result is pasted wherever the focus is when it finishes. If it can't
+rewrite, your text is left alone and a notification says why (if OS notifications are on in
+Settings; with them off, nothing is shown). Don't use it in a terminal:
+the copy step presses Ctrl+C, which stops the running program there.
+Selections over 6000 characters are refused. On macOS, allow JarvOS under System Settings →
+Privacy & Security → Accessibility so it may press Cmd+C and Cmd+V for you. What JarvOS writes
+to the clipboard, including the restore, is marked to skip clipboard history (and on Windows
+cloud sync); tools that ignore the mark may still record it, and your selection itself is
+copied like any other text.
+
+### Remember things in SignalForge (optional)
+
+In SignalForge open Settings → API Keys, create a key, and paste it into JarvOS Settings →
+SignalForge inbox. Then say "jarvis, remember that the invoice is due on the 3rd" or
+"remind me to call Anna on Friday" and the note lands in your SignalForge inbox, tagged
+`jarvos`. Without a key JarvOS tells you where to create one. This is the only feature that
+sends anything online.
 
 To dismiss at any time: press **Esc** or click away from the orb. This cancels
 immediately, no matter what state it's in.

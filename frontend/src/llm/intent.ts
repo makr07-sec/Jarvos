@@ -58,6 +58,16 @@ export function decide(intent: Intent, skills: Skill[], config: Config): IntentD
     };
   }
 
+  if (intent.kind === "note") {
+    const text = (intent.params.text ?? "").trim();
+    if (!text) {
+      return { type: "clarify", question: "What should I remember?" };
+    }
+    // Fixed line, not the model's: a note is all that gets saved, so the
+    // reply must not promise a reminder or a time.
+    return { type: "note", text, speech: "Saved to your inbox." };
+  }
+
   if (intent.kind === "skill") {
     const matches = matchSkills(intent.skill_id ?? "", skills);
     if (matches.length === 0) {

@@ -16,7 +16,7 @@ the machine and nothing is kept as history. Most cases need a **real microphone 
    `frontend/src/screens` and the tray menu in `src-tauri/src/main.rs`.
 2. **Update the plan in the same change that changes the UI.** A UI change without a plan change is
    incomplete.
-3. **IDs are stable.** New cases take the next free number (currently **TC-078**) and go in their
+3. **IDs are stable.** New cases take the next free number (currently **TC-085**) and go in their
    topical section. Numbers are never reused. A case retired while its code still exists is marked
    `**RETIRED —** reason`; a case whose code is deleted is removed.
 4. **Tauri commands with no UI caller** are marked `[IPC only]`.
@@ -44,6 +44,7 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | `audio/*`, `llm/*`, `src-tauri/src/stt.rs`, `src-tauri/src/tts.rs`, `src-tauri/src/wakeword.rs` (voice loop) | TC-027 – TC-035, TC-076 |
 | `dispatch/dispatch.ts`, `src-tauri/src/os.rs`, `screens/Settings.tsx` (Skills, Permissions & Safety) | TC-036 – TC-049 |
 | `screens/Settings.tsx` (Activation, Audio & Voice, Model) | TC-050 – TC-061 |
+| `screens/Settings.tsx` (Rewrite-selection hotkey, SignalForge inbox), `src-tauri/src/rewrite.rs`, `src-tauri/src/inbox.rs` | TC-078 – TC-084 |
 | `screens/Settings.tsx` (Accessibility, Notifications, Logging, Backup, Reset, Diagnostics, About), `src-tauri/src/storage.rs` | TC-062 – TC-069 |
 | Privacy and failure handling | TC-070 – TC-074 |
 
@@ -165,6 +166,18 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | TC-072 | Windows blocks microphone access for desktop apps | A dim orb with a caption explaining it; never a silent failure |
 | TC-073 | Another app holds the microphone exclusively | Explained; the hotkey does not hang |
 | TC-074 | Ollama dies mid-request | Error with a caption; the next request works once Ollama is back |
+
+## 9. Rewrite selection and SignalForge inbox
+
+| ID | Case | Expected |
+| --- | --- | --- |
+| TC-078 | Settings → Activation → **Rewrite-selection hotkey** is off after a fresh install; click the field, press `Ctrl+Alt+R` | The field shows the combination; **Turn off** becomes enabled; a combination another app already owns is refused with a message and the old value stays |
+| TC-079 | Copy "sample text" to the clipboard. In Notepad type a sentence with typos ("teh quick brwon fox jumpd"), select it, press the rewrite hotkey | After a few seconds the selection is replaced by a corrected sentence in the same language; afterwards paste with `Ctrl+V` in another window and "sample text" comes back (the old clipboard is restored). Repeat with an image on the clipboard: the image comes back |
+| TC-080 | Press the rewrite hotkey with nothing selected, then with no model picked in Settings → Model, then with Ollama stopped | With OS notifications on, a Windows notification names the reason each time; with them off, nothing is shown. The text and the clipboard are unchanged. Select more than 6000 characters: a notification says it is too long and nothing is replaced |
+| TC-081 | Settings → **SignalForge inbox**: paste a made-up key such as `hunter2`, then **Save key** | Refused ("doesn't look like a SignalForge API key"); nothing is stored. Paste a real `sf_live_` key (SignalForge → Settings → API Keys): "API key saved", the field clears, the placeholder reads "a key is saved". Export a backup: the file contains no key. **Remove key** brings back "No key saved yet." |
+| TC-082 | With a valid key saved, say "jarvis", then "remember that I have to call Anna on Friday" | Orb goes Executing and Success; the caption says it was saved; the note appears in the SignalForge inbox folder within seconds, tagged `jarvos`, with the full text |
+| TC-083 | With no key saved (or after **Remove key**) say "remind me to buy milk"; then with a revoked key; then with Wi-Fi off | Error caption each time: no key explains where to create one and where to paste it; revoked key says SignalForge rejected it; offline says it couldn't reach SignalForge. The key never appears in any caption or log |
+| TC-084 | Save a key and set a rewrite hotkey, then **Reset to defaults** → **Confirm reset** | The warning names the key; afterwards the status says "API key removed.", **Remove key** is disabled, the rewrite hotkey is off, and "remember ..." explains that no key is set |
 
 ---
 

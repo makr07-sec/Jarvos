@@ -41,7 +41,8 @@ register it, especially `run_script` entries.
 ## 4. Local-first, no data collection
 
 JarvOS runs entirely on your device: no account, no telemetry, no chat log, and no
-network egress beyond a local Ollama instance. See [PRIVACY.md](PRIVACY.md) for the
+network egress beyond a local Ollama instance, except the update check and the optional
+SignalForge inbox you switch on with your own API key. See [PRIVACY.md](PRIVACY.md) for the
 full data model.
 
 ## 5. Termination

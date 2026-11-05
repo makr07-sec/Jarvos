@@ -21,9 +21,18 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Audit-log timestamps only (storage::append_audit_log).
 chrono = "0.4"
-# Local Ollama proxy (plain HTTP to 127.0.0.1 — no TLS needed, keeps the
-# webview CSP closed and avoids Ollama CORS restrictions).
-reqwest = { version = "0.13", default-features = false, features = ["json"] }
+# Local Ollama proxy (plain HTTP to 127.0.0.1 keeps the webview CSP closed and
+# avoids Ollama CORS restrictions) and the opt-in SignalForge inbox call
+# (src/inbox.rs, HTTPS). TLS is rustls with ring, the crypto provider the
+# updater plugin already brings; the `rustls` feature would add aws-lc-rs and
+# its C build on top. Without a provider any client build panics, even for
+# plain HTTP, so main() installs ring first (install_tls_provider).
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+# "Rewrite selected text" hotkey (src/rewrite.rs): clipboard save/restore and
+# the simulated Ctrl/Cmd+C and +V.
+arboard = "3"
+enigo = "0.6"
 tauri-plugin-log = "2.9.0"
 log = "0.4.33"
 # On-device wake-word engine (src-tauri/src/wakeword.rs): cpal captures the
