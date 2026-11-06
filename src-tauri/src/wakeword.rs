@@ -214,6 +214,20 @@ fn missing_models_error(dirs: &[PathBuf], stem: &str) -> String {
 
 // ---------- capture + inference thread ----------
 
+/// ort allows one environment per process, even after the first was dropped, and
+/// the capture thread starts again after every command.
+static ORT_ENV: Mutex<Option<Environment>> = Mutex::new(None);
+
+fn ort_env() -> Result<Environment, String> {
+    let mut slot = ORT_ENV.lock().map_err(|e| e.to_string())?;
+    if let Some(env) = slot.as_ref() {
+        return Ok(env.clone());
+    }
+    let env = ort::init().build().map_err(|e| e.to_string())?;
+    *slot = Some(env.clone());
+    Ok(env)
+}
+
 fn load_session(env: &Environment, path: &Path) -> Result<Session, String> {
     Session::builder(env)
         .map_err(|e| e.to_string())?
@@ -226,7 +240,7 @@ fn load_session(env: &Environment, path: &Path) -> Result<Session, String> {
 }
 
 fn run_capture(app: &AppHandle, models: PhraseModels, stop_rx: Receiver<()>) -> Result<(), String> {
-    let env = ort::init().build().map_err(|e| e.to_string())?;
+    let env = ort_env()?;
     let mel_session = load_session(&env, &models.mel)?;
     let embed_session = load_session(&env, &models.embed)?;
     let cls_session = load_session(&env, &models.classifier)?;
@@ -636,6 +650,14 @@ mod tests {
 
     /// Reads a 16kHz mono 16-bit PCM WAV into int16-range samples, the form
     /// `run_capture` hands the pipeline.
+    /// The wake word restarts after every command, so this has to work more than once.
+    #[test]
+    fn the_ort_environment_survives_a_restart() {
+        for _ in 0..3 {
+            assert!(ort_env().is_ok());
+        }
+    }
+
     fn read_wav_16k_mono(path: &Path) -> Vec<f32> {
         let bytes = std::fs::read(path).expect("read wav");
         assert_eq!(&bytes[0..4], b"RIFF");
@@ -654,7 +676,7 @@ mod tests {
                 format_ok = true;
             } else if id == b"data" {
                 assert!(format_ok, "fmt chunk must come before data");
-                return body.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32).collect();
+                return body.as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes(*b) as f32).collect();
             }
             pos += 8 + len + (len & 1);
         }
@@ -687,7 +709,7 @@ mod tests {
             .unwrap_or_else(|| panic!("models for {phrase:?} missing in {}", dir.display()));
         let wavs = env::var_os("JARVOS_WAKEWORD_TEST_WAVS").expect("set JARVOS_WAKEWORD_TEST_WAVS");
 
-        let ort_env = ort::init().build().unwrap();
+        let env = ort_env().unwrap();
         let mut failures = Vec::new();
         for entry in env::split_paths(&wavs) {
             let text = entry.to_string_lossy();
@@ -701,12 +723,12 @@ mod tests {
             let audio: Vec<f32> =
                 silence.iter().chain(read_wav_16k_mono(&path).iter()).chain(silence.iter()).copied().collect();
             let mut pipeline = Pipeline::new(
-                load_session(&ort_env, &models.mel).unwrap(),
-                load_session(&ort_env, &models.embed).unwrap(),
-                load_session(&ort_env, &models.classifier).unwrap(),
+                load_session(&env, &models.mel).unwrap(),
+                load_session(&env, &models.embed).unwrap(),
+                load_session(&env, &models.classifier).unwrap(),
             );
             let mut best = 0f32;
-            for chunk in audio.chunks_exact(CHUNK_SAMPLES) {
+            for chunk in audio.as_chunks::<CHUNK_SAMPLES>().0 {
                 if let Some(score) = pipeline.feed(chunk).expect("pipeline runs") {
                     best = best.max(score);
                 }
