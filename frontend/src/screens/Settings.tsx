@@ -39,10 +39,11 @@ import {
   type WakeWordPhraseStatus,
 } from "../audio/wakeword";
 import { sttEngine, sttEngineLabel, sttEngineReady } from "../audio/stt";
+import { version as APP_VERSION } from "../../package.json";
 
-const APP_VERSION = "0.1.0";
-const ISSUES_URL = "https://github.com/makr07-sec/Jarvos/issues";
-const EULA_URL = "https://github.com/makr07-sec/Jarvos/blob/main/EULA.md";
+// The source repository is private, so links for users go to the public downloads repository.
+const ISSUES_URL = "https://github.com/makr07-sec/jarvos-downloads/issues";
+const EULA_URL = "https://github.com/makr07-sec/jarvos-downloads/blob/main/EULA.md";
 
 function osLabel(): string {
   if (typeof navigator === "undefined") return "unknown";
@@ -1559,7 +1560,7 @@ export default function Settings() {
           {ttsEngineKind() === "none" &&
             "No offline voice is available — spoken replies stay off rather than use a cloud voice."}
         </div>
-        <div className="settings-note">See PRIVACY.md in the JarvOS repository for exactly what data JarvOS touches.</div>
+        <div className="settings-note">The privacy policy, linked at the bottom of jarvos.app, says exactly what data JarvOS touches.</div>
         <div className="settings-note">
           Full guide (summon methods, orb states, permissions, troubleshooting):{" "}
           <code>docs/USER_GUIDE.md</code> in the JarvOS repo.

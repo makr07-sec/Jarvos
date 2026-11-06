@@ -20,12 +20,12 @@ jobs:
             tauriBin: "frontend/node_modules/.bin/tauri.cmd"
           - platform: macos-latest
             # arm64 only, not universal: JarvOS links ONNX Runtime through
-            # ort 2.0.0-rc.13, and ort-sys ships no prebuilt x86_64-apple-darwin
+            # ort 2.0.0-rc.15, and ort-sys ships no prebuilt x86_64-apple-darwin
             # binary ("no prebuilt binaries available for target
             # x86_64-apple-darwin"), so a universal build cannot link its Intel
-            # half. rc.13 is the newest release — there is no version to move
-            # to — and building ONNX from source per release is not worth an
-            # architecture Apple stopped shipping in 2020.
+            # half. rc.15 is the newest release and still has none, and building
+            # ONNX from source per release is not worth an architecture Apple
+            # stopped shipping in 2020.
             args: "--target aarch64-apple-darwin"
             assetPattern: "[name]-[platform]-[arch]-preview.[ext]"
             tauriBin: "frontend/node_modules/.bin/tauri"

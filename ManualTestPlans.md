@@ -16,7 +16,7 @@ runs locally and nothing is kept as history. Most cases need a **real microphone
    `frontend/src/screens` and the tray menu in `src-tauri/src/main.rs`.
 2. **Update the plan in the same change that changes the UI.** A UI change without a plan change is
    incomplete.
-3. **IDs are stable.** New cases take the next free number (currently **TC-085**) and go in their
+3. **IDs are stable.** New cases take the next free number (currently **TC-087**) and go in their
    topical section. Numbers are never reused. A case retired while its code still exists is marked
    `**RETIRED —** reason`; a case whose code is deleted is removed.
 4. **Tauri commands with no UI caller** are marked `[IPC only]`.
@@ -178,6 +178,8 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | TC-082 | With a valid key saved, say "jarvis", then "remember that I have to call Anna on Friday" | Orb goes Executing and Success; the caption says it was saved; the note appears in the SignalForge inbox folder within seconds, tagged `jarvos`, with the full text |
 | TC-083 | With no key saved (or after **Remove key**) say "remind me to buy milk"; then with a revoked key; then with Wi-Fi off | Error caption each time: no key explains where to create one and where to paste it; revoked key says SignalForge rejected it; offline says it couldn't reach SignalForge. The key never appears in any caption or log |
 | TC-084 | Save a key and set a rewrite hotkey, then **Reset to defaults** → **Confirm reset** | The warning names the key; afterwards the status says "API key removed.", **Remove key** is disabled, the rewrite hotkey is off, and "remember ..." explains that no key is set |
+| TC-085 | Settings → About, signed out of GitHub in the browser | The version line shows the installed version, not 0.1.0; **Copy diagnostics** shows the same version; **Report an issue (GitHub)** and **EULA** open public pages, not a 404 |
+| TC-086 | Say the wake word, finish a command, wait for the orb to rest, say the wake word again; then change the phrase in Settings and say the new one | The orb wakes every time. A wake word that works only once is a failure |
 
 ---
 

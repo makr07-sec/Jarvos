@@ -64,7 +64,7 @@ run one of those tools in CI where the Rust toolchain is guaranteed to link.
 | serde_json | 1.0.150 | Apache-2.0 OR MIT |
 | reqwest | 0.12.28 | Apache-2.0 OR MIT |
 | chrono | 0.4 | Apache-2.0 OR MIT |
-| ort | 2.0.0-rc.13 | Apache-2.0 OR MIT |
+| ort | 2.0.0-rc.15 | Apache-2.0 OR MIT |
 | cpal | 0.18 | Apache-2.0 |
 | arboard | 3.7 | MIT OR Apache-2.0 |
 | enigo | 0.6 | MIT |
