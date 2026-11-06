@@ -22,6 +22,7 @@
 // `wakeword_start` fails with an actionable error when none does.
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use ort::environment::Environment;
 use ort::inputs;
 use ort::session::{builder::GraphOptimizationLevel, Session};
 use ort::value::TensorRef;
@@ -213,8 +214,8 @@ fn missing_models_error(dirs: &[PathBuf], stem: &str) -> String {
 
 // ---------- capture + inference thread ----------
 
-fn load_session(path: &Path) -> Result<Session, String> {
-    Session::builder()
+fn load_session(env: &Environment, path: &Path) -> Result<Session, String> {
+    Session::builder(env)
         .map_err(|e| e.to_string())?
         .with_optimization_level(GraphOptimizationLevel::Level1)
         .map_err(|e| e.to_string())?
@@ -225,9 +226,10 @@ fn load_session(path: &Path) -> Result<Session, String> {
 }
 
 fn run_capture(app: &AppHandle, models: PhraseModels, stop_rx: Receiver<()>) -> Result<(), String> {
-    let mel_session = load_session(&models.mel)?;
-    let embed_session = load_session(&models.embed)?;
-    let cls_session = load_session(&models.classifier)?;
+    let env = ort::init().build().map_err(|e| e.to_string())?;
+    let mel_session = load_session(&env, &models.mel)?;
+    let embed_session = load_session(&env, &models.embed)?;
+    let cls_session = load_session(&env, &models.classifier)?;
 
     let host = cpal::default_host();
     let device = host.default_input_device().ok_or("No input device available.")?;
@@ -685,6 +687,7 @@ mod tests {
             .unwrap_or_else(|| panic!("models for {phrase:?} missing in {}", dir.display()));
         let wavs = env::var_os("JARVOS_WAKEWORD_TEST_WAVS").expect("set JARVOS_WAKEWORD_TEST_WAVS");
 
+        let ort_env = ort::init().build().unwrap();
         let mut failures = Vec::new();
         for entry in env::split_paths(&wavs) {
             let text = entry.to_string_lossy();
@@ -698,9 +701,9 @@ mod tests {
             let audio: Vec<f32> =
                 silence.iter().chain(read_wav_16k_mono(&path).iter()).chain(silence.iter()).copied().collect();
             let mut pipeline = Pipeline::new(
-                load_session(&models.mel).unwrap(),
-                load_session(&models.embed).unwrap(),
-                load_session(&models.classifier).unwrap(),
+                load_session(&ort_env, &models.mel).unwrap(),
+                load_session(&ort_env, &models.embed).unwrap(),
+                load_session(&ort_env, &models.classifier).unwrap(),
             );
             let mut best = 0f32;
             for chunk in audio.chunks_exact(CHUNK_SAMPLES) {

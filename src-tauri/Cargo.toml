@@ -39,7 +39,7 @@ log = "0.4.33"
 # mic, ort runs the openWakeWord ONNX pipeline. ort has no stable 2.x release
 # yet, so it's pinned to an exact rc rather than left as a caret range.
 cpal = "0.18"
-ort = "=2.0.0-rc.13"
+ort = "=2.0.0-rc.15"
 
 [features]
 # Enabled by tauri CLI; do not change manually.
