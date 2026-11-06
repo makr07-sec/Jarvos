@@ -26,14 +26,14 @@ On Windows this local data directory is
 - No chat log or interaction history — nothing is persisted beyond `config.json` and `skills.json`, plus `signalforge.json` if you save an API key.
 - No account, no auth, no cloud sync.
 - No data is sold or shared, and none is transmitted to Anthropic, Helveticlabs, or any third
-  party, with two exceptions: the update check you start yourself, which carries nothing but
-  the request, and the SignalForge inbox note you ask for with your own API key, which goes
-  to your own account on SignalForge, also operated by HelveticLabs (see below).
+  party, with two exceptions: the update check, which reveals your IP address to GitHub, and
+  the SignalForge inbox note you ask for with your own API key, which goes
+  to your own account on SignalForge, also operated by HelveticLabs (see below). The fallback
+  speech recognizer is a separate case: see [A note on speech recognition](#a-note-on-speech-recognition).
 
 ## Network connections
 
-Apart from an update check that you start yourself (see
-[Update check](#update-check-only-when-you-ask)) and the opt-in SignalForge inbox
+Apart from the update check (see [Update check](#update-check)) and the opt-in SignalForge inbox
 described below, the only outbound connection
 JarvOS's Rust backend will make is to a **local** Ollama
 instance for LLM intent resolution. This is enforced in code, not just policy: every
@@ -69,12 +69,14 @@ No other Tauri command makes a network call. OS actions (`dispatch_action`) laun
 local apps, open URLs you configured, or run scripts you registered — JarvOS doesn't
 call out on your behalf beyond what a skill explicitly does.
 
-## Update check (only when you ask)
+## Update check
 
-JarvOS never checks for updates on its own. When you press **Check for updates** in
-Settings, it fetches one file,
-`https://github.com/makr07-sec/jarvos-downloads/releases/latest/download/latest.json`,
-and, if you then choose to install, the matching installer from the same public
+JarvOS checks for updates once each time it starts, and again when you press **Check for
+updates** in Settings. The check at start cannot be turned off. Each check fetches one file,
+`https://github.com/makr07-sec/jarvos-downloads/releases/latest/download/latest.json`.
+If a newer version exists, JarvOS shows a notification (when OS notifications are on) and
+installs nothing on its own. Only when you choose to install in Settings does it download the
+matching installer from the same public
 repository. Both are ordinary, unauthenticated downloads of static files. They send no
 data about you, but like any web request they reveal your IP address to GitHub, which
 hosts those files (release files are served from `github.com` and

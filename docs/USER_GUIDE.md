@@ -1,7 +1,8 @@
 # User Guide — JarvOS
 
-JarvOS runs on your machine. No cloud, no account, no history log; the one exception is the
-optional SignalForge inbox below, which you switch on with your own API key. This guide covers day-to-day use: how to summon it, what the orb is telling you, what the
+JarvOS runs on your machine. No cloud, no account, no history log. The exceptions are a check
+for updates at each start, which reveals your IP address to GitHub, and the optional SignalForge
+inbox below, which you switch on with your own API key. This guide covers day-to-day use: how to summon it, what the orb is telling you, what the
 permission modes mean, and how to fix the common problems.
 
 ## Summoning JarvOS

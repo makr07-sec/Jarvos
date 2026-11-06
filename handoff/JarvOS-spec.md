@@ -22,7 +22,7 @@ JarvOS is a local-first desktop voice assistant whose entire interface is a sing
 | User | Needs | Frustrated today by |
 |---|---|---|
 | **Power users / developers** (primary) | Hands-free launching of apps, dashboards, scripts; a local automation surface | Cloud assistants are slow, send voice off-device, can't run local actions |
-| **Privacy-conscious users** | An assistant that provably never phones home | Alexa/Siri/Copilot require network and harvest voice |
+| **Privacy-conscious users** | An assistant that provably never phones home (except the update check at launch, owner decision 2026-11-06) | Alexa/Siri/Copilot require network and harvest voice |
 | **Tinkerers / indie builders** | An extensible command registry wired to their own workflows | Closed assistants can't be scripted against local tools |
 
 Common thread: they already live in the OS. They don't want another app to manage — they want a presence that does things and gets out of the way.

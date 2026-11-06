@@ -7,7 +7,7 @@
     <title>JarvOS — a local-first desktop voice assistant that lives in one orb</title>
     <meta
       name="description"
-      content="JarvOS is a local-first desktop voice assistant whose entire interface is a single reactive orb. Speech, reasoning, and actions run entirely on your machine — no network egress by default, no telemetry, no history. Download for Windows, macOS, and Linux."
+      content="JarvOS is a local-first desktop voice assistant whose entire interface is a single reactive orb. Speech, reasoning, and actions run entirely on your machine — no cloud model, no telemetry, no history. Download for Windows, macOS, and Linux."
     />
     <meta name="theme-color" content="#050608" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#eef3f7" media="(prefers-color-scheme: light)" />
@@ -31,7 +31,7 @@
     <meta name="twitter:title" content="JarvOS — one orb, nine states, zero clutter" />
     <meta
       name="twitter:description"
-      content="A local-first desktop voice assistant whose entire interface is a single living orb. The voice loop runs on-device, with no network egress by default."
+      content="A local-first desktop voice assistant whose entire interface is a single living orb. The voice loop runs on-device against your own local model."
     />
     <meta name="twitter:image" content="https://www.jarvos.app/og-image.png" />
 
@@ -847,11 +847,14 @@
         <div class="promises">
           <div class="promise">
             <div class="icon">🔒</div>
-            <h3>No network egress by default</h3>
+            <h3>Local by design</h3>
             <p>
-              The whole voice loop stays on your machine and speaks only to your own local model on
-              <code>localhost</code>. The one opt-in exception: with your own SignalForge API key,
-              &quot;remember that ...&quot; sends that sentence to your inbox.
+              The voice loop speaks only to your own local model on <code>localhost</code>. Two things
+              do reach the internet: JarvOS checks for updates when it starts, which reveals your IP
+              address to GitHub and nothing else, and with your own SignalForge API key,
+              &quot;remember that ...&quot; sends that sentence to your inbox. The macOS and Linux
+              previews don't include the local speech engine yet; there, speech recognition depends
+              on your system.
             </p>
           </div>
           <div class="promise">
