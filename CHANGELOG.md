@@ -1,3 +1,10 @@
+## [1.4.1](https://github.com/makr07-sec/Jarvos/compare/v1.4.0...v1.4.1) (2026-11-06)
+
+
+### Bug Fixes
+
+* **about:** show the real version and update ort and the updater ([#58](https://github.com/makr07-sec/Jarvos/issues/58)) ([787243f](https://github.com/makr07-sec/Jarvos/commit/787243f3a296b5f9030807d16aca5cb1ebb8f706))
+
 # [1.4.0](https://github.com/makr07-sec/Jarvos/compare/v1.3.1...v1.4.0) (2026-11-05)
 
 
