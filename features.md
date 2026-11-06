@@ -1,6 +1,6 @@
 # JarvOS — Production-Readiness Checklist
 
-> Scope-tailored to **JarvOS**: a local-first desktop voice assistant (Tauri + React, Ollama, single reactive orb). Because the product is **on-device only, single-owner, zero network egress by default (one opt-in exception: the SignalForge inbox with the user's own key), no accounts, no history, free**, whole swathes of the generic SaaS checklist (accounts, billing, email, analytics, marketing SEO) are **not applicable by design** — those are listed per-section as `N/A` with the reason rather than padded into fake work.
+> Scope-tailored to **JarvOS**: a local-first desktop voice assistant (Tauri + React, Ollama, single reactive orb). Because the product is **on-device only, single-owner, no network egress in the voice loop (exceptions: the update check at launch and the opt-in SignalForge inbox with the user's own key), no accounts, no history, free**, whole swathes of the generic SaaS checklist (accounts, billing, email, analytics, marketing SEO) are **not applicable by design** — those are listed per-section as `N/A` with the reason rather than padded into fake work.
 >
 > Source of truth: `[handoff/JarvOS-spec.md](handoff/JarvOS-spec.md)`. Assessed against the current tree (frontend voice pipeline + orb, `src-tauri` shell, docs, CI/release).
 
@@ -26,7 +26,7 @@
 
 ## 1. Legal & Compliance
 
-`N/A by design:` Cookie consent (no web/cookies/tracking), GDPR/DSG data-subject request flows (no personal data ever leaves the device — zero egress is the compliance posture).
+`N/A by design:` Cookie consent (no web/cookies/tracking), GDPR/DSG data-subject request flows (no JarvOS server holds personal data; the update check only shows GitHub an IP address, as PRIVACY.md says).
 
 
 | State | Priority | Item                                                                              | ClaudeCode Prompt |

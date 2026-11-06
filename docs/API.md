@@ -386,8 +386,8 @@ when running under the desktop shell (`platform.isTauri()`):
 `storage::read_json`/`write_json`; `dispatch_action` fans out to `os::adapter()`'s
 `launch_app`/`open_url`/`run_script`; `ollama_get`/`ollama_post` reject any `base_url` that
 isn't `127.0.0.1`/`localhost`/`::1` (`ensure_local`) — the enforcement point for spec §1's
-zero-network-egress claim (the opt-in SignalForge inbox is the one exception, and it never
-takes a URL from the caller). In the browser preview (`!isTauri()`), config/skills fall back to
+zero-network-egress claim (among the app's commands the opt-in SignalForge inbox is the one
+exception, and it never takes a URL from the caller; the updater plugin has a fixed endpoint). In the browser preview (`!isTauri()`), config/skills fall back to
 `localStorage` and `dispatch_action`/Ollama calls go straight to `fetch` — see each op's section
 above.
 

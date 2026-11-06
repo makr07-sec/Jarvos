@@ -6,8 +6,8 @@ maps to the files you touched. Each case says what to do and what must happen; a
 when everything in "Expected" holds.
 
 JarvOS is a local voice assistant: a tray daemon, a full-screen orb overlay, a local model (Ollama)
-that turns speech into an intent, and a skill allowlist that decides what may run. Nothing leaves
-the machine and nothing is kept as history. Most cases need a **real microphone and speakers**.
+that turns speech into an intent, and a skill allowlist that decides what may run. The voice loop
+runs locally and nothing is kept as history. Most cases need a **real microphone and speakers**.
 
 ## Maintenance rules
 
@@ -161,7 +161,7 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 
 | ID | Case | Expected |
 | --- | --- | --- |
-| TC-070 | Watch network traffic during a full voice loop | Only `127.0.0.1:11434`; nothing to the internet (apart from the update check when asked) |
+| TC-070 | Watch network traffic during a full voice loop | Only `127.0.0.1:11434`; nothing to the internet (apart from the update check at launch or when asked) |
 | TC-071 | App data folder after several requests | Settings, skills and the audit log only; no audio, no transcripts |
 | TC-072 | Windows blocks microphone access for desktop apps | A dim orb with a caption explaining it; never a silent failure |
 | TC-073 | Another app holds the microphone exclusively | Explained; the hotkey does not hang |

@@ -10,7 +10,7 @@
   Tauri (src-tauri/)                                    Web preview (dev/e2e)
   Rust + WebView                                        browser
         │
-   desktop bundles          no server, no default egress — Ollama is localhost
+   desktop bundles          no server — Ollama is localhost
 ```
 
 The built SPA in `frontend/dist/` is loaded by the Tauri shell. Platform access (global
@@ -28,9 +28,12 @@ and runs the frontend's `dev`/`build` scripts. Rust commands (e.g. `greet`) are 
 JarvOS is desktop-only and fully local. The template's Capacitor mobile shell, `fastlane/`,
 the android/ios release workflows and the optional FastAPI `backend/` were removed on
 2026-09-19 — the product has no server side, and the core loop must not grow one: zero
-network egress is the promise the whole design rests on. The single, opt-in exception is
+network egress is the promise the whole design rests on. The single, opt-in exception in that
+loop is
 the SignalForge inbox note (`src-tauri/src/inbox.rs`): it only fires when the user pasted an
-API key, and sends one note to `api.signalforge.it.com`.
+API key, and sends one note to `api.signalforge.it.com`. Outside the core loop, the updater
+fetches a manifest from GitHub at launch and on request. Its entries are signed, and the request
+carries no user data beyond the IP address.
 
 ## Conventions
 
