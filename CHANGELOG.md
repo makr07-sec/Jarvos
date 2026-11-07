@@ -1,3 +1,10 @@
+# [1.5.0](https://github.com/makr07-sec/Jarvos/compare/v1.4.1...v1.5.0) (2026-11-07)
+
+
+### Features
+
+* **settings:** open the user guide, skill reference and licenses inside the app ([#59](https://github.com/makr07-sec/Jarvos/issues/59)) ([a33df30](https://github.com/makr07-sec/Jarvos/commit/a33df30b03577e8da07813e37d2940f204c5c8bb))
+
 ## [1.4.1](https://github.com/makr07-sec/Jarvos/compare/v1.4.0...v1.4.1) (2026-11-06)
 
 
