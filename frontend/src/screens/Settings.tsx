@@ -40,6 +40,8 @@ import {
 } from "../audio/wakeword";
 import { sttEngine, sttEngineLabel, sttEngineReady } from "../audio/stt";
 import { version as APP_VERSION } from "../../package.json";
+import DocViewer from "../docs/DocViewer";
+import type { DocId } from "../docs/docs";
 
 // The source repository is private, so links for users go to the public downloads repository.
 const ISSUES_URL = "https://github.com/makr07-sec/jarvos-downloads/issues";
@@ -566,6 +568,15 @@ export default function Settings() {
     const res = await dispatchAction("open_url", ISSUES_URL);
     if (!res.ok) setIssuesError(res.error ?? "Couldn't open the issues page.");
   };
+
+  const [openDoc, setOpenDoc] = useState<DocId | null>(null);
+  const [docLinkError, setDocLinkError] = useState("");
+  const closeDoc = useCallback(() => setOpenDoc(null), []);
+  const openDocLink = useCallback(async (url: string) => {
+    setDocLinkError("");
+    const res = await dispatchAction("open_url", url);
+    if (!res.ok) setDocLinkError(res.error ?? "Couldn't open the link.");
+  }, []);
 
   const openEula = async () => {
     setEulaError("");
@@ -1212,9 +1223,13 @@ export default function Settings() {
       {/* -------- Skills -------- */}
       <fieldset className="settings-section">
         <legend>Skills</legend>
-        <div className="settings-note">
-          Field reference, parameter/target rules, alias &amp; confirmation behavior, worked
-          examples: <code>docs/SKILLS.md</code> in the JarvOS repo.
+        <div className="settings-row">
+          <span className="settings-note">
+            Field reference, parameter and target rules, aliases, confirmation and worked examples:
+          </span>
+          <button type="button" onClick={() => setOpenDoc("skills")}>
+            Skill reference
+          </button>
         </div>
         <div className="settings-skill-list">
           {skills.map((s) => (
@@ -1562,17 +1577,22 @@ export default function Settings() {
         </div>
         <div className="settings-note">The privacy policy, linked at the bottom of jarvos.app, says exactly what data JarvOS touches.</div>
         <div className="settings-note">
-          Full guide (summon methods, orb states, permissions, troubleshooting):{" "}
-          <code>docs/USER_GUIDE.md</code> in the JarvOS repo.
-        </div>
-        <div className="settings-note">
           JarvOS is MIT-licensed. Third-party licenses (npm and Rust components, and the speech
-          models the installer bundles) are listed in <code>NOTICE.md</code> at the project root;
-          the wake-word models are for non-commercial use only. The local model you select above
-          is pulled by Ollama and carries its own license from its publisher (not covered by
-          NOTICE.md) — review it before use, e.g.{" "}
+          models the installer bundles) are under <strong>Third-party licenses</strong> below; the
+          wake-word models are for non-commercial use only. The local model you select above is
+          pulled by Ollama and carries its own license from its publisher, not listed there: review
+          it before use, e.g.{" "}
           <code>ollama show {cfg.model_id || "<model>"} --license</code>.
         </div>
+        <div className="settings-row">
+          <button type="button" onClick={() => setOpenDoc("guide")}>
+            User guide
+          </button>
+          <button type="button" onClick={() => setOpenDoc("notice")}>
+            Third-party licenses
+          </button>
+        </div>
+        {docLinkError && <div className="settings-error">{docLinkError}</div>}
         <div className="settings-row">
           <button type="button" onClick={() => void openIssues()} aria-describedby="issues-error">
             Report an issue (GitHub)
@@ -1590,6 +1610,7 @@ export default function Settings() {
             {issuesError}
           </div>
         )}
+        {openDoc && <DocViewer doc={openDoc} onClose={closeDoc} openLink={(url) => void openDocLink(url)} />}
         {eulaError && (
           <div id="eula-error" className="settings-error">
             {eulaError}

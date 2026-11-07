@@ -8,5 +8,6 @@ export default defineConfig({
   // Relative base so the bundle resolves under Tauri's custom asset protocol.
   base: "./",
   build: { outDir: "dist", target: "es2020" },
-  server: { port: 5173, strictPort: true },
+  // The docs the app shows live one level up (docs/, NOTICE.md); dev has to be allowed to read them.
+  server: { port: 5173, strictPort: true, fs: { allow: [".."] } },
 });
