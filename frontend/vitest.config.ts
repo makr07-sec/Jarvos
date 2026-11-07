@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react";
 
 export default defineConfig({
   plugins: [react()],
-  // The bundled docs (src/docs) import files one level up.
+  // The bundled docs (src/docs) import files one level up; see vite.config.ts.
   server: { fs: { allow: [".."] } },
   test: {
     environment: "jsdom",

@@ -52,11 +52,45 @@ describe("renderMarkdown", () => {
     expect(container.textContent).toContain("<img");
   });
 
-  it("renders every bundled doc", () => {
+  it("keeps escaped pipes inside their table cell", () => {
+    const { container } = show(["| Field | Type |", "| --- | --- |", '| kind | `"a" \\| "b"` |'].join("\n"));
+    const cells = container.querySelectorAll("td");
+    expect(cells).toHaveLength(2);
+    expect(cells[1].textContent).toBe('"a" | "b"');
+  });
+
+  it("renders nested emphasis, escapes and links with parentheses", () => {
+    const openLink = vi.fn();
+    const { container } = show(
+      'Asks *"Go ahead — `<name>`?"* and **a *b* c**, a \\* star, [wiki](https://x.org/A_(b)).',
+      openLink,
+    );
+    expect(container.querySelector("em code")?.textContent).toBe("<name>");
+    expect(container.querySelector("strong em")?.textContent).toBe("b");
+    expect(container.textContent).toContain("a * star");
+    expect(container.textContent).not.toContain("\\");
+    fireEvent.click(screen.getByRole("button", { name: "wiki" }));
+    expect(openLink).toHaveBeenCalledWith("https://x.org/A_(b)");
+  });
+
+  it("links to a heading of the same document and can leave out the title", () => {
+    const { container } = render(
+      <div>{renderMarkdown("# Doc\n\nSee [models](#bundled-models).\n\n## Bundled models", vi.fn(), { dropTitle: true })}</div>,
+    );
+    expect(screen.queryByRole("heading", { name: "Doc" })).toBeNull();
+    const target = container.querySelector("#doc-bundled-models") as HTMLElement;
+    target.scrollIntoView = vi.fn();
+    fireEvent.click(screen.getByRole("button", { name: "models" }));
+    expect(target.scrollIntoView).toHaveBeenCalled();
+  });
+
+  it("renders every bundled doc without leftover Markdown", () => {
     for (const { source } of Object.values(DOCS)) {
       expect(source.length).toBeGreaterThan(100);
       const { container, unmount } = show(source);
       expect(container.querySelector("h2")).not.toBeNull();
+      const text = container.textContent ?? "";
+      for (const leftover of ["**", "\\|", "](", "```"]) expect(text).not.toContain(leftover);
       unmount();
     }
   });

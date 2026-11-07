@@ -1,7 +1,7 @@
 // Settings — deliberately a conventional, clean functional window (spec §6.5:
 // "the orb is the product; do not invest design effort here").
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type { AllowlistMode, ActionType, Config, ReducedMotionOverride, ScriptPolicy, Skill, SkillParameter } from "../types";
 import { DEFAULT_CONFIG } from "../types";
 import {
@@ -40,8 +40,10 @@ import {
 } from "../audio/wakeword";
 import { sttEngine, sttEngineLabel, sttEngineReady } from "../audio/stt";
 import { version as APP_VERSION } from "../../package.json";
-import DocViewer from "../docs/DocViewer";
 import type { DocId } from "../docs/docs";
+
+// The docs are only loaded when one is opened.
+const DocViewer = lazy(() => import("../docs/DocViewer"));
 
 // The source repository is private, so links for users go to the public downloads repository.
 const ISSUES_URL = "https://github.com/makr07-sec/jarvos-downloads/issues";
@@ -570,13 +572,8 @@ export default function Settings() {
   };
 
   const [openDoc, setOpenDoc] = useState<DocId | null>(null);
-  const [docLinkError, setDocLinkError] = useState("");
   const closeDoc = useCallback(() => setOpenDoc(null), []);
-  const openDocLink = useCallback(async (url: string) => {
-    setDocLinkError("");
-    const res = await dispatchAction("open_url", url);
-    if (!res.ok) setDocLinkError(res.error ?? "Couldn't open the link.");
-  }, []);
+  const openDocLink = useCallback((url: string) => dispatchAction("open_url", url), []);
 
   const openEula = async () => {
     setEulaError("");
@@ -1592,7 +1589,6 @@ export default function Settings() {
             Third-party licenses
           </button>
         </div>
-        {docLinkError && <div className="settings-error">{docLinkError}</div>}
         <div className="settings-row">
           <button type="button" onClick={() => void openIssues()} aria-describedby="issues-error">
             Report an issue (GitHub)
@@ -1610,7 +1606,11 @@ export default function Settings() {
             {issuesError}
           </div>
         )}
-        {openDoc && <DocViewer doc={openDoc} onClose={closeDoc} openLink={(url) => void openDocLink(url)} />}
+        {openDoc && (
+          <Suspense fallback={null}>
+            <DocViewer doc={openDoc} onClose={closeDoc} openLink={openDocLink} />
+          </Suspense>
+        )}
         {eulaError && (
           <div id="eula-error" className="settings-error">
             {eulaError}

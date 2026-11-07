@@ -2,43 +2,82 @@ import type { ReactNode } from "react";
 
 /**
  * A small Markdown renderer for the docs that ship inside the app: headings, paragraphs, lists,
- * tables, block quotes, fenced code, inline code, bold, italics and links. It builds React
- * elements, never HTML, so nothing in a document can inject markup.
+ * tables, block quotes, fenced code, inline code, bold, italics, links and backslash escapes. It
+ * builds React elements, never HTML, so nothing in a document can inject markup.
  */
 
 export type OpenLink = (url: string) => void;
 
+export type RenderOptions = {
+  /** Leave out a leading `# Title`: the viewer already shows the document's title. */
+  dropTitle?: boolean;
+};
+
 const isExternal = (url: string) => /^https?:\/\//i.test(url);
+
+/** GitHub's heading anchor: lower case, punctuation dropped, spaces to hyphens. */
+export const anchorId = (heading: string) =>
+  "doc-" +
+  heading
+    .replace(/[`*_]/g, "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s-]/gu, "")
+    .replace(/\s/g, "-");
+
+const scrollToAnchor = (anchor: string) => {
+  document.getElementById(`doc-${decodeURIComponent(anchor)}`)?.scrollIntoView?.({ block: "start" });
+};
+
+const INLINE = new RegExp(
+  [
+    String.raw`(?<escape>\\[\\\x60*_{}\[\]()#+\-.!|>])`,
+    String.raw`(?<code>\x60[^\x60]+\x60)`,
+    String.raw`(?<bold>\*\*(?:[^*]|\*(?!\*))+?\*\*)`,
+    String.raw`(?<link>\[(?<label>[^\]]+)\]\((?<url>(?:[^()\s]|\([^()\s]*\))+)\))`,
+    String.raw`(?<em>\*(?![\s*])(?:\x60[^\x60]*\x60|[^*\x60])+?\*|(?<!\w)_(?![\s_])(?:\x60[^\x60]*\x60|[^_\x60])+?_(?!\w))`,
+  ].join("|"),
+  "g",
+);
 
 export function renderInline(text: string, openLink: OpenLink, keyPrefix = "i"): ReactNode[] {
   const out: ReactNode[] = [];
-  const pattern = /(`[^`]+`)|(\*\*[^*]+\*\*)|(\[[^\]]+\]\([^)\s]+\))|(\*[^*\s][^*]*\*|_[^_\s][^_]*_)/g;
+  const pattern = new RegExp(INLINE.source, INLINE.flags);
   let last = 0;
   let match: RegExpExecArray | null;
   let n = 0;
   while ((match = pattern.exec(text)) !== null) {
     if (match.index > last) out.push(text.slice(last, match.index));
     const token = match[0];
+    const groups = match.groups ?? {};
     const key = `${keyPrefix}-${n++}`;
-    if (match[1]) {
+    if (groups.escape) {
+      out.push(token.slice(1));
+    } else if (groups.code) {
       out.push(<code key={key}>{token.slice(1, -1)}</code>);
-    } else if (match[2]) {
+    } else if (groups.bold) {
       out.push(<strong key={key}>{renderInline(token.slice(2, -2), openLink, key)}</strong>);
-    } else if (match[3]) {
-      const label = token.slice(1, token.indexOf("]("));
-      const url = token.slice(token.indexOf("](") + 2, -1);
-      out.push(
-        isExternal(url) ? (
+    } else if (groups.link) {
+      const label = renderInline(groups.label, openLink, key);
+      const url = groups.url;
+      if (isExternal(url)) {
+        out.push(
           <button key={key} type="button" className="doc-link" onClick={() => openLink(url)}>
             {label}
-          </button>
-        ) : (
-          // A link to another file in the repository: there is nothing to open in the app.
-          <span key={key}>{label}</span>
-        ),
-      );
+          </button>,
+        );
+      } else if (url.startsWith("#")) {
+        out.push(
+          <button key={key} type="button" className="doc-link" onClick={() => scrollToAnchor(url.slice(1))}>
+            {label}
+          </button>,
+        );
+      } else {
+        // A link to another file in the repository: there is nothing to open in the app.
+        out.push(<span key={key}>{label}</span>);
+      }
     } else {
-      out.push(<em key={key}>{token.slice(1, -1)}</em>);
+      out.push(<em key={key}>{renderInline(token.slice(1, -1), openLink, key)}</em>);
     }
     last = match.index + token.length;
   }
@@ -46,23 +85,29 @@ export function renderInline(text: string, openLink: OpenLink, keyPrefix = "i"):
   return out;
 }
 
+/** The cells of a table row. An escaped pipe (`\|`) belongs to the cell, as in GitHub's tables. */
 const cells = (row: string) =>
   row
     .trim()
     .replace(/^\|/, "")
-    .replace(/\|$/, "")
-    .split("|")
-    .map((cell) => cell.trim());
+    .replace(/(?<!\\)\|$/, "")
+    .split(/(?<!\\)\|/)
+    .map((cell) => cell.trim().replace(/\\\|/g, "|"));
 
 const isTableSeparator = (line: string) => /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(line);
 const listItem = /^\s*(?:[-*+]|\d+\.)\s+(.*)$/;
 
-export function renderMarkdown(source: string, openLink: OpenLink): ReactNode[] {
+export function renderMarkdown(source: string, openLink: OpenLink, options: RenderOptions = {}): ReactNode[] {
   const lines = source.replace(/\r\n?/g, "\n").split("\n");
   const blocks: ReactNode[] = [];
   let i = 0;
   let key = 0;
   const next = () => `b-${key++}`;
+
+  if (options.dropTitle) {
+    while (i < lines.length && /^\s*$/.test(lines[i])) i++;
+    if (/^#\s/.test(lines[i] ?? "")) i++;
+  }
 
   while (i < lines.length) {
     const line = lines[i];
@@ -90,9 +135,22 @@ export function renderMarkdown(source: string, openLink: OpenLink): ReactNode[] 
     if (heading) {
       const level = Math.min(heading[1].length + 1, 6);
       const k = next();
+      const id = anchorId(heading[2]);
       const content = renderInline(heading[2], openLink, k);
       blocks.push(
-        level === 2 ? <h2 key={k}>{content}</h2> : level === 3 ? <h3 key={k}>{content}</h3> : <h4 key={k}>{content}</h4>,
+        level === 2 ? (
+          <h2 key={k} id={id}>
+            {content}
+          </h2>
+        ) : level === 3 ? (
+          <h3 key={k} id={id}>
+            {content}
+          </h3>
+        ) : (
+          <h4 key={k} id={id}>
+            {content}
+          </h4>
+        ),
       );
       i++;
       continue;
