@@ -50,6 +50,8 @@ jobs:
         with:
           sparse-checkout: |
             scripts/mirror-downloads.mjs
+            scripts/release-notes.mjs
+            docs/RELEASE_NOTES.md
             src-tauri/tauri.conf.json
             frontend/.nvmrc
           sparse-checkout-cone-mode: false
@@ -89,7 +91,14 @@ jobs:
         run: |
           set -euo pipefail
           gh release download "$TAG" --dir bundles --clobber
-          gh release view "$TAG" --json body --jq .body > notes.md
+          # The public notes are the hand-written user notes for this version, never
+          # the private release body (developer commit text, links into this repo).
+          # A tag cut before the notes existed has no script: use a generic line.
+          if [ -f scripts/release-notes.mjs ]; then
+            node scripts/release-notes.mjs "$TAG" > notes.md
+          else
+            echo "Bug fixes and improvements." > notes.md
+          fi
 
       # Verifies every installer against the release's SHA256SUMS, renames the
       # bundles to the stable names the landing page links to, points latest.json
