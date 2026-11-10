@@ -1,0 +1,137 @@
+# JarvOS release notes
+
+What changed in each version of JarvOS, newest first. Each download on the public download page carries its entry.
+
+## 1.5.0 (2026-11-07)
+
+### New
+
+- Settings opens the user guide, the skill reference and the third-party licenses inside the app.
+
+## 1.4.1 (2026-11-06)
+
+### Fixed
+
+- About and **Copy diagnostics** show the real version number.
+- **Report an issue** and the EULA link in About open pages that work.
+- Security improvements.
+
+## 1.4.0 (2026-11-05)
+
+### New
+
+- Rewrite selected text: select text anywhere, press your hotkey, and the on-device model rewrites it in place. Off by default; switch it on under **Settings → Activation**.
+- "Remember …" and "Remind me …" can save a note to your SignalForge inbox. Optional, with your own SignalForge API key; nothing is sent unless you set it up.
+
+## 1.3.1 (2026-10-05)
+
+### Fixed
+
+- The installers include the speech models, so JarvOS can hear you right after installing, without going online.
+- The wake word responds.
+
+## 1.3.0 (2026-10-01)
+
+### Fixed
+
+- Long text wraps instead of being cut off.
+- JarvOS finds new versions on the public download page.
+- The jarvos.app header fits a small phone screen, and a missing page shows a proper "not found" page.
+
+### Improved
+
+- Security improvements on jarvos.app.
+
+## 1.2.9 (2026-09-22)
+
+### Fixed
+
+- Links on jarvos.app point to the public download page.
+
+## 1.2.8 (2026-09-22)
+
+### Changes
+
+- First version on the public download page. The macOS download is for Macs with Apple silicon.
+
+## 1.2.7 (2026-09-22)
+
+### Fixed
+
+- Automatic updates can be verified and installed.
+
+## 1.2.6 (2026-09-22)
+
+### Changes
+
+- Behind-the-scenes improvements; nothing changes for you.
+
+## 1.2.5 (2026-09-22)
+
+### Changes
+
+- Behind-the-scenes improvements; nothing changes for you.
+
+## 1.2.4 (2026-09-22)
+
+### Changes
+
+- Behind-the-scenes improvements; nothing changes for you.
+
+## 1.2.3 (2026-09-22)
+
+### Changes
+
+- Behind-the-scenes improvements to updates.
+
+## 1.2.2 (2026-09-22)
+
+### Changes
+
+- Behind-the-scenes improvements; nothing changes for you.
+
+## 1.2.1 (2026-09-22)
+
+### Changes
+
+- Behind-the-scenes improvements; nothing changes for you.
+
+## 1.2.0 (2026-09-21)
+
+### Improved
+
+- Without a microphone, JarvOS keeps running in a limited mode instead of failing.
+- The macOS build is notarized.
+- JarvOS has its website at jarvos.app.
+
+## 1.1.3 (2026-09-19)
+
+### Changes
+
+- Behind-the-scenes improvements; nothing changes for you.
+
+## 1.1.2 (2026-09-19)
+
+### Changes
+
+- Behind-the-scenes improvements; nothing changes for you.
+
+## 1.1.1 (2026-09-19)
+
+### Changes
+
+- Behind-the-scenes improvements; nothing changes for you.
+
+## 1.1.0 (2026-08-06)
+
+### Improved
+
+- More reliable voice input and replies.
+
+## 1.0.0 (2026-07-06)
+
+### New
+
+- First version. JarvOS is a voice assistant that runs on your machine: no cloud, no account, no history log.
+- Summon it with the wake word or a hotkey from anywhere; the orb shows what it is doing.
+- Permission modes decide which apps and links it may open and whether it may run scripts.

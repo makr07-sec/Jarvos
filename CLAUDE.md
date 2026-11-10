@@ -46,6 +46,14 @@ npm run typecheck && npm test && npm run e2e
 Push to `main` → `release.yml` (semantic-release) tags `vX.Y.Z` + CHANGELOG + GitHub Release.
 The tag triggers `desktop-release.yml` (Tauri bundles). See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
+**User release notes** live in `docs/RELEASE_NOTES.md`, written by hand: one entry per
+released version (the number this PR releases, which the squash title's type decides — the
+user-changelog script prints it; today's date), plain words, nothing internal (no security
+specifics, repo files, private links or issue numbers). `dl-publish.yml` publishes the tag's
+entry (`scripts/release-notes.mjs`) as the public download notes; the root `CHANGELOG.md` is
+semantic-release's developer log and never reaches users. Check with the user-changelog skill
+before every PR.
+
 ## Conventions
 
 - **Text is never cut off.** No `text-overflow: ellipsis`, `nowrap` or clipping on anything a
