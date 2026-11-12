@@ -5,7 +5,8 @@
 import type { ActionType, Config, Intent, IntentStep, Skill } from "../types";
 import { ollamaChat } from "../platform/platform";
 import { MAX_PLAN_STEPS } from "./intent";
-import { clockLine, intentRules } from "./prompt";
+import { clockLine, intentRules, replyLanguageLine } from "./prompt";
+import type { VoiceLang } from "../i18n/voice";
 
 const ACTION_TYPE_SCHEMA = { type: ["string", "null"], enum: ["launch_app", "open_url", "run_script", null] };
 const PARAMS_SCHEMA = { type: "object", additionalProperties: { type: "string" } };
@@ -41,10 +42,10 @@ const INTENT_SCHEMA = {
   required: ["kind", "skill_id", "action_type", "target", "params", "steps", "confidence", "speech", "question"],
 } as const;
 
-function systemPrompt(skills: Skill[], now: Date): string {
-  // The clock goes last, so the part before it stays the same between
-  // requests and the local model can reuse its prompt cache.
-  return [intentRules(skills, "local"), "", clockLine(now)].join("\n");
+function systemPrompt(skills: Skill[], now: Date, lang: VoiceLang): string {
+  // The clock and the language go last, so the part before them stays the
+  // same between requests and the local model can reuse its prompt cache.
+  return [intentRules(skills, "local"), "", clockLine(now), replyLanguageLine(lang)].join("\n");
 }
 
 interface OllamaChatResponse {
@@ -112,12 +113,13 @@ export async function resolveIntent(
   config: Config,
   context?: ClarifyContext,
   now: Date = new Date(),
+  lang: VoiceLang = "en",
 ): Promise<Intent> {
   if (!config.model_id) {
     throw new Error("No local model selected — pick one in Settings → Model.");
   }
   const messages: { role: string; content: string }[] = [
-    { role: "system", content: systemPrompt(skills, now) },
+    { role: "system", content: systemPrompt(skills, now, lang) },
   ];
   if (context) {
     messages.push(

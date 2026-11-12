@@ -16,6 +16,7 @@
 // `resource_dir()/whisper/`. Nothing is downloaded at runtime. See docs/STT.md.
 
 use serde::Serialize;
+use serde_json::Value;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -30,15 +31,30 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const MODEL_ENV: &str = "JARVOS_WHISPER_MODEL";
 const BINARY_ENV: &str = "JARVOS_WHISPER_BIN";
 const RESOURCE_SUBDIR: &str = "whisper";
-/// The model the release workflow bundles (scripts/fetch-speech-models.mjs).
-/// Base-size English model, 5-bit quantized: base.en accuracy at less than
-/// half its size — docs/STT.md has the comparison behind the choice.
+/// The English model the release workflow bundles
+/// (scripts/fetch-speech-models.mjs). Base-size, 5-bit quantized: base.en
+/// accuracy at less than half its size — docs/STT.md has the comparison.
 const BUNDLED_MODEL: &str = "ggml-base.en-q5_1.bin";
+/// The multilingual model bundled next to it, for German and for English +
+/// German detected per command. docs/STT.md has the measurement behind base:
+/// small is clearly more accurate in German but about three times slower.
+const MULTILINGUAL_MODEL: &str = "ggml-base-q5_1.bin";
+/// Not bundled: put it into the same folder by hand for better German at the
+/// cost of speed (docs/STT.md); it then wins over the bundled one.
+const ACCURATE_MULTILINGUAL_MODEL: &str = "ggml-small-q5_1.bin";
 /// The file name docs/STT.md told people to install by hand before the
 /// installer bundled a model. Still honoured, after the bundled one.
 const MANUAL_MODEL: &str = "ggml-base.en.bin";
-/// Model files looked for in the resource dir, in order.
-const MODEL_FILENAMES: &[&str] = &[BUNDLED_MODEL, MANUAL_MODEL];
+/// Model files for English, in order: the English model is the most accurate
+/// there; the multilingual one also works.
+const MODEL_FILENAMES: &[&str] = &[BUNDLED_MODEL, MANUAL_MODEL, MULTILINGUAL_MODEL];
+/// Model files for every other language and for "auto": multilingual only.
+const MULTILINGUAL_FILENAMES: &[&str] = &[ACCURATE_MULTILINGUAL_MODEL, MULTILINGUAL_MODEL];
+/// The languages "auto" chooses between. Anything else whisper thinks it
+/// heard (a short Swiss German command can read as Dutch or Afrikaans) is
+/// transcribed again as `AUTO_FALLBACK`.
+const AUTO_LANGUAGES: &[&str] = &["en", "de"];
+const AUTO_FALLBACK: &str = "de";
 
 #[derive(Serialize, Clone)]
 pub struct SttStatus {
@@ -84,13 +100,30 @@ fn find_binary(app: &AppHandle) -> Option<PathBuf> {
     resolve_path(env::var(BINARY_ENV).ok(), resource_whisper_dir(app).as_deref(), &[sidecar_name()])
 }
 
-fn find_model(app: &AppHandle) -> Option<PathBuf> {
-    resolve_path(env::var(MODEL_ENV).ok(), resource_whisper_dir(app).as_deref(), MODEL_FILENAMES)
+/// The model for `lang` ("en", "de", "auto", ...): an English-only model can
+/// only do English.
+fn find_model(app: &AppHandle, lang: &str) -> Option<PathBuf> {
+    let names = if is_english(lang) { MODEL_FILENAMES } else { MULTILINGUAL_FILENAMES };
+    resolve_path(env::var(MODEL_ENV).ok(), resource_whisper_dir(app).as_deref(), names)
+}
+
+fn is_english(lang: &str) -> bool {
+    let lang = lang.trim();
+    lang.is_empty() || lang.eq_ignore_ascii_case("en") || lang.to_ascii_lowercase().starts_with("en-")
+}
+
+/// whisper.cpp's code for a setting: "de-CH" → "de", "" → "en".
+fn whisper_lang(lang: &str) -> String {
+    let lang = lang.trim().to_ascii_lowercase();
+    if lang.is_empty() {
+        return "en".into();
+    }
+    lang.split(['-', '_']).next().unwrap_or("en").to_string()
 }
 
 fn status(app: &AppHandle) -> SttStatus {
     let bin = find_binary(app);
-    let model = find_model(app);
+    let model = find_model(app, "en").or_else(|| find_model(app, "auto"));
     if bin.is_some() && model.is_some() {
         return SttStatus {
             available: true,
@@ -151,6 +184,33 @@ fn parse_transcript(stdout: &str) -> String {
         .join(" ")
 }
 
+/// What `stt_transcribe` returns: the text and the language it was heard in.
+#[derive(Serialize, Debug, PartialEq, Eq)]
+pub struct Transcript {
+    pub text: String,
+    /// "de", "en", ...: what whisper detected, or the language it was told.
+    pub language: Option<String>,
+}
+
+/// whisper-cli's `-oj` file: the segments' text and the detected language.
+fn parse_json_transcript(json: &str) -> Option<Transcript> {
+    let v: Value = serde_json::from_str(json).ok()?;
+    let text = v
+        .get("transcription")?
+        .as_array()?
+        .iter()
+        .filter_map(|seg| seg.get("text").and_then(Value::as_str))
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let language = v
+        .pointer("/result/language")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    Some(Transcript { text, language })
+}
+
 fn temp_wav_path() -> PathBuf {
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -159,9 +219,12 @@ fn temp_wav_path() -> PathBuf {
     env::temp_dir().join(format!("jarvos-stt-{}-{nanos}.wav", std::process::id()))
 }
 
-fn run_whisper_cli(bin: &Path, model: &Path, wav_path: &Path, lang: &str) -> Result<String, String> {
-    let lang = lang.trim();
-    let lang_arg = if lang.is_empty() { "auto" } else { lang };
+/// One whisper-cli run with `-l lang_arg` ("auto" lets it detect). The JSON
+/// file it writes next to the audio carries the detected language; it is
+/// deleted right after, like the audio.
+fn run_whisper_cli(bin: &Path, model: &Path, wav_path: &Path, lang_arg: &str) -> Result<Transcript, String> {
+    let prefix = wav_path.with_extension("");
+    let json_path = prefix.with_extension("json");
     let mut cmd = Command::new(bin);
     cmd.arg("-m")
         .arg(model)
@@ -170,13 +233,17 @@ fn run_whisper_cli(bin: &Path, model: &Path, wav_path: &Path, lang: &str) -> Res
         .arg("-l")
         .arg(lang_arg)
         .arg("-nt")
-        .arg("-np");
+        .arg("-np")
+        .arg("-oj")
+        .arg("-of")
+        .arg(&prefix);
     #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
 
-    let output = cmd
-        .output()
-        .map_err(|e| format!("Local speech recognizer failed to start: {e}"))?;
+    let output = cmd.output();
+    let json = fs::read_to_string(&json_path).ok();
+    let _ = fs::remove_file(&json_path);
+    let output = output.map_err(|e| format!("Local speech recognizer failed to start: {e}"))?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         return Err(format!(
@@ -184,7 +251,44 @@ fn run_whisper_cli(bin: &Path, model: &Path, wav_path: &Path, lang: &str) -> Res
             stderr.trim()
         ));
     }
-    Ok(parse_transcript(&String::from_utf8_lossy(&output.stdout)))
+    let told = (lang_arg != "auto").then(|| lang_arg.to_string());
+    Ok(match json.as_deref().and_then(parse_json_transcript) {
+        Some(mut t) => {
+            if t.language.is_none() {
+                t.language = told;
+            }
+            t
+        }
+        // An older CLI without -oj: the plain text, and the language it was told.
+        None => Transcript {
+            text: parse_transcript(&String::from_utf8_lossy(&output.stdout)),
+            language: told,
+        },
+    })
+}
+
+/// "auto" with a multilingual model: detect, and transcribe again in
+/// `AUTO_FALLBACK` when the detected language is neither English nor German.
+fn transcribe(bin: &Path, model: &Path, wav_path: &Path, lang: &str) -> Result<Transcript, String> {
+    if lang.trim() != "auto" {
+        return run_whisper_cli(bin, model, wav_path, &whisper_lang(lang));
+    }
+    let first = run_whisper_cli(bin, model, wav_path, "auto")?;
+    if needs_fallback(&first) {
+        run_whisper_cli(bin, model, wav_path, AUTO_FALLBACK)
+    } else {
+        Ok(first)
+    }
+}
+
+/// Only a language whisper reported that is neither English nor German; no
+/// reported language (an older CLI, an unreadable JSON file) keeps the text.
+fn needs_fallback(first: &Transcript) -> bool {
+    !first.text.is_empty()
+        && first
+            .language
+            .as_deref()
+            .is_some_and(|l| !AUTO_LANGUAGES.contains(&l))
 }
 
 /// `pcm` is little-endian 16-bit mono samples already resampled to
@@ -193,11 +297,18 @@ fn run_whisper_cli(bin: &Path, model: &Path, wav_path: &Path, lang: &str) -> Res
 /// immediately after, win or lose, so no utterance audio survives a
 /// transcription (spec §11: no persisted transcript/history).
 #[tauri::command]
-pub async fn stt_transcribe(app: AppHandle, pcm: Vec<u8>, sample_rate: u32, lang: String) -> Result<String, String> {
+pub async fn stt_transcribe(app: AppHandle, pcm: Vec<u8>, sample_rate: u32, lang: String) -> Result<Transcript, String> {
     let bin = find_binary(&app).ok_or_else(|| "Local speech recognizer isn't installed.".to_string())?;
-    let model = find_model(&app).ok_or_else(|| "Local speech recognizer model isn't installed.".to_string())?;
+    // Without the multilingual model (an older install) everything is English.
+    let (model, lang) = match find_model(&app, &lang) {
+        Some(m) => (m, lang),
+        None => (
+            find_model(&app, "en").ok_or_else(|| "Local speech recognizer model isn't installed.".to_string())?,
+            "en".to_string(),
+        ),
+    };
     if pcm.is_empty() {
-        return Ok(String::new());
+        return Ok(Transcript { text: String::new(), language: None });
     }
 
     let wav_path = temp_wav_path();
@@ -206,7 +317,7 @@ pub async fn stt_transcribe(app: AppHandle, pcm: Vec<u8>, sample_rate: u32, lang
     // transcription (a few seconds on CPU for a short utterance). Acceptable
     // for a single-user desktop app whose voice pipeline is inherently
     // one-interaction-at-a-time; revisit (e.g. tokio::process) if that changes.
-    let result = run_whisper_cli(&bin, &model, &wav_path, &lang);
+    let result = transcribe(&bin, &model, &wav_path, &lang);
     let _ = fs::remove_file(&wav_path);
     result
 }
@@ -279,6 +390,53 @@ mod tests {
     }
 
     #[test]
+    fn english_prefers_the_english_model_other_languages_need_the_multilingual_one() {
+        let dir = temp_dir();
+        fs::write(dir.join(BUNDLED_MODEL), b"x").unwrap();
+        assert_eq!(resolve_path(None, Some(&dir), MULTILINGUAL_FILENAMES), None);
+        let multi = dir.join(MULTILINGUAL_MODEL);
+        fs::write(&multi, b"x").unwrap();
+        assert_eq!(resolve_path(None, Some(&dir), MODEL_FILENAMES), Some(dir.join(BUNDLED_MODEL)));
+        assert_eq!(resolve_path(None, Some(&dir), MULTILINGUAL_FILENAMES), Some(multi));
+        // A small model put there by hand wins for German.
+        let small = dir.join(ACCURATE_MULTILINGUAL_MODEL);
+        fs::write(&small, b"x").unwrap();
+        assert_eq!(resolve_path(None, Some(&dir), MULTILINGUAL_FILENAMES), Some(small));
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn language_codes_for_whisper() {
+        assert!(is_english("en") && is_english("EN-gb") && is_english(""));
+        assert!(!is_english("de") && !is_english("auto"));
+        assert_eq!(whisper_lang("de-CH"), "de");
+        assert_eq!(whisper_lang(" FR "), "fr");
+        assert_eq!(whisper_lang(""), "en");
+    }
+
+    #[test]
+    fn auto_falls_back_only_for_a_reported_other_language() {
+        let t = |text: &str, lang: Option<&str>| Transcript { text: text.into(), language: lang.map(String::from) };
+        assert!(needs_fallback(&t("Öffne mal de Editor", Some("nl"))));
+        assert!(!needs_fallback(&t("open notepad", Some("en"))));
+        assert!(!needs_fallback(&t("öffne den Editor", Some("de"))));
+        assert!(!needs_fallback(&t("open notepad", None)));
+        assert!(!needs_fallback(&t("", Some("nl"))));
+    }
+
+    #[test]
+    fn json_transcript_carries_the_detected_language() {
+        let json = r#"{"result":{"language":"de"},"transcription":[{"text":" Öffne den Editor."},{"text":"  "},{"text":" Bitte."}]}"#;
+        assert_eq!(
+            parse_json_transcript(json),
+            Some(Transcript { text: "Öffne den Editor. Bitte.".into(), language: Some("de".into()) })
+        );
+        let no_lang = r#"{"transcription":[]}"#;
+        assert_eq!(parse_json_transcript(no_lang), Some(Transcript { text: String::new(), language: None }));
+        assert_eq!(parse_json_transcript("not json"), None);
+    }
+
+    #[test]
     fn write_wav_pcm16_mono_header_is_well_formed() {
         let dir = temp_dir();
         let path = dir.join("out.wav");
@@ -314,7 +472,7 @@ mod tests {
         let model = resolve_path(None, Some(&dir), MODEL_FILENAMES).expect("model fetched");
         assert!(model.ends_with(BUNDLED_MODEL), "picked {}", model.display());
         let wav = PathBuf::from(env::var("JARVOS_STT_TEST_WAV").expect("set JARVOS_STT_TEST_WAV"));
-        let text = run_whisper_cli(&bin, &model, &wav, "en").expect("whisper-cli transcribes");
+        let text = run_whisper_cli(&bin, &model, &wav, "en").expect("whisper-cli transcribes").text;
         eprintln!("transcript: {text:?}");
         if let Ok(expected) = env::var("JARVOS_STT_TEST_EXPECT") {
             let norm = |s: &str| {

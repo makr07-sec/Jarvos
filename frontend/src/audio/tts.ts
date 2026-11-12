@@ -52,14 +52,26 @@ export function hasOfflineVoice(): boolean {
 
 // ---------- tier 1: platform speech synthesizer ----------
 
+type VoiceLike = Pick<SpeechSynthesisVoice, "name" | "lang">;
+
+/** The chosen voice when it speaks the reply's language ("de-CH" → any
+ *  "de-*"), else the first voice that does, else the chosen voice, else any.
+ *  So a German reply gets a German voice even if an English one is chosen. */
+export function pickVoice<V extends VoiceLike>(voices: V[], chosenName: string, lang: string): V | undefined {
+  const base = lang.toLowerCase().split(/[-_]/)[0];
+  const speaks = (v: V) => base !== "" && v.lang.toLowerCase().split(/[-_]/)[0] === base;
+  const chosen = voices.find((v) => v.name === chosenName);
+  if (chosen && (base === "" || speaks(chosen))) return chosen;
+  return voices.find(speaks) ?? chosen ?? voices[0];
+}
+
 function speakOs(text: string, voiceName: string, lang: string): TtsPlayback {
   const localVoices = listVoices();
   const synth = window.speechSynthesis;
   synth.cancel();
   const utter = new SpeechSynthesisUtterance(text);
   if (lang) utter.lang = lang;
-  const voice = localVoices.find((v) => v.name === voiceName) ?? localVoices[0];
-  utter.voice = voice;
+  utter.voice = pickVoice(localVoices, voiceName, lang) ?? null;
 
   let level = 0;
   const decay = setInterval(() => {
@@ -252,8 +264,14 @@ export function ttsEngineLabel(): string {
 
 export function speak(text: string, voiceName: string, lang: string): TtsPlayback {
   if (!text.trim()) return SILENT_PLAYBACK;
-  if (ttsAvailable() && hasOfflineVoice()) return speakOs(text, voiceName, lang);
-  if (local.available) return speakLocal(text);
+  // A German reply read by an English voice is hard to follow: without a
+  // German voice it is shown, not spoken. The bundled Piper voice is English.
+  const german = lang.toLowerCase().startsWith("de");
+  if (ttsAvailable() && hasOfflineVoice()) {
+    if (german && !listVoices().some((v) => v.lang.toLowerCase().startsWith("de"))) return SILENT_PLAYBACK;
+    return speakOs(text, voiceName, lang);
+  }
+  if (local.available && !german) return speakLocal(text);
   // No offline OS voice and no local fallback installed — refuse rather than
   // let the browser fall back to a default (possibly networked) voice
   // outside our control.

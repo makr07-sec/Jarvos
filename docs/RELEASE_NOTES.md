@@ -2,6 +2,14 @@
 
 What changed in each version of JarvOS, newest first. Each download on the public download page carries its entry.
 
+## 1.8.0 (2026-11-12)
+
+### New
+
+- JarvOS speaks German. Under **Settings → Audio & Voice → Language** pick *Deutsch*, or *English + Deutsch*: then JarvOS hears which language you speak and answers in the same one, for every command anew. German replies use a German Windows voice if one is installed.
+- "Ja", "klar", "nein" and "lieber nicht" work as answers when JarvOS asks.
+- The installer now includes a speech model for German, so it is about 60 MB larger.
+
 ## 1.7.0 (2026-11-12)
 
 ### New

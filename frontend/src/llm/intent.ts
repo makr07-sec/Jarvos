@@ -11,6 +11,7 @@ import type {
   Skill,
 } from "../types";
 import { BUILTIN_PLACEHOLDERS } from "../types";
+import { voiceText, type VoiceLang, type VoiceText } from "../i18n/voice";
 
 /** Below this the assistant clarifies instead of guessing (§8.2). */
 export const CONFIDENCE_THRESHOLD = 0.6;
@@ -66,8 +67,8 @@ export function isoDate(now: Date): string {
   return `${y}-${m}-${d}`;
 }
 
-function defaultSpeech(actionType: ActionType, name: string): string {
-  return actionType === "run_script" ? `Running ${name}.` : `Opening ${name}.`;
+function defaultSpeech(actionType: ActionType, name: string, t: VoiceText): string {
+  return actionType === "run_script" ? t.running(name) : t.opening(name);
 }
 
 type StepResult =
@@ -83,8 +84,6 @@ type StepResult =
     }
   | { kind: "clarify"; question: string }
   | { kind: "error"; message: string };
-
-const NOT_KNOWN = "I don't know how to do that.";
 
 /** "1,000" / "1'000" / "1 000" → 1000, "2,5" → 2.5, "1.5" → 1.5; anything
  *  else → null, so JarvOS asks instead of running with a wrong number. */
@@ -106,6 +105,7 @@ export function parseSpokenNumber(raw: string): number | null {
 function paramValues(
   skill: Skill,
   params: Record<string, string>,
+  t: VoiceText,
 ): { values: Record<string, string> } | { question: string } {
   const values: Record<string, string> = {};
   const missing: string[] = [];
@@ -118,29 +118,35 @@ function paramValues(
     }
     if (p.type === "number") {
       const n = parseSpokenNumber(raw);
-      if (n === null) return { question: `What number should I use for ${p.name}?` };
+      if (n === null) return { question: t.whatNumber(p.name) };
       values[p.name] = String(n);
       continue;
     }
     values[p.name] = raw;
   }
   if (missing.length > 0) {
-    return { question: `What should I use for ${missing.join(" and ")}?` };
+    return { question: t.whatValue(missing) };
   }
   return { values };
 }
 
-function decideSkillStep(ref: string, params: Record<string, string>, skills: Skill[], config: Config): StepResult {
+function decideSkillStep(
+  ref: string,
+  params: Record<string, string>,
+  skills: Skill[],
+  config: Config,
+  t: VoiceText,
+): StepResult {
   const matches = matchSkills(ref, skills);
-  if (matches.length === 0) return { kind: "error", message: NOT_KNOWN };
+  if (matches.length === 0) return { kind: "error", message: t.notKnown };
   if (matches.length > 1) {
-    return { kind: "clarify", question: `Which one — ${matches.map((s) => s.name).join(" or ")}?` };
+    return { kind: "clarify", question: t.whichOne(matches.map((s) => s.name)) };
   }
   const skill = matches[0];
   if (skill.action_type === "run_script" && config.script_policy === "off") {
-    return { kind: "error", message: "Scripts are turned off in Settings." };
+    return { kind: "error", message: t.scriptsOff };
   }
-  const filled = paramValues(skill, params);
+  const filled = paramValues(skill, params, t);
   if ("question" in filled) return { kind: "clarify", question: filled.question };
   return {
     kind: "ready",
@@ -151,82 +157,86 @@ function decideSkillStep(ref: string, params: Record<string, string>, skills: Sk
       target: fillTemplate(skill.target, filled.values, skill.action_type),
       skill,
     },
-    confirm: skill.requires_confirmation ? `Should I go ahead — ${skill.name}?` : null,
+    confirm: skill.requires_confirmation ? t.confirmSkill(skill.name) : null,
     warning: null,
     quiet: skill.quiet,
     label: skill.name,
   };
 }
 
-function decideAdhocStep(actionType: ActionType | null, target: string | null, config: Config): StepResult {
+function decideAdhocStep(
+  actionType: ActionType | null,
+  target: string | null,
+  config: Config,
+  t: VoiceText,
+): StepResult {
   // A concrete action that is not in the registry.
-  if (!actionType || !target) return { kind: "error", message: NOT_KNOWN };
+  if (!actionType || !target) return { kind: "error", message: t.notKnown };
   const action: PendingAction = { action_type: actionType, template: target, values: {}, target, skill: null };
   if (actionType === "run_script") {
     // §8.3: registered_only means no free-form shell from voice, ever.
     if (config.script_policy === "off") {
-      return { kind: "error", message: "Scripts are turned off in Settings." };
+      return { kind: "error", message: t.scriptsOff };
     }
     if (config.script_policy === "registered_only") {
-      return { kind: "error", message: "I only run scripts you've registered in Settings." };
+      return { kind: "error", message: t.onlyRegisteredScripts };
     }
     return {
       kind: "ready",
       action,
-      confirm: "That script isn't registered. Run it anyway?",
-      warning: `“${target}” is a script you haven't registered.`,
+      confirm: t.unregisteredScriptConfirm,
+      warning: t.unregisteredScriptWarning(target),
       quiet: false,
       label: target,
     };
   }
   // launch_app / open_url outside the allowlist.
   if (config.allowlist_mode === "strict") {
-    return { kind: "error", message: "That's not on your allowlist." };
+    return { kind: "error", message: t.notOnAllowlist };
   }
   return {
     kind: "ready",
     action,
-    confirm: `“${target}” isn't on your allowlist. Open it anyway?`,
-    warning: `“${target}” isn't on your allowlist.`,
+    confirm: t.notOnAllowlistConfirm(target),
+    warning: t.notOnAllowlistWarning(target),
     quiet: false,
     label: target,
   };
 }
 
-function decideStep(step: IntentStep, skills: Skill[], config: Config): StepResult {
+function decideStep(step: IntentStep, skills: Skill[], config: Config, t: VoiceText): StepResult {
   return step.skill_id
-    ? decideSkillStep(step.skill_id, step.params, skills, config)
-    : decideAdhocStep(step.action_type, step.target, config);
+    ? decideSkillStep(step.skill_id, step.params, skills, config, t)
+    : decideAdhocStep(step.action_type, step.target, config, t);
 }
 
-/** Time or date, answered from the clock, never from the model. The replies
- *  are English for now, so the date is too (24-hour clock). */
-function answerInfo(topic: string, now: Date): IntentDecision {
-  const locale = "en-GB";
+/** Time or date, answered from the clock, never from the model, in the
+ *  language of the request (24-hour clock). */
+function answerInfo(topic: string, now: Date, t: VoiceText): IntentDecision {
   if (topic === "time") {
-    const time = now.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" });
-    return { type: "answer", speech: `It's ${time}.` };
+    const time = now.toLocaleTimeString(t.locale, { hour: "numeric", minute: "2-digit" });
+    return { type: "answer", speech: t.time(time) };
   }
   if (topic === "date") {
-    const date = now.toLocaleDateString(locale, {
+    const date = now.toLocaleDateString(t.locale, {
       weekday: "long",
       day: "numeric",
       month: "long",
       year: "numeric",
     });
-    return { type: "answer", speech: `Today is ${date}.` };
+    return { type: "answer", speech: t.date(date) };
   }
-  return { type: "error", message: NOT_KNOWN };
+  return { type: "error", message: t.notKnown };
 }
 
 /** Combine checked steps into one decision: one confirmation covers the whole
  *  request, so a plan never stops half-way to ask. */
-function combine(results: StepResult[], modelSpeech: string): IntentDecision {
+function combine(results: StepResult[], modelSpeech: string, t: VoiceText): IntentDecision {
   const many = results.length > 1;
   for (let i = 0; i < results.length; i++) {
     const r = results[i];
     if (r.kind === "error") {
-      return { type: "error", message: many ? `Step ${i + 1}: ${r.message}` : r.message };
+      return { type: "error", message: many ? t.step(i + 1, r.message) : r.message };
     }
     if (r.kind === "clarify") return { type: "clarify", question: r.question };
   }
@@ -234,9 +244,7 @@ function combine(results: StepResult[], modelSpeech: string): IntentDecision {
   const steps = ready.map((r) => r.action);
   const labels = ready.map((r) => r.label);
   const allQuiet = ready.every((r) => r.quiet);
-  const fallback = many
-    ? `On it: ${labels.join(", then ")}.`
-    : defaultSpeech(steps[0].action_type, labels[0]);
+  const fallback = many ? t.onIt(labels) : defaultSpeech(steps[0].action_type, labels[0], t);
   const speech = allQuiet ? "" : modelSpeech.trim() || fallback;
 
   const confirming = ready.filter((r) => r.confirm !== null);
@@ -244,75 +252,96 @@ function combine(results: StepResult[], modelSpeech: string): IntentDecision {
   // A plan asks once, but still says why an unregistered step needs the yes.
   const warnings = ready.map((r) => r.warning).filter((w): w is string => w !== null);
   const question = many
-    ? [...warnings, `Should I go ahead with all ${ready.length}: ${labels.join(", then ")}?`].join(" ")
+    ? [...warnings, t.goAheadAll(ready.length, labels)].join(" ")
     : (confirming[0].confirm as string);
   return { type: "confirm", question, steps, speech };
 }
 
-/** The §8.2/§8.3 branch: confidence + match count + permission policy. */
-export function decide(intent: Intent, skills: Skill[], config: Config, now: Date = new Date()): IntentDecision {
+/** The §8.2/§8.3 branch: confidence + match count + permission policy.
+ *  `lang` is the language of the request: JarvOS's own lines follow it. */
+export function decide(
+  intent: Intent,
+  skills: Skill[],
+  config: Config,
+  now: Date = new Date(),
+  lang: VoiceLang = "en",
+): IntentDecision {
+  const t = voiceText(lang);
   if (intent.kind === "none") {
-    return { type: "error", message: NOT_KNOWN };
+    return { type: "error", message: t.notKnown };
   }
   if (intent.kind === "clarify") {
     return {
       type: "clarify",
-      question: intent.question?.trim() || "Could you say that another way?",
+      question: intent.question?.trim() || t.sayAnotherWay,
     };
   }
   if (intent.confidence < CONFIDENCE_THRESHOLD) {
     return {
       type: "clarify",
-      question: intent.question?.trim() || "I'm not sure I understood — could you rephrase?",
+      question: intent.question?.trim() || t.notSure,
     };
   }
 
   if (intent.kind === "note") {
     const text = (intent.params.text ?? "").trim();
     if (!text) {
-      return { type: "clarify", question: "What should I remember?" };
+      return { type: "clarify", question: t.whatRemember };
     }
     // Fixed line, not the model's: a note is all that gets saved, so the
     // reply must not promise a reminder or a time.
-    return { type: "note", text, speech: "Saved to your inbox." };
+    return { type: "note", text, speech: t.savedToInbox };
   }
 
   if (intent.kind === "info") {
-    return answerInfo((intent.params.topic ?? "").trim().toLowerCase(), now);
+    return answerInfo((intent.params.topic ?? "").trim().toLowerCase(), now, t);
   }
 
   if (intent.kind === "answer") {
     // A spoken answer to a question (Claude only). It runs nothing.
     const speech = intent.speech.trim();
-    return speech ? { type: "answer", speech } : { type: "error", message: NOT_KNOWN };
+    return speech ? { type: "answer", speech } : { type: "error", message: t.notKnown };
   }
 
   if (intent.kind === "skill") {
-    return combine([decideSkillStep(intent.skill_id ?? "", intent.params, skills, config)], intent.speech);
+    return combine([decideSkillStep(intent.skill_id ?? "", intent.params, skills, config, t)], intent.speech, t);
   }
 
   if (intent.kind === "plan") {
-    if (intent.steps.length === 0) return { type: "error", message: NOT_KNOWN };
+    if (intent.steps.length === 0) return { type: "error", message: t.notKnown };
     if (intent.steps.length > MAX_PLAN_STEPS) {
-      return {
-        type: "error",
-        message: `That's more than ${MAX_PLAN_STEPS} steps at once. Ask for fewer.`,
-      };
+      return { type: "error", message: t.tooManySteps(MAX_PLAN_STEPS) };
     }
     return combine(
-      intent.steps.map((s) => decideStep(s, skills, config)),
+      intent.steps.map((s) => decideStep(s, skills, config, t)),
       intent.speech,
+      t,
     );
   }
 
   // kind === "adhoc"
-  return combine([decideAdhocStep(intent.action_type, intent.target, config)], intent.speech);
+  return combine([decideAdhocStep(intent.action_type, intent.target, config, t)], intent.speech, t);
 }
 
-/** Voice yes/no for the hands-free confirmation loop (§6.4). */
+// A word ends at a space or the end ("\b" doesn't work after "ö").
+const YES =
+  /^(yes|yeah|yep|sure|ok|okay|go ahead|do it|confirm|please do|ja|jawohl|jawoll|jo|klar|genau|gerne|sicher|mach es|mach das|mach schon|mach mal|los)(?=\s|$)/;
+const NO =
+  /^(no|nope|nah|cancel|stop|don't|do not|never mind|nevermind|nein|nei|nö|ne|nicht|lieber nicht|abbrechen|stopp|halt|vergiss es)(?=\s|$)/;
+/** "mach das nicht", "ja nicht", "okay, don't": a negation anywhere means no. */
+const NEGATED = /(^|\s)(nicht|not|don't|dont)(\s|$)/;
+
+/** Voice yes/no for the hands-free confirmation loop (§6.4), in English or
+ *  German, whatever the request was in. When in doubt it's no: that only
+ *  cancels. */
 export function parseConfirmation(text: string): "yes" | "no" | null {
-  const t = text.trim().toLowerCase().replace(/[.,!?]/g, "");
-  if (/^(yes|yeah|yep|sure|ok|okay|go ahead|do it|confirm|please do)\b/.test(t)) return "yes";
-  if (/^(no|nope|nah|cancel|stop|don't|do not|never mind|nevermind)\b/.test(t)) return "no";
+  const t = text
+    .trim()
+    .toLowerCase()
+    .replace(/[.,!?;:…—–"„“”]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (NO.test(t) || NEGATED.test(t)) return "no";
+  if (YES.test(t)) return "yes";
   return null;
 }

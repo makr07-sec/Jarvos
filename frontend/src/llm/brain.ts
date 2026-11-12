@@ -7,6 +7,7 @@ import type { Config, Intent, Skill } from "../types";
 import { CONFIDENCE_THRESHOLD } from "./intent";
 import { resolveIntent, type ClarifyContext } from "./ollama";
 import { resolveIntentClaude } from "./claude";
+import type { VoiceLang } from "../i18n/voice";
 
 /** The local answer isn't one JarvOS can act on. */
 export function needsClaude(intent: Intent): boolean {
@@ -24,16 +25,19 @@ export async function resolveCommand(
   config: Config,
   context?: ClarifyContext,
   hooks: BrainHooks = {},
+  lang: VoiceLang = "en",
 ): Promise<Intent> {
+  const now = new Date();
   const claude = () => {
     hooks.onClaude?.();
-    return resolveIntentClaude(transcript, skills, config, context);
+    return resolveIntentClaude(transcript, skills, config, context, now, lang);
   };
+  const localModel = () => resolveIntent(transcript, skills, config, context, now, lang);
   if (config.claude_mode === "always") return claude();
-  if (config.claude_mode !== "fallback") return resolveIntent(transcript, skills, config, context);
+  if (config.claude_mode !== "fallback") return localModel();
   let local: Intent;
   try {
-    local = await resolveIntent(transcript, skills, config, context);
+    local = await localModel();
   } catch (localError) {
     try {
       return await claude();

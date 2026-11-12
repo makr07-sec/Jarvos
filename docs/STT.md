@@ -24,7 +24,7 @@ Settings → About and the Diagnostics panel report which tier is active
 
 | Platform | Speech-to-text engine |
 | --- | --- |
-| Windows (x64) | Bundled: whisper.cpp v1.9.4 + `ggml-base.en-q5_1.bin` |
+| Windows (x64) | Bundled: whisper.cpp v1.9.4 + `ggml-base.en-q5_1.bin` (English) + `ggml-base-q5_1.bin` (German, English + Deutsch) |
 | macOS, Linux (preview builds) | Not bundled yet — install by hand (below), or the Web Speech / typed fallback applies |
 
 On Windows the installer puts these into `whisper\` in the install folder (Tauri's
@@ -34,6 +34,7 @@ resource directory):
 | --- | --- | --- | --- |
 | `whisper-cli.exe`, `whisper.dll`, `ggml.dll`, `ggml-base.dll`, `ggml-cpu-*.dll` | whisper.cpp CLI and libraries; ggml loads the CPU backend variant that fits the processor | `whisper-bin-x64.zip` from the [`b5130` release](https://github.com/ggml-org/whisper.cpp/releases/tag/b5130) (= v1.9.4, commit `927cfce`) | MIT |
 | `ggml-base.en-q5_1.bin` (57 MiB) | Whisper base.en, GGML, 5-bit quantized | [`ggerganov/whisper.cpp`](https://huggingface.co/ggerganov/whisper.cpp) on Hugging Face, commit `5359861` | MIT (OpenAI) |
+| `ggml-base-q5_1.bin` (57 MiB) | Whisper base (multilingual), GGML, 5-bit quantized | same, commit `5359861` | MIT (OpenAI) |
 | `msvcp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`, `vcomp140.dll` | Microsoft Visual C++ runtime, which upstream's binaries link against | The release runner's Visual Studio redistributable folder (14.44 or newer) | Microsoft redistributable |
 
 The binaries and the model are fetched when the release is built, not at runtime:
@@ -82,8 +83,46 @@ three words in ten ("open spotify" became "open's pretty cool"), which the inten
 step can't recover from. base.en-q5_1 gets nearly all of the full base model's
 accuracy at 40% of its size, and is smaller than the unquantized tiny model. The
 small model (465 MiB) and up would multiply the installer for little gain on short
-commands. It is English-only, like the MVP: with `Config.language` set to anything
-else, whisper.cpp ignores the language and transcribes English.
+commands. It is English-only; German and "English + Deutsch" use the multilingual
+model below.
+
+## German, and English + Deutsch: `ggml-base-q5_1`
+
+The language setting picks the model: *English* uses base.en above; *Deutsch*, *English +
+Deutsch* (`-l auto`) and French/Italian use the multilingual `ggml-base-q5_1`. With
+*English + Deutsch*, whisper.cpp detects the language of each command; `stt.rs` reads it from
+the `-oj` JSON file (deleted right after, like the audio) and hands it to the frontend, which
+answers in that language. A detected language that is neither English nor German (a short
+Swiss German command can read as Dutch) is transcribed again as German.
+
+Measured 2026-11-12 with whisper.cpp v1.9.4, `-t 4`, on 12 English and 12 German commands
+("öffne den Editor", "zeig mir den Zürcher Hauptbahnhof auf der Karte", "was sind fünfzehn
+Prozent von achtzig", "ja", "nein", …) spoken by Piper voices (`en_US-lessac`,
+`de_DE-thorsten`), clean and with white noise at 10 dB SNR, `-l auto`. Word error rate, and
+seconds per command in a 4-core Linux container (process start to transcript):
+
+| Model | Size | EN clean | DE clean | EN noisy | DE noisy | Language right | Time |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `ggml-base.en-q5_1` (`-l en`) | 57 MiB | 9% | — | 18% | — | — | ~2 s |
+| **`ggml-base-q5_1`** | **57 MiB** | **11%** | **26%** | **22%** | **69%** | **23/24** | **~3.5 s** |
+| `ggml-small-q5_1` | 181 MiB | 7% | 15% | 11% | 44% | 23/24 | ~13 s |
+
+small is clearly more accurate in German, and even in English, but three to four times
+slower: a voice command that takes 13 s to transcribe is not usable. A shorter audio window
+(`-ac 768` / `-ac 512`) brought small only to ~8–9 s and cost accuracy, so `stt.rs` keeps the
+default window. base's errors on clean German are mostly in names and compound words ("von
+Dürrezepten" for "Fondue-Rezepten", "Sportefie" for "Spotify"), which the intent step often
+still understands; in a noisy room German suffers much more than English. The one wrong
+language was a lone "ja", heard as English "Yeah", which still counts as yes.
+
+Without the on-device engine (the macOS/Linux previews), the browser recognizer can't detect
+the language: with *English + Deutsch* it listens in the system language, and the frontend
+guesses the reply language from the words.
+
+For better German at the cost of speed, put `ggml-small-q5_1.bin` (from the same Hugging Face
+repository) into the `whisper\` folder next to the bundled models: `stt.rs` prefers it for
+every language except English. Synthetic voices and noise are a stand-in for real
+recordings; the ranking is the useful part, not the absolute numbers.
 
 ## Where `stt.rs` looks
 
@@ -91,9 +130,12 @@ For each of the binary and the model, the first hit wins:
 
 1. `JARVOS_WHISPER_BIN` / `JARVOS_WHISPER_MODEL`, when the variable names an
    existing file — an explicit override, e.g. a multilingual or larger model.
-2. The resource directory's `whisper/` folder: the bundled `ggml-base.en-q5_1.bin`
-   first, then `ggml-base.en.bin` (the name earlier versions of this guide had you
-   install by hand). The binary is `whisper-cli.exe` (`whisper-cli` elsewhere).
+2. The resource directory's `whisper/` folder. For English: the bundled
+   `ggml-base.en-q5_1.bin` first, then `ggml-base.en.bin` (the name earlier versions of
+   this guide had you install by hand), then the multilingual model. For every other
+   language and "auto": `ggml-small-q5_1.bin` if you added it, then the bundled
+   `ggml-base-q5_1.bin`; an older install without a multilingual model transcribes
+   English. The binary is `whisper-cli.exe` (`whisper-cli` elsewhere).
 
 If either is missing, `stt_status` reports `available: false` with a hint, and the
 fallback tiers above apply. On Windows that only happens when the install is damaged

@@ -110,7 +110,15 @@ fallback (`submitTyped`) substitutes for both ops.
 
 ```ts
 SttSession.result: Promise<string>  // "" = nothing intelligible
+SttSession.language(): string | null // after result: "de", "en", ... (null: not reported)
+sttEngine.start(lang: string)        // a language code, or "auto" = English or German per command
 ```
+
+The local engine's `stt_transcribe` command returns `{ text, language }`: whisper-cli runs
+with `-oj`, and the detected (or given) language comes from its JSON file, which is deleted
+right after, like the audio. With `"auto"` a detected language other than English or German
+is transcribed again as German. The browser recognizer reports no language (`null`);
+`useJarvos` then guesses it from the words (`guessLang`, `frontend/src/i18n/voice.ts`).
 
 Not a standalone function — `transcribe(audio)` is folded into `SttSession`: starting a session
 *is* starting transcription, and `result` resolves with the final transcript once
@@ -135,6 +143,7 @@ async function resolveIntent(
   config: Config,
   context?: ClarifyContext,
   now?: Date,                       // the clock line in the prompt; defaults to now
+  lang?: VoiceLang,                 // "en" | "de": the reply-language line; defaults to "en"
 ): Promise<Intent>
 ```
 
@@ -207,7 +216,7 @@ const MAX_PLAN_STEPS = 4;
 
 function matchSkills(ref: string, skills: Skill[]): Skill[]
 function fillTemplate(template: string, values: Record<string, string>, actionType: ActionType): string
-function decide(intent: Intent, skills: Skill[], config: Config, now?: Date): IntentDecision
+function decide(intent: Intent, skills: Skill[], config: Config, now?: Date, lang?: VoiceLang): IntentDecision
 function parseConfirmation(text: string): "yes" | "no" | null
 ```
 

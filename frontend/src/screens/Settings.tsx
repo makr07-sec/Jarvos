@@ -58,6 +58,7 @@ import {
 } from "../audio/wakeword";
 import { sttEngine, sttEngineLabel, sttEngineReady } from "../audio/stt";
 import { version as APP_VERSION } from "../../package.json";
+import { startLang, voiceText } from "../i18n/voice";
 import type { DocId } from "../docs/docs";
 
 // The docs are only loaded when one is opened.
@@ -96,8 +97,9 @@ function buildDiagnostics(cfg: Config, wakeSupport: WakeWordPhraseStatus | null)
 const LANGUAGES = [
   { id: "en", label: "English" },
   { id: "de", label: "Deutsch" },
-  { id: "fr", label: "Français" },
-  { id: "it", label: "Italiano" },
+  { id: "auto", label: "English + Deutsch (detected for each command)" },
+  { id: "fr", label: "Français (speech only, replies in English)" },
+  { id: "it", label: "Italiano (speech only, replies in English)" },
 ];
 
 function hotkeyFromEvent(e: React.KeyboardEvent): string | null {
@@ -643,7 +645,8 @@ export default function Settings() {
   };
 
   const testVoice = () => {
-    speak("Hello — this is JarvOS.", cfg.tts_voice, cfg.language);
+    const lang = startLang(cfg.language, navigator.language);
+    speak(lang === "de" ? "Hallo – hier ist JarvOS." : "Hello — this is JarvOS.", cfg.tts_voice, voiceText(lang).locale);
   };
 
   const testWakeWord = () => {
@@ -1203,7 +1206,11 @@ export default function Settings() {
             ))}
           </select>
           <span id="language-note" className="settings-note">
-            DE/FR/IT speech support is post-MVP; the setting carries through.
+            {cfg.language === "auto"
+              ? sttEngine.kind === "local"
+                ? "JarvOS hears whether you speak English or German and answers in the same language, with a German system voice when one is installed (without one, German replies are shown, not spoken)."
+                : "JarvOS answers in the language of each command. This speech recognizer can't tell the languages apart: it listens in your system language, and JarvOS guesses from the words."
+              : "The language JarvOS listens in and answers in. With English + Deutsch it detects the language of each command."}
           </span>
         </div>
         <div className="settings-row">

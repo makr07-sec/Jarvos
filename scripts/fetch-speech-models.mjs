@@ -7,7 +7,8 @@
 //   every platform  openWakeWord v0.5.1 models -> resources/wakeword/
 //                   (docs/WAKEWORD.md; read by src-tauri/src/wakeword.rs)
 //   Windows only    whisper.cpp v1.9.4 CLI + DLLs, the ggml-base.en-q5_1
-//                   model and the Visual C++ runtime the CLI links against
+//                   (English) and ggml-base-q5_1 (multilingual: German,
+//                   English + German) models and the Visual C++ runtime the CLI links against
 //                   -> resources/whisper/ (docs/STT.md; src-tauri/src/stt.rs).
 //                   The macOS/Linux bundles are previews whose OS adapters are
 //                   stubs, and upstream ships no macOS CLI, so they don't get
@@ -60,6 +61,14 @@ const WHISPER_MODEL = {
   name: "ggml-base.en-q5_1.bin",
   url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.en-q5_1.bin",
   sha256: "4baf70dd0d7c4247ba2b81fafd9c01005ac77c2f9ef064e00dcf195d0e2fdd2f",
+};
+// The multilingual model for German and "English + Deutsch" (docs/STT.md has
+// the measurement behind base over small: small is more accurate in German
+// but about three times slower). Same commit as above.
+const WHISPER_MULTILINGUAL_MODEL = {
+  name: "ggml-base-q5_1.bin",
+  url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base-q5_1.bin",
+  sha256: "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898",
 };
 
 // openWakeWord's pretrained models live on its v0.5.1 release (later releases
@@ -256,13 +265,20 @@ function smokeTest() {
   try {
     const wav = join(tmp, "silence.wav");
     writeFileSync(wav, silentWav(1));
-    const res = spawnSync(join(WHISPER_DIR, "whisper-cli.exe"), ["-m", join(WHISPER_DIR, WHISPER_MODEL.name), "-f", wav, "-l", "en", "-nt", "-np"], {
-      encoding: "utf8",
-      timeout: 120_000,
-    });
-    if (res.error) fail(`smoke test: whisper-cli did not start: ${res.error.message}`);
-    if (res.status !== 0) fail(`smoke test: whisper-cli exited with ${res.status}\n${res.stderr}`);
-    console.log("  smoke test: whisper-cli transcribed a test clip with the bundled model");
+    for (const [model, lang] of [
+      [WHISPER_MODEL.name, "en"],
+      [WHISPER_MULTILINGUAL_MODEL.name, "auto"],
+    ]) {
+      const out = join(tmp, model.replace(/\.bin$/, ""));
+      const res = spawnSync(join(WHISPER_DIR, "whisper-cli.exe"), ["-m", join(WHISPER_DIR, model), "-f", wav, "-l", lang, "-nt", "-np", "-oj", "-of", out], {
+        encoding: "utf8",
+        timeout: 120_000,
+      });
+      if (res.error) fail(`smoke test: whisper-cli did not start: ${res.error.message}`);
+      if (res.status !== 0) fail(`smoke test: whisper-cli exited with ${res.status} (${model})\n${res.stderr}`);
+      if (!existsSync(`${out}.json`)) fail(`smoke test: whisper-cli wrote no JSON transcript (${model})`);
+      console.log(`  smoke test: whisper-cli transcribed a test clip with ${model}`);
+    }
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
@@ -287,7 +303,7 @@ if (platform === "windows") {
   // The Visual C++ runtime comes from the local Visual Studio installation and
   // the smoke test runs the Windows binary, so this half needs Windows.
   if (process.platform !== "win32") fail("the Windows speech-to-text bundle has to be prepared on Windows");
-  console.log(`Speech-to-text (whisper.cpp v1.9.4, ${WHISPER_MODEL.name}) -> ${WHISPER_DIR}`);
+  console.log(`Speech-to-text (whisper.cpp v1.9.4, ${WHISPER_MODEL.name} + ${WHISPER_MULTILINGUAL_MODEL.name}) -> ${WHISPER_DIR}`);
   const zip = await download(WHISPER_CPP_ZIP.url, WHISPER_CPP_ZIP.sha256);
   const entries = unzip(zip, WHISPER_CPP_ZIP.keep);
   if (![...entries.keys()].includes("Release/whisper-cli.exe")) fail("whisper-cli.exe missing from the whisper.cpp archive");
@@ -296,6 +312,12 @@ if (platform === "windows") {
   }
   console.log(`  ${entries.size} files from whisper-bin-x64.zip (archive verified)`);
   await fetchFile(WHISPER_DIR, WHISPER_MODEL.name, WHISPER_MODEL.url, WHISPER_MODEL.sha256);
+  await fetchFile(
+    WHISPER_DIR,
+    WHISPER_MULTILINGUAL_MODEL.name,
+    WHISPER_MULTILINGUAL_MODEL.url,
+    WHISPER_MULTILINGUAL_MODEL.sha256,
+  );
 
   const vc = findVcRedist();
   for (const name of VC_RUNTIME.crt) copyFileSync(join(vc.crt, name), join(WHISPER_DIR, name));
