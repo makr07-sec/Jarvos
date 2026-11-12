@@ -1,3 +1,10 @@
+# [1.8.0](https://github.com/makr07-sec/Jarvos/compare/v1.7.0...v1.8.0) (2026-11-12)
+
+
+### Features
+
+* German and English, detected for each command ([#63](https://github.com/makr07-sec/Jarvos/issues/63)) ([a1d0932](https://github.com/makr07-sec/Jarvos/commit/a1d0932d071a0840157cb9cbf410f3dab6a73871))
+
 # [1.7.0](https://github.com/makr07-sec/Jarvos/compare/v1.6.0...v1.7.0) (2026-11-12)
 
 
