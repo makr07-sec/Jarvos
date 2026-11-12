@@ -19,8 +19,17 @@ export interface Skill {
   target: string;
   parameters: SkillParameter[];
   requires_confirmation: boolean;
+  /** Do it without a spoken reply (the orb still shows Success). Together
+   *  with requires_confirmation this is the skill's autonomy level:
+   *  ask first / do it and say so / do it quietly. */
+  quiet: boolean;
   enabled: boolean;
 }
+
+/** Placeholders JarvOS fills itself at dispatch time, never the model.
+ *  Reserved: a skill parameter may not use these names. */
+export const BUILTIN_PLACEHOLDERS = ["clipboard", "date"] as const;
+export type BuiltinPlaceholder = (typeof BUILTIN_PLACEHOLDERS)[number];
 
 export type AllowlistMode = "strict" | "prompt";
 export type ScriptPolicy = "registered_only" | "prompt" | "off";
@@ -91,17 +100,31 @@ export type OrbState =
   | "error"
   | "awaiting";
 
-/** Structured intent returned by the local LLM (spec §8.2). */
-export interface Intent {
-  /** "skill" = registered skill match; "adhoc" = unregistered but concrete
-   *  action proposal; "note" = save `params.text` to the SignalForge inbox
-   *  ("remember ...", "remind me ..."); "clarify" = needs user input;
-   *  "none" = no match. */
-  kind: "skill" | "adhoc" | "note" | "clarify" | "none";
+/** One action inside a multi-step request (Intent.kind = "plan"). Same
+ *  fields as a single skill/adhoc intent: a skill_id for a registered
+ *  skill, or action_type + target for an unregistered action. */
+export interface IntentStep {
   skill_id: string | null;
   action_type: ActionType | null;
   target: string | null;
   params: Record<string, string>;
+}
+
+/** Structured intent returned by the local LLM (spec §8.2). */
+export interface Intent {
+  /** "skill" = registered skill match; "adhoc" = unregistered but concrete
+   *  action proposal; "plan" = several actions in order (`steps`);
+   *  "note" = save `params.text` to the SignalForge inbox ("remember ...",
+   *  "remind me ..."); "info" = the current time or date (`params.topic`),
+   *  answered by JarvOS itself, never by the model; "clarify" = needs user
+   *  input; "none" = no match. */
+  kind: "skill" | "adhoc" | "plan" | "note" | "info" | "clarify" | "none";
+  skill_id: string | null;
+  action_type: ActionType | null;
+  target: string | null;
+  params: Record<string, string>;
+  /** Only for kind = "plan"; empty otherwise. */
+  steps: IntentStep[];
   confidence: number;
   /** Short reply JarvOS speaks on success. */
   speech: string;
@@ -109,16 +132,30 @@ export interface Intent {
   question: string | null;
 }
 
-/** What the pipeline decided to do with an intent (spec §8.2/§8.3 branching). */
+/** One action ready to dispatch, after matching and policy checks. */
+export interface PendingAction {
+  action_type: ActionType;
+  /** The skill's target as written, with its {placeholders}; for an
+   *  unregistered action the target itself, and nothing is filled in. */
+  template: string;
+  /** Values for the skill's declared parameters (missing optional ones are
+   *  empty). Built-in placeholders are added at dispatch, in the same single
+   *  pass, so a spoken value can never turn into another placeholder. */
+  values: Record<string, string>;
+  /** `template` with `values` filled in, built-ins still open — for captions
+   *  and confirmation questions. */
+  target: string;
+  skill: Skill | null;
+}
+
+/** What the pipeline decided to do with an intent (spec §8.2/§8.3 branching).
+ *  `execute` and `confirm` carry one or more steps, run in order. */
 export type IntentDecision =
-  | { type: "execute"; action_type: ActionType; target: string; params: Record<string, string>; speech: string; skill: Skill | null }
+  | { type: "execute"; steps: PendingAction[]; speech: string }
+  | { type: "confirm"; question: string; steps: PendingAction[]; speech: string }
   | { type: "note"; text: string; speech: string }
+  | { type: "answer"; speech: string }
   | { type: "clarify"; question: string }
-  | {
-      type: "confirm";
-      question: string;
-      pending: { action_type: ActionType; target: string; params: Record<string, string>; speech: string; skill: Skill | null };
-    }
   | { type: "error"; message: string };
 
 export interface DispatchResult {

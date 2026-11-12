@@ -134,17 +134,19 @@ async function resolveIntent(
   skills: Skill[],
   config: Config,
   context?: ClarifyContext,
+  now?: Date,                       // the clock line in the prompt; defaults to now
 ): Promise<Intent>
 ```
 
 ```ts
 // frontend/src/types.ts
 interface Intent {
-  kind: "skill" | "adhoc" | "clarify" | "none";
+  kind: "skill" | "adhoc" | "plan" | "note" | "info" | "clarify" | "none";
   skill_id: string | null;
   action_type: ActionType | null;   // "launch_app" | "open_url" | "run_script"
   target: string | null;
-  params: Record<string, string>;
+  params: Record<string, string>;   // note: params.text; info: params.topic ("time" | "date")
+  steps: IntentStep[];              // kind = "plan" only: { skill_id, action_type, target, params }
   confidence: number;               // 0..1
   speech: string;                   // spoken reply on success
   question: string | null;          // clarification question when kind = "clarify"
@@ -152,7 +154,9 @@ interface Intent {
 ```
 
 Builds a system prompt embedding the enabled subset of `skills` (id/name/description/aliases/
-action_type/parameters) as the model's allowlist of invokable operations, appends the
+action_type/parameters — never a skill's target) as the model's allowlist of invokable
+operations, plus one line with the local date and time (so "tomorrow" can be understood; the
+model is told never to state the time itself), appends the
 `ClarifyContext` turn (if resuming an Awaiting reply) and the new `transcript`, then POSTs to
 Ollama's `/api/chat` via `platform.ollamaChat` with `format: INTENT_SCHEMA` — structured JSON
 output only, never free-text parsing. `coerceIntent()` defensively re-validates every field
@@ -169,18 +173,29 @@ returns no/invalid content; `useJarvos.think()` catches this and maps fetch/Olla
 ```ts
 const CONFIDENCE_THRESHOLD = 0.6;
 
+const MAX_PLAN_STEPS = 4;
+
 function matchSkills(ref: string, skills: Skill[]): Skill[]
-function applyParams(target: string, params: Record<string, string>): string
-function decide(intent: Intent, skills: Skill[], config: Config): IntentDecision
+function fillTemplate(template: string, values: Record<string, string>, actionType: ActionType): string
+function decide(intent: Intent, skills: Skill[], config: Config, now?: Date): IntentDecision
 function parseConfirmation(text: string): "yes" | "no" | null
 ```
 
 ```ts
 // frontend/src/types.ts
+interface PendingAction {
+  action_type: ActionType;
+  template: string;                 // the skill's target as written (adhoc: the target)
+  values: Record<string, string>;   // declared parameters; missing optional ones are ""
+  target: string;                   // template + values, built-ins still open (for captions)
+  skill: Skill | null;
+}
 type IntentDecision =
-  | { type: "execute"; action_type: ActionType; target: string; params: Record<string,string>; speech: string; skill: Skill | null }
+  | { type: "execute"; steps: PendingAction[]; speech: string }
+  | { type: "confirm"; question: string; steps: PendingAction[]; speech: string }
+  | { type: "note"; text: string; speech: string }
+  | { type: "answer"; speech: string }
   | { type: "clarify"; question: string }
-  | { type: "confirm"; question: string; pending: { action_type; target; params; speech; skill } }
   | { type: "error"; message: string };
 ```
 
@@ -196,6 +211,16 @@ Pure, no I/O — this is where spec §8.2/§8.3/§10 policy lives, between `reso
   `executeAction` to run once confirmed.
 - `script_policy: "off"` or `"registered_only"` (for `adhoc` scripts) → hard `error`, never
   reaches confirmation — spec §10's "highest-risk surface" rule.
+- `kind: "plan"` → every step goes through the same checks; the first step that errors or
+  needs clarifying decides for the whole plan ("Step 2: …"), more than `MAX_PLAN_STEPS`
+  → `error`, and any step that needs a yes turns the whole plan into one `confirm`.
+- `kind: "info"` → `answer`, built from `now` (time or date), never from the model's text.
+- `speech` is empty when every step's skill is `quiet`.
+
+`executeStep(step)` in `dispatch/dispatch.ts` runs one `PendingAction`: `resolveTarget` fills
+the built-in placeholders (`{date}`, `{clipboard}` — the clipboard only for `open_url` skills)
+in the same single `fillTemplate` pass as the parameters, then `executeAction` dispatches with
+the timeout. Unregistered actions are dispatched exactly as approved.
 
 `confirm(prompt) → yes|no` (spec §9) is `parseConfirmation(text)`: a regex classifier over the
 re-armed transcript, called from `useJarvos.handleTranscript` when `awaitingRef.current.mode ===
@@ -378,6 +403,7 @@ when running under the desktop shell (`platform.isTauri()`):
 | `ollama_get` / `ollama_post` | `ollama_get` / `ollama_post` | `platform.ollamaListModels` / `ollamaChat` (backs `resolveIntent`) |
 | `hide_overlay` / `open_settings` / `register_hotkey` | same | `platform.hideOverlay` / `openSettingsWindow` / `applyHotkey` |
 | `register_rewrite_hotkey` | same (`src-tauri/src/rewrite.rs` runs the flow) | `platform.applyRewriteHotkey` |
+| `read_clipboard_text` | `rewrite::read_clipboard_text` (text only; none = `""`) | `platform.readClipboardText` (backs the `{clipboard}` placeholder) |
 | `inbox_status` / `inbox_set_key` / `inbox_clear_key` / `inbox_add` | `inbox::*` (`src-tauri/src/inbox.rs`) | `platform.inboxHasKey` / `inboxSetKey` / `inboxClearKey` / `saveInboxNote` |
 | `stt_status` / `stt_transcribe` | `stt::stt_status` / `stt::stt_transcribe` (`src-tauri/src/stt.rs`) | `audio/stt.ts`'s `LocalSttEngine` (backs `sttEngine`/`sttEngineReady`) |
 | `tts_status` / `tts_speak` | `tts::tts_status` / `tts::tts_speak` (`src-tauri/src/tts.rs`) | `audio/tts.ts`'s `LocalTtsEngine` (backs `ttsEngineKind`/`ttsEngineReady`) |

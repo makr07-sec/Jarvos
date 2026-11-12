@@ -2,6 +2,21 @@
 
 What changed in each version of JarvOS, newest first. Each download on the public download page carries its entry.
 
+## 1.6.0 (2026-11-12)
+
+### New
+
+- Ask for several things at once: "open Notepad and then the calculator" runs up to four steps in the order you said them. If one step isn't allowed, nothing runs and JarvOS tells you which one; if a step needs your yes, it asks once for all of them.
+- Ready-made skills for every computer: web search, maps, YouTube, and a search for the text on your clipboard. Older installs add them under **Settings → Skills → Add ready-made skills**.
+- "What time is it?" and "what's today's date?" are answered from your computer's clock.
+- Each skill has a **When asked** choice: ask me first, do it and say so, or do it quietly without a spoken reply.
+- Skills can use `{date}` for today's date and, in web addresses, `{clipboard}` for the text on the clipboard.
+
+### Fixed
+
+- Words you say for a search arrive in full, also with "&" or "?" in them.
+- Security improvements.
+
 ## 1.5.0 (2026-11-07)
 
 ### New

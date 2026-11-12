@@ -151,3 +151,75 @@ describe("Settings — rewrite hotkey and SignalForge inbox", () => {
     expect(window.localStorage.getItem("jarvos.config") ?? "").not.toContain("sf_live_");
   });
 });
+
+describe("Settings — skills: autonomy and ready-made skills", () => {
+  const storedSkills = () => JSON.parse(window.localStorage.getItem("jarvos.skills") ?? "[]") as Array<Record<string, unknown>>;
+  const openSettings = async (skills: unknown[]) => {
+    window.localStorage.setItem("jarvos.config", JSON.stringify({ onboarding_completed: true }));
+    window.localStorage.setItem("jarvos.skills", JSON.stringify(skills));
+    render(<Settings />);
+    await screen.findByRole("heading", { level: 1, name: /JarvOS Settings/ });
+  };
+  const oldSkill = {
+    id: "notepad",
+    name: "Notepad",
+    description: "",
+    aliases: [],
+    action_type: "launch_app",
+    target: "notepad",
+    parameters: [],
+    requires_confirmation: false,
+    enabled: true,
+  };
+
+  it("offers the ready-made skills to an older install and adds them", async () => {
+    await openSettings([oldSkill]);
+    fireEvent.click(await screen.findByRole("button", { name: "Add ready-made skills" }));
+    await waitFor(() =>
+      expect(storedSkills().map((s) => s.id)).toEqual(["notepad", "web-search", "map", "youtube", "search-clipboard"]),
+    );
+    expect(screen.queryByRole("button", { name: "Add ready-made skills" })).toBeNull();
+  });
+
+  it("doesn't nag once one ready-made skill is there (the others were removed on purpose)", async () => {
+    await openSettings([oldSkill, { ...oldSkill, id: "map", name: "Map", aliases: [] }]);
+    await screen.findByText("Notepad");
+    expect(screen.queryByRole("button", { name: "Add ready-made skills" })).toBeNull();
+  });
+
+  it("skips a ready-made skill whose name the user already uses", async () => {
+    await openSettings([{ ...oldSkill, id: "my-map", name: "Map", aliases: [] }]);
+    expect(await screen.findByText("Ready-made: Web search, YouTube, Search clipboard.")).toBeDefined();
+  });
+
+  it("saves the chosen autonomy level as requires_confirmation + quiet", async () => {
+    await openSettings([oldSkill]);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("When asked"), { target: { value: "quiet" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save skill" }));
+    await waitFor(() => expect(storedSkills()[0]).toMatchObject({ requires_confirmation: false, quiet: true }));
+    expect(await screen.findByText("quiet")).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect((screen.getByLabelText("When asked") as HTMLSelectElement).value).toBe("quiet");
+    fireEvent.change(screen.getByLabelText("When asked"), { target: { value: "ask" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save skill" }));
+    await waitFor(() => expect(storedSkills()[0]).toMatchObject({ requires_confirmation: true, quiet: false }));
+    expect(await screen.findByText("asks first")).toBeDefined();
+  });
+
+  it("rejects {clipboard} outside a URL and a parameter named like a built-in", async () => {
+    await openSettings([]);
+    fireEvent.click(screen.getByRole("button", { name: "Add skill" }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Paste app" } });
+    fireEvent.change(screen.getByLabelText("Target"), { target: { value: "notepad {clipboard}" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save skill" }));
+    expect(await screen.findByText("{clipboard} only works in an open_url target.")).toBeDefined();
+
+    fireEvent.change(screen.getByLabelText("Target"), { target: { value: "notepad {date}" } });
+    fireEvent.change(screen.getByLabelText(/^Parameters/), { target: { value: "date,string,optional" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save skill" }));
+    expect(await screen.findByText(/"date" is filled in by JarvOS itself/)).toBeDefined();
+    expect(storedSkills()).toEqual([]);
+  });
+});

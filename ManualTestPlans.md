@@ -16,7 +16,7 @@ runs locally and nothing is kept as history. Most cases need a **real microphone
    `frontend/src/screens` and the tray menu in `src-tauri/src/main.rs`.
 2. **Update the plan in the same change that changes the UI.** A UI change without a plan change is
    incomplete.
-3. **IDs are stable.** New cases take the next free number (currently **TC-088**) and go in their
+3. **IDs are stable.** New cases take the next free number (currently **TC-097**) and go in their
    topical section. Numbers are never reused. A case retired while its code still exists is marked
    `**RETIRED —** reason`; a case whose code is deleted is removed.
 4. **Tauri commands with no UI caller** are marked `[IPC only]`.
@@ -41,8 +41,8 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | Installer, tray menu (`src-tauri/src/main.rs`), updater, bundled speech models and Visual C++ runtime (`scripts/fetch-speech-models.mjs`, `src-tauri/tauri.windows.conf.json`) | TC-001 – TC-006, TC-075, TC-077 |
 | `screens/OnboardingStepper.tsx` | TC-007 – TC-012 |
 | `screens/Orb.tsx`, `orb/*`, `state/orbMachine.ts`, `state/useReducedMotion.ts` | TC-013 – TC-026 |
-| `audio/*`, `llm/*`, `src-tauri/src/stt.rs`, `src-tauri/src/tts.rs`, `src-tauri/src/wakeword.rs` (voice loop) | TC-027 – TC-035, TC-076 |
-| `dispatch/dispatch.ts`, `src-tauri/src/os.rs`, `screens/Settings.tsx` (Skills, Permissions & Safety) | TC-036 – TC-049 |
+| `audio/*`, `llm/*`, `state/useJarvos.ts`, `src-tauri/src/stt.rs`, `src-tauri/src/tts.rs`, `src-tauri/src/wakeword.rs` (voice loop, several steps, time and date) | TC-027 – TC-035, TC-076, TC-092 – TC-095 |
+| `dispatch/dispatch.ts`, `src-tauri/src/os.rs`, `src-tauri/src/rewrite.rs` (clipboard), `screens/Settings.tsx` (Skills, Permissions & Safety) | TC-036 – TC-049, TC-088 – TC-091, TC-096 |
 | `screens/Settings.tsx` (Activation, Audio & Voice, Model) | TC-050 – TC-061 |
 | `screens/Settings.tsx` (Rewrite-selection hotkey, SignalForge inbox), `src-tauri/src/rewrite.rs`, `src-tauri/src/inbox.rs` | TC-078 – TC-084 |
 | `screens/Settings.tsx` (Accessibility, Notifications, Logging, Backup, Reset, Diagnostics, About), `src-tauri/src/storage.rs` | TC-062 – TC-069 |
@@ -107,6 +107,10 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | TC-034 | Silence after waking | Ends without an action |
 | TC-035 | Noise or a TV in the background with wake word on | Rare false wakes; Esc dismisses |
 | TC-076 | Network disconnected (Wi-Fi off, cable out): say "jarvis", then "open notepad"; repeat with "hey jarvis" and with the hotkey | Wakes and transcribes exactly as online — speech recognition and wake word never need the network |
+| TC-092 | Say "open Notepad and then the calculator" | Both open, Notepad first; the caption counts "(1 of 2)", "(2 of 2)"; one spoken line for both, then Success |
+| TC-093 | Strict mode: "open Notepad and then Random Unregistered App". Then set a skill to **Ask me first** and ask for it together with Notepad; answer "no", then repeat and answer "yes" | First: Error "Step 2: That's not on your allowlist." and nothing opens, not even Notepad. Second: one question "Should I go ahead with all 2: …?"; "no" runs nothing, "yes" runs both |
+| TC-094 | Ask for five apps in one sentence. Then ask for two slow-starting apps and press Esc right after the first opens | Five: Error "That's more than 4 steps at once. Ask for fewer." and nothing opens. Esc: the orb rests and the second app does not open |
+| TC-095 | "What time is it?", then "what's today's date?"; repeat with **Spoken replies** off | The time and date of the computer's clock, spoken and shown; the answer stays readable for a few seconds before the orb rests. With replies off it is shown only, just as long |
 
 ## 5. Skills and permissions
 
@@ -116,7 +120,7 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | TC-037 | **Add skill**: name, trigger description, aliases, action type `launch_app`, target → **Save skill** | Listed; the voice request by its alias works |
 | TC-038 | `open_url` skill | Opens the URL in the default browser |
 | TC-039 | `run_script` skill with parameters (`name,type,required` per line) | The model fills the parameters from speech; the script runs |
-| TC-040 | **Requires confirmation** on a skill | The orb goes to Awaiting and runs only after a spoken "yes"; "no" cancels |
+| TC-040 | **When asked → Ask me first** on a skill | The list shows "asks first"; the orb goes to Awaiting and runs only after a spoken "yes"; "no" cancels |
 | TC-041 | **Enabled** off | The skill is ignored |
 | TC-042 | **Edit** / **Remove** / **Cancel** in the form | Saved / removed / nothing saved |
 | TC-043 | Allowlist mode **strict** + an unregistered app | Error; nothing runs |
@@ -126,6 +130,11 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | TC-047 | Script policy **off** | No script runs; apps and URLs still do |
 | TC-048 | Local audit log | Each dispatched action written to `audit.log` in the app data folder; **Clear log** empties it |
 | TC-049 | A spoken request containing shell syntax (`; del …`) for a script skill | Treated as a parameter value or refused; never executed as a command |
+| TC-088 | **When asked → Do it quietly** on a skill, then ask for it; switch back to **Do it and say so** | Quiet: the list shows "quiet", the action runs with no spoken reply, the orb still shows Success. Back to the default: the reply is spoken again. Edit shows the saved choice |
+| TC-089 | Fresh install: Settings → Skills. Then on an install from 1.5.0 or older (or after removing all four): **Add ready-made skills**. Then remove only YouTube. Then, with none of them, name one of your skills "Map" and look again | Fresh: Web search, Map, YouTube and Search clipboard are listed and no button shows. Older install: the button names them and adds them; it disappears. Removing only YouTube brings no button back. With your own "Map": the line leaves Map out |
+| TC-090 | Say "search for fish and chips", "show Zurich main station on a map", "find lo-fi music on YouTube" | The browser opens DuckDuckGo with the words "fish & chips" (or "and") as one search, Google Maps at Zurich HB, YouTube results. The whole address arrives; nothing else starts |
+| TC-091 | Copy a sentence, say "search the clipboard"; then copy an image and ask again; then switch on the audit log and ask once more. In the skill form, put `{clipboard}` into a `launch_app` target and save; name a parameter `date` | Text: a DuckDuckGo search for that sentence. Image or empty: Error "The clipboard is empty.". With the audit log on, its entry holds the address with the text. The form refuses both: "{clipboard} only works in an open_url target." and "\"date\" is filled in by JarvOS itself" |
+| TC-096 | `[REQUIRES: Windows]` Add a `launch_app` skill with the target `notepad & calc` and ask for it. Then add an `open_url` skill `https://www.google.com/maps/search/?api=1&query=Bern` and ask for it | First: Error naming the `&`; neither Notepad nor the calculator opens. Second: Maps opens at Bern (the part after `&` is kept); no extra window or program starts |
 
 ## 6. Activation, audio and model settings
 

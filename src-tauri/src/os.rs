@@ -13,10 +13,43 @@ pub trait OsAdapter: Send + Sync {
 }
 
 fn validate_url(url: &str) -> Result<(), String> {
-    if url.starts_with("http://") || url.starts_with("https://") {
-        Ok(())
-    } else {
-        Err("Only http(s) URLs can be opened.".into())
+    if !(url.starts_with("http://") || url.starts_with("https://")) {
+        return Err("Only http(s) URLs can be opened.".into());
+    }
+    // A real URL never holds these raw (the frontend percent-encodes spoken
+    // words); passed on to a helper program they could split the argument.
+    if url.chars().any(|c| c.is_whitespace() || c.is_control() || c == '"') {
+        return Err("That web address contains spaces, quotes or control characters.".into());
+    }
+    Ok(())
+}
+
+// ---------- launch_app targets that go through a shell ----------
+//
+// Windows starts apps with `cmd /C start` and Linux with `sh -c`, so a launch
+// target is shell text there. A skill target can carry spoken {parameters},
+// and an unregistered app name comes from the model: neither may turn into a
+// second command. macOS uses `open -a` with no shell and needs no check.
+
+/// cmd.exe treats these as command separators, redirection or escapes, even
+/// inside quotes once a quote is unbalanced. Quotes themselves stay allowed:
+/// without these characters they can't start a second command.
+#[cfg(any(target_os = "windows", test))]
+const CMD_METACHARS: &[char] = &['&', '|', '<', '>', '^', '\n', '\r'];
+
+/// sh treats these as separators, pipes, redirection or substitution.
+/// Quotes stay allowed so a path with spaces can be quoted.
+#[cfg(any(target_os = "linux", test))]
+const SH_METACHARS: &[char] = &[';', '&', '|', '<', '>', '$', '`', '\n', '\r'];
+
+#[cfg(any(target_os = "windows", target_os = "linux", test))]
+fn check_launch_target(target: &str, metachars: &[char]) -> Result<(), String> {
+    match target.chars().find(|c| metachars.contains(c)) {
+        Some(c) => Err(format!(
+            "Rejected: the app target contains {c:?}, which the shell would read as a \
+             command. Put the command in a script and register that instead."
+        )),
+        None => Ok(()),
     }
 }
 
@@ -101,15 +134,25 @@ mod windows {
 
     impl super::OsAdapter for WindowsAdapter {
         fn launch_app(&self, target: &str) -> Result<(), String> {
-            if target.trim().is_empty() {
+            let target = target.trim();
+            if target.is_empty() {
                 return Err("Empty launch target.".into());
             }
-            shell_start(target.trim())
+            super::check_launch_target(target, super::CMD_METACHARS)?;
+            shell_start(target)
         }
 
+        /// Not through `cmd`: a URL's `&` would end the command there and run
+        /// the rest as a second one. `url.dll,FileProtocolHandler` hands the
+        /// URL to the default browser without a shell.
         fn open_url(&self, url: &str) -> Result<(), String> {
             validate_url(url)?;
-            shell_start(url)
+            Command::new("rundll32")
+                .args(["url.dll,FileProtocolHandler", url])
+                .creation_flags(CREATE_NO_WINDOW)
+                .spawn()
+                .map_err(|e| format!("Couldn't open \"{url}\": {e}"))?;
+            Ok(())
         }
 
         fn run_script(&self, script: &str) -> Result<(), String> {
@@ -218,6 +261,7 @@ mod linux {
             // Routed through a shell (mirrors `cmd /C start`) so PATH lookup
             // and any args embedded in `target` resolve the same way a
             // desktop launcher's exec line would.
+            super::check_launch_target(target, super::SH_METACHARS)?;
             Command::new("sh")
                 .args(["-c", target])
                 .spawn()
@@ -309,7 +353,10 @@ pub fn adapter() -> &'static dyn OsAdapter {
 
 #[cfg(test)]
 mod tests {
-    use super::{has_shell_chaining, run_script_guarded, validate_url};
+    use super::{
+        check_launch_target, has_shell_chaining, run_script_guarded, validate_url, CMD_METACHARS,
+        SH_METACHARS,
+    };
 
     #[test]
     fn detects_each_shell_chain_marker() {
@@ -379,6 +426,50 @@ mod tests {
     fn rejects_empty_and_schemeless_input() {
         assert!(validate_url("").is_err());
         assert!(validate_url("example.com").is_err());
+    }
+
+    #[test]
+    fn accepts_urls_with_query_separators_and_encoded_words() {
+        // `&` is legal in a URL; Windows no longer passes URLs through cmd.
+        assert!(validate_url("https://www.google.com/maps/search/?api=1&query=New%20York").is_ok());
+    }
+
+    #[test]
+    fn rejects_urls_that_could_split_into_more_arguments() {
+        for bad in [
+            "https://x.dev/a b",
+            "https://x.dev/\"calc",
+            "https://x.dev/\tq",
+            "https://x.dev/\nq",
+        ] {
+            assert!(validate_url(bad).is_err(), "expected {bad:?} to be rejected");
+        }
+    }
+
+    #[test]
+    fn launch_targets_cannot_chain_a_second_command() {
+        for bad in ["notepad & calc", "spotify | x", "a > b", "a^b", "\"a\" & b", "a\nb"] {
+            assert!(check_launch_target(bad, CMD_METACHARS).is_err(), "cmd: {bad:?}");
+        }
+        for bad in ["firefox; rm -rf ~", "a && b", "a | b", "$(id)", "`id`", "a\nb"] {
+            assert!(check_launch_target(bad, SH_METACHARS).is_err(), "sh: {bad:?}");
+        }
+    }
+
+    #[test]
+    fn plain_launch_targets_pass() {
+        for ok in [
+            "notepad",
+            "C:\\Program Files\\App\\app.exe",
+            "\"C:\\Tools\\My App\\app.exe\" --profile work",
+            "%LOCALAPPDATA%\\x.exe",
+            "spotify:",
+        ] {
+            assert!(check_launch_target(ok, CMD_METACHARS).is_ok(), "cmd: {ok:?}");
+        }
+        for ok in ["firefox", "\"/opt/my app/run\" --new-window", "code ~/notes"] {
+            assert!(check_launch_target(ok, SH_METACHARS).is_ok(), "sh: {ok:?}");
+        }
     }
 
     #[test]

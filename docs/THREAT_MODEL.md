@@ -92,6 +92,22 @@ independently of whatever the webview already decided:
   widen what Rust allows. Missing/corrupt config falls back to
   `registered_only` (the safe default), never to `off` or `prompt`.
 
+### Shell-free URLs and checked app targets — `src-tauri/src/os.rs`
+
+- **`open_url` on Windows no longer goes through `cmd`.** `cmd /C start` ended the command
+  at a URL's `&` and ran the rest as a second command, so a URL with
+  `?a=1&calc` (proposed by the model in prompt mode, or written in a skill) could start a
+  program. URLs now open via `rundll32 url.dll,FileProtocolHandler` with no shell, and
+  `validate_url` also refuses spaces, quotes and control characters that could split the
+  argument.
+- **`launch_app` targets with shell control characters are refused** where they pass
+  through a shell (Windows `cmd`: `& | < > ^ "` and line breaks; Linux `sh`:
+  `; & | < > $` backtick and line breaks), because a skill target can carry spoken
+  `{parameters}` and an unregistered app name comes from the model.
+- **Spoken values in URLs are percent-encoded** (`fillTemplate`, `intent.ts`) and inserted in
+  a single pass: speech can't add a query parameter, change the host, or turn into another
+  placeholder.
+
 ### Already in place elsewhere
 
 - **`ensure_local`** (`main.rs`) restricts the Ollama proxy to
@@ -102,6 +118,11 @@ independently of whatever the webview already decided:
   `script_policy`.
 - **`allowlist_mode = strict`** rejects unregistered `launch_app`/`open_url`
   targets outright rather than prompting.
+- **Multi-step plans** (`intent.ts`) are checked step by step before anything runs, capped at
+  4 steps, and ask one yes for the whole plan when any step needs one.
+- **`read_clipboard_text`** gives the webview the clipboard text. The frontend calls it only
+  when a skill with `{clipboard}` runs, and only for `open_url` targets; a compromised webview
+  could read the clipboard at will, the same precondition as attacker C.
 - **No persisted transcript/history** (spec §11) limits what a successful
   compromise can exfiltrate after the fact, though it does nothing to
   prevent the initial execution.

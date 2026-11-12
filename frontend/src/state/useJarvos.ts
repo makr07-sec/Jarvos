@@ -3,12 +3,12 @@
 // Timing constants mirror the design reference (handoff/Design/JarvOS App.dc.html).
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Config, DispatchResult, IntentDecision, OrbState, Skill } from "../types";
+import type { Config, DispatchResult, IntentDecision, OrbState, PendingAction, Skill } from "../types";
 import { DEFAULT_CONFIG } from "../types";
 import { OrbMachine } from "./orbMachine";
 import { decide, parseConfirmation } from "../llm/intent";
 import { resolveIntent, type ClarifyContext } from "../llm/ollama";
-import { ACTION_TIMEOUT_MS, executeAction } from "../dispatch/dispatch";
+import { executeStep } from "../dispatch/dispatch";
 import { startMicMonitor, MicUnavailableError, type MicMonitor } from "../audio/mic";
 import { sttEngine, sttEngineReady, type SttSession } from "../audio/stt";
 import { speak, type TtsPlayback } from "../audio/tts";
@@ -32,14 +32,16 @@ const LISTEN_TIMEOUT_MS = 9000;
 const AWAITING_TIMEOUT_MS = 14000;
 const THINKING_HINT_MS = 4000;
 const HIDE_AFTER_IDLE_MS = 900;
-
-type PendingAction = Extract<IntentDecision, { type: "confirm" }>["pending"];
+/** A spoken answer (time, date) stays readable this long after it is said. */
+const ANSWER_HOLD_MS = 4000;
 
 interface AwaitingContext {
   mode: "confirm" | "clarify";
   question: string;
   original: string;
-  pending?: PendingAction;
+  /** What runs after a spoken "yes" (mode = "confirm"). */
+  steps?: PendingAction[];
+  speech?: string;
 }
 
 export interface JarvosView {
@@ -207,19 +209,25 @@ export function useJarvos(): JarvosView & JarvosActions {
   );
 
   const toSuccess = useCallback(
-    (doneCaption: string) => {
+    (doneCaption: string, holdMs: number = SUCCESS_HOLD_MS) => {
       machine.transition("success");
       setCaption(doneCaption);
-      after(SUCCESS_HOLD_MS, () => returnToIdle(true));
+      after(holdMs, () => returnToIdle(true));
     },
     [after, machine, returnToIdle],
   );
 
   // ---------- execution ----------
 
-  /** Shared tail of every action: error, or speak the line and succeed. */
+  /** Shared tail of every action: error, or speak the line and succeed.
+   *  An answer passes itself as `doneCaption` so it stays on screen. */
   const finishAction = useCallback(
-    (session: number, result: DispatchResult, speech: string) => {
+    (
+      session: number,
+      result: DispatchResult,
+      speech: string,
+      done: { caption: string; holdMs?: number } = { caption: "Done." },
+    ) => {
       if (sessionRef.current !== session) return;
       if (!result.ok) {
         toError(result.error ?? "That didn't work.");
@@ -232,26 +240,57 @@ export function useJarvos(): JarvosView & JarvosActions {
         ttsRef.current = playback;
         void playback.done.then(() => {
           if (sessionRef.current !== session) return;
-          if (machine.state === "speaking") toSuccess("Done.");
+          if (machine.state === "speaking") toSuccess(done.caption, done.holdMs);
         });
       } else {
-        toSuccess("Done.");
+        toSuccess(done.caption, done.holdMs);
       }
     },
     [machine, toError, toSuccess],
   );
 
-  const runPending = useCallback(
-    (pending: PendingAction) => {
+  /** Runs the steps in order; the first failure stops the rest and names
+   *  the step. Dismissing the orb mid-way (new session) stops it too. */
+  const runSteps = useCallback(
+    (steps: PendingAction[], speech: string) => {
       machine.transition("executing");
-      const label = pending.skill ? pending.skill.name : pending.target;
-      setCaption(`Opening ${label}…`);
-      if (pending.action_type === "run_script") setCaption(`Running ${label}…`);
       setEcho("");
       const session = sessionRef.current;
-      void executeAction(pending.action_type, pending.target, ACTION_TIMEOUT_MS, pending.skill?.id).then(
-        (result) => finishAction(session, result, pending.speech),
-      );
+      void (async () => {
+        for (let i = 0; i < steps.length; i++) {
+          if (sessionRef.current !== session) return;
+          const step = steps[i];
+          const label = step.skill ? step.skill.name : step.target;
+          const verb = step.action_type === "run_script" ? "Running" : "Opening";
+          setCaption(
+            steps.length > 1 ? `${verb} ${label}… (${i + 1} of ${steps.length})` : `${verb} ${label}…`,
+          );
+          let result: DispatchResult;
+          try {
+            result = await executeStep(step);
+          } catch (e) {
+            // A throw must not leave the orb stuck in Executing.
+            result = { ok: false, error: e instanceof Error ? e.message : "That didn't work." };
+          }
+          if (!result.ok) {
+            const reason = result.error ?? "That didn't work.";
+            const error = steps.length > 1 ? `Step ${i + 1} (${label}): ${reason}` : reason;
+            finishAction(session, { ok: false, error }, speech);
+            return;
+          }
+        }
+        finishAction(session, { ok: true }, speech);
+      })();
+    },
+    [finishAction, machine],
+  );
+
+  /** A spoken answer (time, date): nothing to dispatch, the line stays up. */
+  const runAnswer = useCallback(
+    (speech: string) => {
+      machine.transition("executing");
+      setEcho("");
+      finishAction(sessionRef.current, { ok: true }, speech, { caption: speech, holdMs: ANSWER_HOLD_MS });
     },
     [finishAction, machine],
   );
@@ -282,7 +321,11 @@ export function useJarvos(): JarvosView & JarvosActions {
       switch (decision.type) {
         case "execute":
           awaitingRef.current = null;
-          runPending(decision);
+          runSteps(decision.steps, decision.speech);
+          break;
+        case "answer":
+          awaitingRef.current = null;
+          runAnswer(decision.speech);
           break;
         case "note":
           awaitingRef.current = null;
@@ -310,7 +353,8 @@ export function useJarvos(): JarvosView & JarvosActions {
             mode: "confirm",
             question: decision.question,
             original: transcript,
-            pending: decision.pending,
+            steps: decision.steps,
+            speech: decision.speech,
           };
           machine.transition("awaiting");
           setCaption(decision.question);
@@ -329,7 +373,7 @@ export function useJarvos(): JarvosView & JarvosActions {
           break;
       }
     },
-    [machine, runNote, runPending, toError],
+    [machine, runAnswer, runNote, runSteps, toError],
   );
 
   const think = useCallback(
@@ -369,14 +413,14 @@ export function useJarvos(): JarvosView & JarvosActions {
         return;
       }
       setEcho(`“${trimmed}”`);
-      if (ctx?.mode === "confirm" && ctx.pending) {
+      if (ctx?.mode === "confirm" && ctx.steps) {
         const answer = parseConfirmation(trimmed);
         machine.transition("thinking");
         setCaption("");
         if (answer === "yes") {
-          const pending = ctx.pending;
+          const steps = ctx.steps;
           awaitingRef.current = null;
-          runPending(pending);
+          runSteps(steps, ctx.speech ?? "");
         } else if (answer === "no") {
           awaitingRef.current = null;
           machine.dismiss();
@@ -398,7 +442,7 @@ export function useJarvos(): JarvosView & JarvosActions {
       }
       think(trimmed);
     },
-    [after, machine, returnToIdle, runPending, think, toError],
+    [after, machine, returnToIdle, runSteps, think, toError],
   );
 
   // ---------- listening ----------

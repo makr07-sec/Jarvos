@@ -176,6 +176,18 @@ fn open_clipboard() -> Result<Clipboard, String> {
     Clipboard::new().map_err(|e| format!("Couldn't open the clipboard: {e}"))
 }
 
+/// Clipboard text for a skill's {clipboard} placeholder. The webview asks for
+/// it only when such a skill runs (frontend/src/dispatch/dispatch.ts); no text
+/// on the clipboard (an image, nothing) reads as empty.
+#[tauri::command]
+pub fn read_clipboard_text() -> Result<String, String> {
+    match open_clipboard()?.get_text() {
+        Ok(text) => Ok(text),
+        Err(arboard::Error::ContentNotAvailable) => Ok(String::new()),
+        Err(e) => Err(format!("Couldn't read the clipboard: {e}")),
+    }
+}
+
 // ---------- simulated keys ----------
 
 /// The chord's letter key. On Windows it is the virtual key ('C' is VK_C), which

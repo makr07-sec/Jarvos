@@ -77,6 +77,7 @@ const DEFAULT_INTENT: Intent = {
   action_type: null,
   target: null,
   params: {},
+  steps: [],
   confidence: 0,
   speech: "",
   question: null,
@@ -91,6 +92,7 @@ const OPEN_URL_SKILL: Skill = {
   target: "https://example.com",
   parameters: [],
   requires_confirmation: false,
+  quiet: false,
   enabled: true,
 };
 
@@ -106,7 +108,12 @@ async function gotoWithVoiceLoop(
       const w = window as unknown as Record<string, unknown>;
       w.SpeechRecognition = undefined;
       w.webkitSpeechRecognition = undefined;
-      window.open = () => window;
+      // Records every URL the preview opens, so tests can check order and encoding.
+      window.open = (url?: string | URL) => {
+        const opened = ((w.__opened as string[] | undefined) ??= []);
+        opened.push(String(url));
+        return window;
+      };
     },
     {
       config: {
@@ -172,6 +179,58 @@ test.describe("voice loop", () => {
     // only allows success from executing, so reaching Success proves the
     // machine passed through it.
     await expect(page.getByText("Success", { exact: true })).toBeVisible();
+  });
+
+  test("two-step plan opens both, in the order spoken", async ({ page }) => {
+    const second: Skill = { ...OPEN_URL_SKILL, id: "docs", name: "Docs", aliases: [], target: "https://example.org/docs" };
+    await gotoWithVoiceLoop(page, {}, [OPEN_URL_SKILL, second]);
+    await mockOllama(page, {
+      kind: "plan",
+      steps: [
+        { skill_id: "example-site", action_type: null, target: null, params: {} },
+        { skill_id: "docs", action_type: null, target: null, params: {} },
+      ],
+      confidence: 0.9,
+    });
+
+    await summon(page);
+    await submitTypedCommand(page, "open the site and then the docs");
+
+    await expect(page.getByText("Success", { exact: true })).toBeVisible();
+    const opened = await page.evaluate(() => (window as unknown as { __opened?: string[] }).__opened);
+    expect(opened).toEqual(["https://example.com", "https://example.org/docs"]);
+  });
+
+  test("spoken search words are percent-encoded into the URL", async ({ page }) => {
+    const search: Skill = {
+      ...OPEN_URL_SKILL,
+      id: "web-search",
+      name: "Web search",
+      aliases: [],
+      target: "https://duckduckgo.com/?q={query}",
+      parameters: [{ name: "query", type: "string", required: true }],
+    };
+    await gotoWithVoiceLoop(page, {}, [search]);
+    await mockOllama(page, { kind: "skill", skill_id: "web-search", params: { query: "fish & chips" }, confidence: 0.9 });
+
+    await summon(page);
+    await submitTypedCommand(page, "search for fish and chips");
+
+    await expect(page.getByText("Success", { exact: true })).toBeVisible();
+    const opened = await page.evaluate(() => (window as unknown as { __opened?: string[] }).__opened);
+    expect(opened).toEqual(["https://duckduckgo.com/?q=fish%20%26%20chips"]);
+  });
+
+  test("a time question is answered from the clock and stays readable", async ({ page }) => {
+    await gotoWithVoiceLoop(page);
+    await mockOllama(page, { kind: "info", params: { topic: "time" }, confidence: 0.9, speech: "It's noon." });
+
+    await summon(page);
+    await submitTypedCommand(page, "what time is it");
+
+    await expect(page.getByText("Success", { exact: true })).toBeVisible();
+    // The clock's answer, never the model's ("It's noon.").
+    await expect(page.getByText(/^It's \d{1,2}:\d{2}/)).toBeVisible();
   });
 
   test("ambiguous command → Awaiting → clarify", async ({ page }) => {
