@@ -1,3 +1,10 @@
+# [1.7.0](https://github.com/makr07-sec/Jarvos/compare/v1.6.0...v1.7.0) (2026-11-12)
+
+
+### Features
+
+* optional Claude reasoning core with the user's own API key ([#62](https://github.com/makr07-sec/Jarvos/issues/62)) ([67c0765](https://github.com/makr07-sec/Jarvos/commit/67c076571838a9c4e19c4af04fd211313fb9801e))
+
 # [1.6.0](https://github.com/makr07-sec/Jarvos/compare/v1.5.0...v1.6.0) (2026-11-12)
 
 
