@@ -1,3 +1,10 @@
+# [1.6.0](https://github.com/makr07-sec/Jarvos/compare/v1.5.0...v1.6.0) (2026-11-12)
+
+
+### Features
+
+* multi-step commands, ready-made web skills and clock answers ([#61](https://github.com/makr07-sec/Jarvos/issues/61)) ([abe0763](https://github.com/makr07-sec/Jarvos/commit/abe07637a5a365af79dc302be90961f0d3733562))
+
 # [1.5.0](https://github.com/makr07-sec/Jarvos/compare/v1.4.1...v1.5.0) (2026-11-07)
 
 
