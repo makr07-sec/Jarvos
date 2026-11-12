@@ -110,7 +110,9 @@ describe("resolveIntentClaude", () => {
     const request = call.mock.calls[0][0];
     expect(request.system).toBe(intentRules([], "claude"));
     // ICU versions differ on the comma after the weekday.
-    expect(request.context).toMatch(/^The local date and time now: Thursday,? 12 November 2026, 14:05\.$/);
+    expect(request.context).toMatch(
+      /^The local date and time now: Thursday,? 12 November 2026, 14:05\.\nThe user spoke English\. /,
+    );
     expect(request.messages).toEqual([
       { role: "user", content: "open the editor" },
       { role: "assistant", content: "Which one?" },

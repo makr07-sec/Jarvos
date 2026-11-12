@@ -14,6 +14,7 @@ import { startMicMonitor, MicUnavailableError, type MicMonitor } from "../audio/
 import { sttEngine, sttEngineReady, type SttSession } from "../audio/stt";
 import { speak, type TtsPlayback } from "../audio/tts";
 import { startWakeWordListener, wakeWordAvailable, type WakeWordListener } from "../audio/wakeword";
+import { guessLang, startLang, voiceLang, voiceText, type VoiceLang } from "../i18n/voice";
 import {
   hideOverlay,
   isTauri,
@@ -38,6 +39,10 @@ const ANSWER_HOLD_MS = 4000;
 /** A longer answer (from Claude) stays up long enough to read. */
 const ANSWER_MS_PER_CHAR = 60;
 const ANSWER_HOLD_MAX_MS = 15_000;
+
+function navigatorLanguage(): string {
+  return typeof navigator !== "undefined" ? navigator.language : "en";
+}
 
 export function answerHoldMs(speech: string): number {
   return Math.min(ANSWER_HOLD_MAX_MS, Math.max(ANSWER_HOLD_MS, speech.length * ANSWER_MS_PER_CHAR));
@@ -100,6 +105,10 @@ export function useJarvos(): JarvosView & JarvosActions {
   const ttsRef = useRef<TtsPlayback | null>(null);
   const wakeRef = useRef<WakeWordListener | null>(null);
   const awaitingRef = useRef<AwaitingContext | null>(null);
+  /** The language of the current command: JarvOS answers in it. */
+  const langRef = useRef<VoiceLang>(startLang(DEFAULT_CONFIG.language, navigatorLanguage()));
+  /** Set once a command was heard; until then "auto" starts in the system's language. */
+  const heardRef = useRef(false);
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const sessionRef = useRef(0);
   // armReply is defined further down: it needs startListening, which needs the
@@ -133,6 +142,8 @@ export function useJarvos(): JarvosView & JarvosActions {
     const [cfg, sk] = await Promise.all([loadConfig(), loadSkills()]);
     configRef.current = cfg;
     skillsRef.current = sk;
+    // A fixed language wins; "auto" keeps whatever the last command was in.
+    if (cfg.language !== "auto" || !heardRef.current) langRef.current = startLang(cfg.language, navigatorLanguage());
     setConfig(cfg);
     setSkills(sk);
   }, []);
@@ -200,7 +211,7 @@ export function useJarvos(): JarvosView & JarvosActions {
       if (configRef.current.tts_enabled) {
         // Spoken so a hands-free failure is never silent; the orb stays in the
         // red Error state (Speaking is reserved for successful replies).
-        ttsRef.current = speak(message, configRef.current.tts_voice, configRef.current.language);
+        ttsRef.current = speak(message, configRef.current.tts_voice, voiceText(langRef.current).locale);
       }
       if (thenAwait) {
         after(ERROR_HOLD_MS, () => {
@@ -234,24 +245,26 @@ export function useJarvos(): JarvosView & JarvosActions {
       session: number,
       result: DispatchResult,
       speech: string,
-      done: { caption: string; holdMs?: number } = { caption: "Done." },
+      done?: { caption: string; holdMs?: number },
     ) => {
       if (sessionRef.current !== session) return;
+      const t = voiceText(langRef.current);
       if (!result.ok) {
-        toError(result.error ?? "That didn't work.");
+        toError(result.error ?? t.didntWork);
         return;
       }
+      const settle = done ?? { caption: t.done };
       if (configRef.current.tts_enabled && speech) {
         machine.transition("speaking");
         setCaption(speech);
-        const playback = speak(speech, configRef.current.tts_voice, configRef.current.language);
+        const playback = speak(speech, configRef.current.tts_voice, t.locale);
         ttsRef.current = playback;
         void playback.done.then(() => {
           if (sessionRef.current !== session) return;
-          if (machine.state === "speaking") toSuccess(done.caption, done.holdMs);
+          if (machine.state === "speaking") toSuccess(settle.caption, settle.holdMs);
         });
       } else {
-        toSuccess(done.caption, done.holdMs);
+        toSuccess(settle.caption, settle.holdMs);
       }
     },
     [machine, toError, toSuccess],
@@ -264,25 +277,28 @@ export function useJarvos(): JarvosView & JarvosActions {
       machine.transition("executing");
       setEcho("");
       const session = sessionRef.current;
+      const t = voiceText(langRef.current);
       void (async () => {
         for (let i = 0; i < steps.length; i++) {
           if (sessionRef.current !== session) return;
           const step = steps[i];
           const label = step.skill ? step.skill.name : step.target;
-          const verb = step.action_type === "run_script" ? "Running" : "Opening";
+          const verb = step.action_type === "run_script" ? "run" : "open";
           setCaption(
-            steps.length > 1 ? `${verb} ${label}… (${i + 1} of ${steps.length})` : `${verb} ${label}…`,
+            steps.length > 1
+              ? t.stepProgress(verb, label, i + 1, steps.length)
+              : t.inProgress(verb, label),
           );
           let result: DispatchResult;
           try {
-            result = await executeStep(step);
+            result = await executeStep(step, undefined, langRef.current);
           } catch (e) {
             // A throw must not leave the orb stuck in Executing.
-            result = { ok: false, error: e instanceof Error ? e.message : "That didn't work." };
+            result = { ok: false, error: e instanceof Error ? e.message : t.didntWork };
           }
           if (!result.ok) {
-            const reason = result.error ?? "That didn't work.";
-            const error = steps.length > 1 ? `Step ${i + 1} (${label}): ${reason}` : reason;
+            const reason = result.error ?? t.didntWork;
+            const error = steps.length > 1 ? t.stepFailed(i + 1, label, reason) : reason;
             finishAction(session, { ok: false, error }, speech);
             return;
           }
@@ -306,14 +322,15 @@ export function useJarvos(): JarvosView & JarvosActions {
   const runNote = useCallback(
     (note: Extract<IntentDecision, { type: "note" }>) => {
       machine.transition("executing");
-      setCaption("Saving to your SignalForge inbox…");
+      const t = voiceText(langRef.current);
+      setCaption(t.savingNote);
       setEcho("");
       const session = sessionRef.current;
       void saveInboxNote(note.text).then((result) => {
         if (sessionRef.current !== session) {
           // The orb moved on, but the request already went out: don't hide a rejection,
           // even if a newer session has the overlay open.
-          if (!result.ok) void notifyFailure(result.error ?? "The note wasn't saved.", true);
+          if (!result.ok) void notifyFailure(result.error ?? t.noteNotSaved, true);
           return;
         }
         finishAction(session, result, note.speech);
@@ -348,11 +365,7 @@ export function useJarvos(): JarvosView & JarvosActions {
           machine.transition("awaiting");
           setCaption(decision.question);
           if (configRef.current.tts_enabled) {
-            ttsRef.current = speak(
-              decision.question,
-              configRef.current.tts_voice,
-              configRef.current.language,
-            );
+            ttsRef.current = speak(decision.question, configRef.current.tts_voice, voiceText(langRef.current).locale);
           }
           armReplyRef.current();
           break;
@@ -367,11 +380,7 @@ export function useJarvos(): JarvosView & JarvosActions {
           machine.transition("awaiting");
           setCaption(decision.question);
           if (configRef.current.tts_enabled) {
-            ttsRef.current = speak(
-              decision.question,
-              configRef.current.tts_voice,
-              configRef.current.language,
-            );
+            ttsRef.current = speak(decision.question, configRef.current.tts_voice, voiceText(langRef.current).locale);
           }
           armReplyRef.current();
           break;
@@ -387,30 +396,35 @@ export function useJarvos(): JarvosView & JarvosActions {
   const think = useCallback(
     (transcript: string, context?: ClarifyContext) => {
       machine.transition("thinking");
-      setCaption("Thinking…");
+      const lang = langRef.current;
+      const t = voiceText(lang);
+      setCaption(t.thinking);
       const session = sessionRef.current;
       let askingClaude = false;
       after(THINKING_HINT_MS, () => {
-        if (machine.state === "thinking" && !askingClaude) setCaption("Still thinking…");
+        if (machine.state === "thinking" && !askingClaude) setCaption(t.stillThinking);
       });
-      resolveCommand(transcript, skillsRef.current, configRef.current, context, {
-        onClaude: () => {
-          askingClaude = true;
-          if (sessionRef.current === session && machine.state === "thinking") setCaption("Asking Claude…");
+      resolveCommand(
+        transcript,
+        skillsRef.current,
+        configRef.current,
+        context,
+        {
+          onClaude: () => {
+            askingClaude = true;
+            if (sessionRef.current === session && machine.state === "thinking") setCaption(t.askingClaude);
+          },
         },
-      })
+        lang,
+      )
         .then((intent) => {
           if (sessionRef.current !== session || machine.state !== "thinking") return;
-          applyDecision(decide(intent, skillsRef.current, configRef.current), transcript);
+          applyDecision(decide(intent, skillsRef.current, configRef.current, new Date(), lang), transcript);
         })
         .catch((e: unknown) => {
           if (sessionRef.current !== session || machine.state !== "thinking") return;
           const msg = e instanceof Error ? e.message : String(e);
-          toError(
-            msg.includes("fetch") || msg.includes("Ollama")
-              ? "I can't reach the local model — is Ollama running?"
-              : msg,
-          );
+          toError(msg.includes("fetch") || msg.includes("Ollama") ? t.ollamaDown : msg);
         });
     },
     [after, applyDecision, machine, toError],
@@ -419,11 +433,18 @@ export function useJarvos(): JarvosView & JarvosActions {
   // ---------- transcript handling (fresh command or awaiting reply) ----------
 
   const handleTranscript = useCallback(
-    (text: string) => {
+    (text: string, heardLang?: string | null) => {
       const trimmed = text.trim();
       const ctx = awaitingRef.current;
+      // The recognizer's language when it reported one, else a guess from the
+      // words. A reply to JarvOS's question stays in the question's language.
+      if (configRef.current.language === "auto" && trimmed && !ctx) {
+        langRef.current = heardLang ? voiceLang(heardLang) : guessLang(trimmed);
+        heardRef.current = true;
+      }
+      const t = voiceText(langRef.current);
       if (!trimmed) {
-        toError("Didn't catch that.");
+        toError(t.didntCatch);
         return;
       }
       setEcho(`“${trimmed}”`);
@@ -438,12 +459,12 @@ export function useJarvos(): JarvosView & JarvosActions {
         } else if (answer === "no") {
           awaitingRef.current = null;
           machine.dismiss();
-          setCaption("Cancelled.");
+          setCaption(t.cancelled);
           setEcho("");
           after(SUCCESS_HOLD_MS, () => returnToIdle(true));
         } else {
           machine.transition("awaiting");
-          setCaption(`${ctx.question} — yes or no?`);
+          setCaption(t.yesOrNo(ctx.question));
           armReplyRef.current();
         }
         return;
@@ -469,7 +490,7 @@ export function useJarvos(): JarvosView & JarvosActions {
       return true;
     } catch (e) {
       const msg =
-        e instanceof MicUnavailableError ? e.message : "Couldn't open the microphone.";
+        e instanceof MicUnavailableError ? e.message : voiceText(langRef.current).micUnavailable;
       setMicUnavailable(msg);
       return false;
     }
@@ -479,7 +500,7 @@ export function useJarvos(): JarvosView & JarvosActions {
     (asReply: boolean) => {
       if (!asReply) {
         machine.transition("listening");
-        setCaption("Listening…");
+        setCaption(voiceText(langRef.current).listening);
         setEcho("");
       }
       void ensureMic();
@@ -506,7 +527,7 @@ export function useJarvos(): JarvosView & JarvosActions {
           returnToIdle(true);
           return;
         }
-        handleTranscript(text);
+        handleTranscript(text, stt.language());
       });
     },
     [after, ensureMic, handleTranscript, machine, returnToIdle],
@@ -533,7 +554,7 @@ export function useJarvos(): JarvosView & JarvosActions {
     clearTimers();
     setHintVisible(false);
     machine.transition("wake");
-    setCaption("Yes?");
+    setCaption(voiceText(langRef.current).yes);
     setEcho("");
     after(WAKE_SETTLE_MS, () => {
       if (machine.state === "wake") startListening(false);
@@ -572,7 +593,7 @@ export function useJarvos(): JarvosView & JarvosActions {
         ttsRef.current?.cancel();
         ttsRef.current = null;
         if (machine.transition("listening")) {
-          setCaption("Listening…");
+          setCaption(voiceText(langRef.current).listening);
           setEcho("");
           startListening(true);
         }

@@ -401,4 +401,51 @@ describe("helpers", () => {
     expect(parseConfirmation("never mind")).toBe("no");
     expect(parseConfirmation("what about tuesday")).toBeNull();
   });
+
+  it("parseConfirmation understands German too, and a negation means no", () => {
+    expect(parseConfirmation("Ja, bitte.")).toBe("yes");
+    expect(parseConfirmation("klar")).toBe("yes");
+    expect(parseConfirmation("Mach das!")).toBe("yes");
+    expect(parseConfirmation("Nein")).toBe("no");
+    expect(parseConfirmation("nö")).toBe("no");
+    expect(parseConfirmation("lieber nicht")).toBe("no");
+    expect(parseConfirmation("mach das nicht")).toBe("no");
+    expect(parseConfirmation("ja nicht")).toBe("no");
+    expect(parseConfirmation("Januar")).toBeNull();
+    expect(parseConfirmation("mach")).toBeNull();
+    expect(parseConfirmation("okay, don't")).toBe("no");
+    expect(parseConfirmation("yes, actually not now")).toBe("no");
+    expect(parseConfirmation("Ja…")).toBe("yes");
+    expect(parseConfirmation("ok; go")).toBe("yes");
+  });
+});
+
+describe("decide — in German", () => {
+  const now = new Date(2026, 10, 12, 14, 5);
+
+  it("answers the time and date in German", () => {
+    const time = decide(intent({ kind: "info", params: { topic: "time" } }), [], cfg(), now, "de");
+    expect(time).toEqual({ type: "answer", speech: "Es ist 14:05 Uhr." });
+    const date = decide(intent({ kind: "info", params: { topic: "date" } }), [], cfg(), now, "de");
+    expect(date.type === "answer" && date.speech).toMatch(/^Heute ist Donnerstag, 12\. November 2026\.$/);
+  });
+
+  it("refuses, asks and confirms in German", () => {
+    const adhoc = intent({ kind: "adhoc", skill_id: null, action_type: "launch_app", target: "calc" });
+    expect(decide(adhoc, [], cfg({ allowlist_mode: "strict" }), now, "de")).toEqual({
+      type: "error",
+      message: "Das steht nicht auf deiner Liste erlaubter Apps und Seiten.",
+    });
+    const asked = decide(adhoc, [], cfg({ allowlist_mode: "prompt" }), now, "de");
+    expect(asked.type === "confirm" && asked.question).toBe("„calc“ steht nicht auf deiner Liste. Trotzdem öffnen?");
+    const two = [skill({ id: "a", name: "Editor A" }), skill({ id: "b", name: "Editor B", aliases: [] })];
+    const which = decide(intent({ skill_id: "music" }), [two[0], { ...two[1], aliases: ["music"] }], cfg(), now, "de");
+    expect(which).toEqual({ type: "clarify", question: "Welches – Editor A oder Editor B?" });
+    expect(decide(intent({ kind: "none" }), [], cfg(), now, "de")).toEqual({ type: "error", message: "Das kann ich nicht." });
+  });
+
+  it("the default speech for a skill is German too", () => {
+    const d = decide(intent({ speech: "" }), [skill({})], cfg(), now, "de");
+    expect(d.type === "execute" && d.speech).toBe("Ich öffne Spotify.");
+  });
 });

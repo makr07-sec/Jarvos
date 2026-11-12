@@ -16,7 +16,7 @@ runs locally and nothing is kept as history. Most cases need a **real microphone
    `frontend/src/screens` and the tray menu in `src-tauri/src/main.rs`.
 2. **Update the plan in the same change that changes the UI.** A UI change without a plan change is
    incomplete.
-3. **IDs are stable.** New cases take the next free number (currently **TC-103**) and go in their
+3. **IDs are stable.** New cases take the next free number (currently **TC-108**) and go in their
    topical section. Numbers are never reused. A case retired while its code still exists is marked
    `**RETIRED —** reason`; a case whose code is deleted is removed.
 4. **Tauri commands with no UI caller** are marked `[IPC only]`.
@@ -44,6 +44,7 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | `audio/*`, `llm/*`, `state/useJarvos.ts`, `src-tauri/src/stt.rs`, `src-tauri/src/tts.rs`, `src-tauri/src/wakeword.rs` (voice loop, several steps, time and date) | TC-027 – TC-035, TC-076, TC-092 – TC-095 |
 | `dispatch/dispatch.ts`, `src-tauri/src/os.rs`, `src-tauri/src/rewrite.rs` (clipboard), `screens/Settings.tsx` (Skills, Permissions & Safety) | TC-036 – TC-049, TC-088 – TC-091, TC-096 |
 | `screens/Settings.tsx` (Activation, Audio & Voice, Model) | TC-050 – TC-061 |
+| `i18n/voice.ts`, `audio/stt.ts`, `audio/tts.ts`, `src-tauri/src/stt.rs` (English and German) | TC-103 – TC-107 |
 | `screens/Settings.tsx` (Rewrite-selection hotkey, SignalForge inbox), `src-tauri/src/rewrite.rs`, `src-tauri/src/inbox.rs` | TC-078 – TC-084 |
 | `screens/Settings.tsx` (Accessibility, Notifications, Logging, Backup, Reset, Diagnostics, About), `src-tauri/src/storage.rs` | TC-062 – TC-069 |
 | Privacy and failure handling | TC-070 – TC-074 |
@@ -147,7 +148,7 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | TC-053 | Microphone: pick a device → **Test mic** | The level bar moves when you speak |
 | TC-054 | Unplug the saved microphone | "The saved microphone is unplugged — using the system default until it returns." |
 | TC-055 | Output device | Replies come out of the chosen device |
-| TC-056 | Language | Saved; "DE/FR/IT speech support is post-MVP; the setting carries through." |
+| TC-056 | Language: each choice, then **English + Deutsch** | Saved; the note under it explains what the choice does; with English + Deutsch it says JarvOS detects the language of each command |
 | TC-057 | Spoken replies (TTS) off / on; Voice → **Test voice** | Silent / speaks; the test plays the chosen voice |
 | TC-058 | No offline Windows voice installed `[REQUIRES: a machine without one]` | "No offline OS voice is installed — using the bundled Piper fallback instead. JarvOS never uses a cloud voice." |
 | TC-059 | Model: pick a model, **Refresh** | The list matches `ollama list` |
@@ -191,6 +192,19 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | TC-085 | Settings → About, signed out of GitHub in the browser | The version line shows the installed version, not 0.1.0; **Copy diagnostics** shows the same version; **Report an issue (GitHub)** and **EULA** open public pages, not a 404 |
 | TC-086 | Say the wake word, finish a command, wait for the orb to rest, say the wake word again; then change the phrase in Settings and say the new one | The orb wakes every time. A wake word that works only once is a failure |
 | TC-087 | Settings → About → **User guide**, then **Third-party licenses**; Settings → Skills → **Skill reference**. Also at a narrow window width | Each opens inside JarvOS with its title, headings, lists and tables; text wraps and nothing is cut off, wide tables scroll sideways; a web link opens in the browser, a link to a section (Third-party licenses, top paragraph) scrolls to it; Tab stays inside the panel; **Close** and Escape return to the settings |
+
+## 9b. English and German
+
+`[REQUIRES: Windows with a German voice]` for TC-105 (Settings → Time & language → Speech →
+add a German voice; without one, German replies are shown but not spoken).
+
+| ID | Case | Expected |
+| --- | --- | --- |
+| TC-103 | Language **Deutsch**. Say "öffne den Editor", "wie spät ist es", "such nach Fondue Rezepten" | The echo shows the German words correctly spelled (umlauts too); Notepad opens with "Ich öffne Editor." (or the model's German line); the time comes as "Es ist 14:05 Uhr."; DuckDuckGo searches "Fondue Rezepten". Captions read "Ich höre…", "Ich denke nach…" |
+| TC-104 | Language **English + Deutsch** on a German Windows. Start JarvOS, say the wake word; then "open notepad", "wie spät ist es", "what's the date today" | Before the first command the captions are German ("Ja?", "Ich höre…"). Each reply is in the language of its command: "Opening Notepad.", "Es ist … Uhr.", "Today is …". The caption before the next command follows the last command; a short reply to a question ("okay") keeps the question's language |
+| TC-105 | English + Deutsch, an English voice chosen under Voice, a German Windows voice installed. Say "wie spät ist es". Then remove the German voice and ask again | The reply is spoken with the German voice, not the English one; an English command still uses the chosen English voice. Without a German voice the German reply is shown, not spoken |
+| TC-106 | English + Deutsch, a skill that asks first. Say its name in German, answer "nein"; ask again, answer "ja, mach das"; ask again, answer "mach das nicht" | The question is German ("Soll ich loslegen – …?"); "nein" cancels ("Abgebrochen."), "ja, mach das" runs it, "mach das nicht" cancels |
+| TC-107 | English + Deutsch with Allowlist **strict**: "öffne den Taschenrechner" without such a skill; then type "zeig mir Zürich auf der Karte" in the typed field (no microphone) | German refusal ("Das steht nicht auf deiner Liste …"); the typed German command also gets a German reply (the language is guessed from the words) |
 
 ## 10. Claude (optional)
 

@@ -13,6 +13,9 @@ import { isTauri } from "../platform/platform";
 export interface SttSession {
   /** Resolves with the final transcript ("" = nothing intelligible). */
   result: Promise<string>;
+  /** The language the recognizer heard ("de", "en", ...), once `result`
+   *  resolved; null when it doesn't report one. */
+  language(): string | null;
   /** Force end-of-speech now (push-to-talk release). */
   stop(): void;
   /** Cancel without a result (dismiss). */
@@ -24,6 +27,7 @@ export type SttEngineKind = "local" | "web-speech" | "none";
 export interface SttEngine {
   readonly available: boolean;
   readonly kind: SttEngineKind;
+  /** `lang` is a language code, or "auto" (English or German, detected per command). */
   start(lang: string): SttSession;
 }
 
@@ -51,7 +55,9 @@ export class WebSpeechSttEngine implements SttEngine {
     const Ctor = recognizerCtor();
     if (!Ctor) throw new Error("Speech recognition is not available in this webview.");
     const rec = new Ctor();
-    rec.lang = lang || "en";
+    // "auto": the browser recognizer can't detect the language, so it listens
+    // in the system's; useJarvos guesses the language from the words.
+    rec.lang = lang === "auto" ? navigator.language || "en" : lang || "en";
     rec.continuous = false;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
@@ -82,6 +88,7 @@ export class WebSpeechSttEngine implements SttEngine {
 
     return {
       result,
+      language: () => null,
       stop: () => rec.stop(),
       abort: () => {
         aborted = true;
@@ -97,6 +104,12 @@ interface SttStatusPayload {
   available: boolean;
   engine: string;
   detail: string;
+}
+
+interface SttTranscript {
+  text: string;
+  /** What whisper.cpp detected (or was told), e.g. "de"; null if unknown. */
+  language: string | null;
 }
 
 const SAMPLE_TARGET_HZ = 16000;
@@ -161,6 +174,7 @@ class LocalSttEngine implements SttEngine {
     const result = new Promise<string>((resolve) => {
       settle = resolve;
     });
+    let heard: string | null = null;
 
     let stopped = false;
     let cancelled = false;
@@ -199,12 +213,13 @@ class LocalSttEngine implements SttEngine {
       const pcm16 = resampleTo16kInt16(merged, ctxSampleRate);
       const bytes = Array.from(new Uint8Array(pcm16.buffer));
       try {
-        const text = await invokeCmd<string>("stt_transcribe", {
+        const out = await invokeCmd<SttTranscript>("stt_transcribe", {
           pcm: bytes,
           sampleRate: SAMPLE_TARGET_HZ,
           lang,
         });
-        settle(text.trim());
+        heard = out.language;
+        settle(out.text.trim());
       } catch {
         // Local engine failed mid-session (binary/model went missing, the
         // process errored, …) — "" maps to the same "Didn't catch that"
@@ -244,6 +259,7 @@ class LocalSttEngine implements SttEngine {
 
     return {
       result,
+      language: () => heard,
       stop: () => {
         if (stopped || cancelled) return;
         stopped = true;

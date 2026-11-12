@@ -67,6 +67,15 @@ Claude never runs anything itself: every action it suggests still goes through y
 and the permission modes below. What goes to Anthropic: what you said, your skills' names and
 descriptions (not their paths or web addresses) and the date and time. See PRIVACY.md.
 
+### English and German
+
+Settings → Audio & Voice → **Language**: *English*, *Deutsch*, or *English + Deutsch*, where
+JarvOS hears which of the two you speak and answers in the same language, for every command
+anew. It speaks German replies with a German Windows voice if one is installed (Windows
+Settings → Time & language → Speech → add voices); without one you still see them. Yes and no
+work in both languages ("ja", "klar", "nein", "lieber nicht"). The Settings window itself
+stays English.
+
 ### What you can ask
 
 - **Open things** — your skills by name or alias: "open notes", "start the calculator".

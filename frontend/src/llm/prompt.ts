@@ -5,8 +5,16 @@
 
 import type { Skill } from "../types";
 import { MAX_PLAN_STEPS } from "./intent";
+import { voiceText, type VoiceLang } from "../i18n/voice";
 
 export type PromptFlavour = "local" | "claude";
+
+/** Which language speech and question are written in: the one the request
+ *  was spoken in. Goes after the cached part of the prompt. */
+export function replyLanguageLine(lang: VoiceLang): string {
+  const name = voiceText(lang).languageName;
+  return `The user spoke ${name}. Write speech and question in ${name}; keep skill ids, action types, targets and parameter names as they are.`;
+}
 
 /** "Thursday, 12 November 2026, 14:05" — so "tomorrow" or "tonight" in a
  *  request can be understood. Only the clock, nothing else about the machine. */

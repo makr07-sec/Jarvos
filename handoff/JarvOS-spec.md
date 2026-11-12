@@ -51,7 +51,7 @@ Common thread: they already live in the OS. They don't want another app to manag
 - Parameterized skills (params extracted from speech: app name, URL, duration) — done: declared parameters, percent-encoded into URLs; built-in `{date}` and `{clipboard}` (URLs only)
 - Context awareness (active window, time, calendar) feeding intent resolution
 - Claude as an optional reasoning core (requests the local model can't handle, or all of them; spoken answers to questions) — done in 1.7.0: off by default, user's own API key, `kind: "answer"` only from Claude
-- Multilingual STT/TTS — **DE / FR / IT / EN** (Swiss relevance)
+- Multilingual STT/TTS — **DE / FR / IT / EN** (Swiss relevance) — DE + EN done in 1.8.0: the language is detected per command, JarvOS's own lines and the model's replies follow it; FR/IT are recognized but answered in English
 
 ### Future
 - Plugin / skill import format or marketplace

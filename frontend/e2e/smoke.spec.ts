@@ -249,6 +249,27 @@ test.describe("voice loop", () => {
     await expect(page.getByLabel("Type your request")).toBeVisible();
   });
 
+  test("English + Deutsch: a German command gets a German reply", async ({ page }) => {
+    await gotoWithVoiceLoop(page, { language: "auto" });
+    let prompt = "";
+    await page.route(OLLAMA_CHAT_URL, (route) => {
+      const body = route.request().postDataJSON() as { messages: { role: string; content: string }[] };
+      prompt = body.messages[0].content;
+      return route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({
+          message: { content: JSON.stringify({ ...DEFAULT_INTENT, kind: "info", params: { topic: "time" }, confidence: 0.9 }) },
+        }),
+      });
+    });
+
+    await summon(page);
+    await submitTypedCommand(page, "wie spät ist es");
+
+    await expect(page.getByText(/^Es ist \d{1,2}:\d{2} Uhr\.$/)).toBeVisible();
+    expect(prompt).toContain("The user spoke German.");
+  });
+
   test("a long reply wraps inside a 320 px window", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     await gotoWithVoiceLoop(page);

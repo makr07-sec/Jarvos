@@ -6,7 +6,8 @@
 import type { Config, Intent, Skill } from "../types";
 import { claudeIntent, type ClaudeMessage } from "../platform/platform";
 import { coerceIntent, type ClarifyContext } from "./ollama";
-import { clockLine, intentRules } from "./prompt";
+import { clockLine, intentRules, replyLanguageLine } from "./prompt";
+import type { VoiceLang } from "../i18n/voice";
 
 const NULLABLE_STRING = { anyOf: [{ type: "string" }, { type: "null" }] };
 const ACTION_TYPE = {
@@ -96,10 +97,11 @@ export async function resolveIntentClaude(
   config: Config,
   context?: ClarifyContext,
   now: Date = new Date(),
+  lang: VoiceLang = "en",
 ): Promise<Intent> {
   const text = await claudeIntent({
     system: intentRules(skills, "claude"),
-    context: clockLine(now),
+    context: `${clockLine(now)}\n${replyLanguageLine(lang)}`,
     messages: messagesFor(transcript, context),
     schema: CLAUDE_INTENT_SCHEMA,
     // The Claude Code path is a developer option; with them off it is never used.
