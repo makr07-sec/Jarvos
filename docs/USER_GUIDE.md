@@ -55,6 +55,23 @@ SignalForge inbox. Then say "jarvis, remember that the invoice is due on the 3rd
 `jarvos`. Without a key JarvOS tells you where to create one. This is the only feature that
 sends anything online.
 
+### What you can ask
+
+- **Open things** — your skills by name or alias: "open notes", "start the calculator".
+- **Search and look up** — the ready-made skills: "search for tauri plugins", "show London
+  on a map", "find lo-fi music on YouTube", "search the clipboard". They open your browser;
+  your words go into the web address, so that website sees them. Edit or remove them under
+  Settings → Skills; older installs add them there with **Add ready-made skills**.
+- **Several things at once** — "open Notepad and then the calculator": up to 4 steps, in
+  the order you said them. If one step isn't allowed, nothing runs and JarvOS says which
+  step. If a step needs your yes, JarvOS asks once for all of them.
+- **Time and date** — "what time is it?", "what's today's date?". The answer comes from
+  your computer's clock and stays on screen for a few seconds.
+
+Each skill has a **When asked** setting: *Ask me first* (JarvOS waits for a spoken yes),
+*Do it and say so* (the default), or *Do it quietly* (no spoken reply, the orb still shows
+it worked).
+
 To dismiss at any time: press **Esc** or click away from the orb. This cancels
 immediately, no matter what state it's in.
 

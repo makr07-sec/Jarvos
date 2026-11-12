@@ -521,6 +521,7 @@ fn main() {
             open_settings,
             register_hotkey,
             register_rewrite_hotkey,
+            rewrite::read_clipboard_text,
             inbox::inbox_status,
             inbox::inbox_set_key,
             inbox::inbox_clear_key,

@@ -47,8 +47,8 @@ Common thread: they already live in the OS. They don't want another app to manag
 - **OS-abstraction dispatch layer** (Windows MVP; macOS + Linux behind the same interface)
 
 ### Post-MVP
-- Multi-step / chained commands ("open my design files and start a timer")
-- Parameterized skills (params extracted from speech: app name, URL, duration)
+- Multi-step / chained commands ("open my design files and start a timer") — done in 1.6.0: up to 4 steps, checked before anything runs, one confirmation for the whole plan
+- Parameterized skills (params extracted from speech: app name, URL, duration) — done: declared parameters, percent-encoded into URLs; built-in `{date}` and `{clipboard}` (URLs only)
 - Context awareness (active window, time, calendar) feeding intent resolution
 - Multilingual STT/TTS — **DE / FR / IT / EN** (Swiss relevance)
 
@@ -171,6 +171,7 @@ Skill / Command
   target (app id / URL / script ref),
   parameters[] (name, type, required),
   requires_confirmation: bool,
+  quiet: bool,            # do it without a spoken reply (autonomy: ask / tell / quiet)
   enabled: bool
 
 AppEntry        name, aliases[], launch_target, platform

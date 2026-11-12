@@ -3,7 +3,7 @@
 
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type { AllowlistMode, ActionType, Config, ReducedMotionOverride, ScriptPolicy, Skill, SkillParameter } from "../types";
-import { DEFAULT_CONFIG } from "../types";
+import { BUILTIN_PLACEHOLDERS, DEFAULT_CONFIG } from "../types";
 import {
   applyHotkey,
   applyRewriteHotkey,
@@ -27,6 +27,7 @@ import {
   saveSkills,
   setFileLogging,
   DEFAULT_SKILLS,
+  READY_MADE_SKILLS,
   OLLAMA_BASE_URL,
 } from "../platform/platform";
 import { listAudioDevices, startMicMonitor } from "../audio/mic";
@@ -101,8 +102,17 @@ interface SkillDraft {
   action_type: ActionType;
   target: string;
   parameters: string;
-  requires_confirmation: boolean;
+  autonomy: Autonomy;
   enabled: boolean;
+}
+
+/** The three autonomy levels of a skill, stored as requires_confirmation +
+ *  quiet so older skill files and backups keep working. */
+type Autonomy = "ask" | "tell" | "quiet";
+
+function autonomyOf(requiresConfirmation: boolean, quiet: boolean): Autonomy {
+  if (requiresConfirmation) return "ask";
+  return quiet ? "quiet" : "tell";
 }
 
 function toDraft(s: Skill): SkillDraft {
@@ -114,7 +124,7 @@ function toDraft(s: Skill): SkillDraft {
     action_type: s.action_type,
     target: s.target,
     parameters: s.parameters.map((p) => `${p.name},${p.type},${p.required ? "required" : "optional"}`).join("\n"),
-    requires_confirmation: s.requires_confirmation,
+    autonomy: autonomyOf(s.requires_confirmation, s.quiet),
     enabled: s.enabled,
   };
 }
@@ -128,7 +138,7 @@ function emptyDraft(): SkillDraft {
     action_type: "launch_app",
     target: "",
     parameters: "",
-    requires_confirmation: false,
+    autonomy: "tell",
     enabled: true,
   };
 }
@@ -138,6 +148,9 @@ function parseParameters(text: string): SkillParameter[] | string {
   for (const line of text.split("\n").map((l) => l.trim()).filter(Boolean)) {
     const [name, type = "string", req = "optional"] = line.split(",").map((p) => p.trim());
     if (!name) return `Parameter line "${line}" needs a name.`;
+    if ((BUILTIN_PLACEHOLDERS as readonly string[]).includes(name)) {
+      return `"${name}" is filled in by JarvOS itself — pick another parameter name.`;
+    }
     if (!["string", "number", "boolean"].includes(type)) {
       return `Parameter "${name}": type must be string, number or boolean.`;
     }
@@ -163,6 +176,11 @@ function validateDraft(draft: SkillDraft, others: Skill[]): { skill?: Skill; err
   }
   const params = parseParameters(draft.parameters);
   if (typeof params === "string") return { error: params };
+  // {clipboard} is percent-encoded into a web address; in an app path or a
+  // script it would hand clipboard text to a program or shell.
+  if (target.includes("{clipboard}") && draft.action_type !== "open_url") {
+    return { error: "{clipboard} only works in an open_url target." };
+  }
   // Required params must appear as {placeholders} in the target so dispatch
   // can substitute them (declared-params rule, spec §6.5).
   for (const p of params.filter((p) => p.required)) {
@@ -179,7 +197,8 @@ function validateDraft(draft: SkillDraft, others: Skill[]): { skill?: Skill; err
       action_type: draft.action_type,
       target,
       parameters: params,
-      requires_confirmation: draft.requires_confirmation,
+      requires_confirmation: draft.autonomy === "ask",
+      quiet: draft.autonomy === "quiet",
       enabled: draft.enabled,
     },
   };
@@ -280,7 +299,7 @@ function backupSkillToDraft(raw: unknown, index: number): SkillDraft | { error: 
     action_type: r.action_type as ActionType,
     target: r.target,
     parameters,
-    requires_confirmation: Boolean(r.requires_confirmation),
+    autonomy: autonomyOf(Boolean(r.requires_confirmation), r.quiet === true),
     enabled: r.enabled !== false,
   };
 }
@@ -563,6 +582,22 @@ export default function Settings() {
       : [...skills, skill];
     void persistSkills(next);
     setDraft(null);
+  };
+
+  // Offered only to installs that predate the ready-made skills (none of them
+  // present), so removing one on purpose doesn't bring a nagging button back.
+  // A name or alias the user already uses wins.
+  const hasReadyMade = skills.some((s) => READY_MADE_SKILLS.some((r) => r.id === s.id));
+  const missingReadyMade = hasReadyMade
+    ? []
+    : READY_MADE_SKILLS.filter((r) => !validateDraft(toDraft(r), skills).error);
+  const addReadyMade = () => {
+    const next = [...skills];
+    for (const r of missingReadyMade) {
+      const { skill } = validateDraft(toDraft(r), next);
+      if (skill) next.push(skill);
+    }
+    void persistSkills(next);
   };
 
   const openIssues = async () => {
@@ -1236,7 +1271,8 @@ export default function Settings() {
               <span className="target" title={s.target}>
                 {s.target}
               </span>
-              {s.requires_confirmation && <span className="settings-warn">confirms</span>}
+              {s.requires_confirmation && <span className="settings-warn">asks first</span>}
+              {!s.requires_confirmation && s.quiet && <span className="settings-note">quiet</span>}
               <button
                 type="button"
                 onClick={() =>
@@ -1267,6 +1303,16 @@ export default function Settings() {
             <div className="settings-note">No skills yet — add one so JarvOS has something to do.</div>
           )}
         </div>
+        {missingReadyMade.length > 0 && (
+          <div className="settings-row">
+            <span className="settings-note">
+              Ready-made: {missingReadyMade.map((r) => r.name).join(", ")}.
+            </span>
+            <button type="button" onClick={addReadyMade}>
+              Add ready-made skills
+            </button>
+          </div>
+        )}
 
         {draft === null ? (
           <button
@@ -1351,13 +1397,18 @@ export default function Settings() {
               />
             </div>
             <div className="settings-row">
-              <label htmlFor="sk-confirm">Requires confirmation</label>
-              <input
-                id="sk-confirm"
-                type="checkbox"
-                checked={draft.requires_confirmation}
-                onChange={(e) => setDraft({ ...draft, requires_confirmation: e.target.checked })}
-              />
+              <label htmlFor="sk-autonomy">When asked</label>
+              <select
+                id="sk-autonomy"
+                value={draft.autonomy}
+                onChange={(e) => setDraft({ ...draft, autonomy: e.target.value as Autonomy })}
+              >
+                <option value="ask">Ask me first (spoken yes or no)</option>
+                <option value="tell">Do it and say so</option>
+                <option value="quiet">Do it quietly (no spoken reply)</option>
+              </select>
+            </div>
+            <div className="settings-row">
               <label htmlFor="sk-enabled">Enabled</label>
               <input
                 id="sk-enabled"

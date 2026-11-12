@@ -33,6 +33,60 @@ export async function getWindowLabel(): Promise<string> {
 const LS_CONFIG = "jarvos.config";
 const LS_SKILLS = "jarvos.skills";
 
+/** Ready-made web skills: work on every OS, offered in Settings -> Skills to
+ *  installs that predate them. Spoken words are percent-encoded into the URL
+ *  (llm/intent.ts fillTemplate); {clipboard} is read only when that skill runs. */
+export const READY_MADE_SKILLS: Skill[] = [
+  {
+    id: "web-search",
+    name: "Web search",
+    description: "Search the web for something",
+    aliases: ["search", "look up"],
+    action_type: "open_url",
+    target: "https://duckduckgo.com/?q={query}",
+    parameters: [{ name: "query", type: "string", required: true }],
+    requires_confirmation: false,
+    quiet: false,
+    enabled: true,
+  },
+  {
+    id: "map",
+    name: "Map",
+    description: "Show a place, address or city on a map",
+    aliases: ["maps", "show on map"],
+    action_type: "open_url",
+    target: "https://www.google.com/maps/search/?api=1&query={place}",
+    parameters: [{ name: "place", type: "string", required: true }],
+    requires_confirmation: false,
+    quiet: false,
+    enabled: true,
+  },
+  {
+    id: "youtube",
+    name: "YouTube",
+    description: "Search YouTube for videos",
+    aliases: ["videos"],
+    action_type: "open_url",
+    target: "https://www.youtube.com/results?search_query={query}",
+    parameters: [{ name: "query", type: "string", required: true }],
+    requires_confirmation: false,
+    quiet: false,
+    enabled: true,
+  },
+  {
+    id: "search-clipboard",
+    name: "Search clipboard",
+    description: "Search the web for the text that is on the clipboard",
+    aliases: ["look up clipboard"],
+    action_type: "open_url",
+    target: "https://duckduckgo.com/?q={clipboard}",
+    parameters: [],
+    requires_confirmation: false,
+    quiet: false,
+    enabled: true,
+  },
+];
+
 /** Registry seeded on first run — real, working Windows targets, not mocks. */
 export const DEFAULT_SKILLS: Skill[] = [
   {
@@ -44,6 +98,7 @@ export const DEFAULT_SKILLS: Skill[] = [
     target: "notepad",
     parameters: [],
     requires_confirmation: false,
+    quiet: false,
     enabled: true,
   },
   {
@@ -55,6 +110,7 @@ export const DEFAULT_SKILLS: Skill[] = [
     target: "calc",
     parameters: [],
     requires_confirmation: false,
+    quiet: false,
     enabled: true,
   },
   {
@@ -66,8 +122,10 @@ export const DEFAULT_SKILLS: Skill[] = [
     target: "explorer",
     parameters: [],
     requires_confirmation: false,
+    quiet: false,
     enabled: true,
   },
+  ...READY_MADE_SKILLS,
 ];
 
 function normalizeConfig(raw: unknown): Config {
@@ -95,6 +153,11 @@ export async function saveConfig(config: Config): Promise<void> {
   window.localStorage.setItem(LS_CONFIG, JSON.stringify(config));
 }
 
+/** Skills saved before a field existed get its default (quiet: off). */
+export function normalizeSkill(raw: Skill): Skill {
+  return { ...raw, quiet: raw.quiet === true };
+}
+
 export async function loadSkills(): Promise<Skill[]> {
   if (isTauri()) {
     const skills = await invoke<Skill[] | null>("get_skills");
@@ -102,7 +165,7 @@ export async function loadSkills(): Promise<Skill[]> {
       await saveSkills(DEFAULT_SKILLS);
       return [...DEFAULT_SKILLS];
     }
-    return skills;
+    return skills.map(normalizeSkill);
   }
   try {
     const raw = window.localStorage.getItem(LS_SKILLS);
@@ -110,7 +173,7 @@ export async function loadSkills(): Promise<Skill[]> {
       window.localStorage.setItem(LS_SKILLS, JSON.stringify(DEFAULT_SKILLS));
       return [...DEFAULT_SKILLS];
     }
-    return JSON.parse(raw) as Skill[];
+    return (JSON.parse(raw) as Skill[]).map(normalizeSkill);
   } catch {
     return [...DEFAULT_SKILLS];
   }
@@ -236,6 +299,13 @@ export async function inboxSetKey(key: string): Promise<void> {
 
 export async function inboxClearKey(): Promise<void> {
   if (isTauri()) await invoke("inbox_clear_key");
+}
+
+/** Text on the clipboard, for the {clipboard} placeholder. Read only when a
+ *  skill that uses it runs; never sent to the model. */
+export async function readClipboardText(): Promise<string> {
+  if (isTauri()) return invoke<string>("read_clipboard_text");
+  return navigator.clipboard.readText();
 }
 
 /** Saves `text` as a note in the user's SignalForge inbox. */
