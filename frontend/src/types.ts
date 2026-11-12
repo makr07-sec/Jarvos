@@ -34,6 +34,11 @@ export type BuiltinPlaceholder = (typeof BUILTIN_PLACEHOLDERS)[number];
 export type AllowlistMode = "strict" | "prompt";
 export type ScriptPolicy = "registered_only" | "prompt" | "off";
 export type ReducedMotionOverride = "auto" | "on" | "off";
+/** When Claude handles a request: never, when the local model can't, or always. */
+export type ClaudeMode = "off" | "fallback" | "always";
+/** How JarvOS reaches Claude: the user's own API key, or (developer option,
+ *  owner only) the Claude Code CLI signed in on this computer. */
+export type ClaudeVia = "api_key" | "claude_code";
 
 export interface Config {
   wake_word: string;
@@ -65,6 +70,13 @@ export interface Config {
    *  Distinct from audit_log_enabled — this is engine diagnostics, not a
    *  record of what JarvOS did. Never leaves the machine. */
   log_to_file: boolean;
+  /** Opt-in, off by default: Claude as the reasoning core (llm/brain.ts).
+   *  The transcript and the skill list then go to Anthropic. */
+  claude_mode: ClaudeMode;
+  /** Only read while dev_options is on; otherwise always the API key. */
+  claude_via: ClaudeVia;
+  /** Hidden developer options (Settings → About → tap the version 7 times). */
+  dev_options: boolean;
 }
 
 export const DEFAULT_CONFIG: Config = {
@@ -86,6 +98,9 @@ export const DEFAULT_CONFIG: Config = {
   os_notifications: true,
   audit_log_enabled: false,
   log_to_file: false,
+  claude_mode: "off",
+  claude_via: "api_key",
+  dev_options: false,
 };
 
 /** The 9 canonical orb states (spec §6.2). */
@@ -116,9 +131,10 @@ export interface Intent {
    *  action proposal; "plan" = several actions in order (`steps`);
    *  "note" = save `params.text` to the SignalForge inbox ("remember ...",
    *  "remind me ..."); "info" = the current time or date (`params.topic`),
-   *  answered by JarvOS itself, never by the model; "clarify" = needs user
-   *  input; "none" = no match. */
-  kind: "skill" | "adhoc" | "plan" | "note" | "info" | "clarify" | "none";
+   *  answered by JarvOS itself, never by the model; "answer" = a spoken
+   *  answer to a question (`speech`), only from Claude; "clarify" = needs
+   *  user input; "none" = no match. */
+  kind: "skill" | "adhoc" | "plan" | "note" | "info" | "answer" | "clarify" | "none";
   skill_id: string | null;
   action_type: ActionType | null;
   target: string | null;

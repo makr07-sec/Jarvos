@@ -16,7 +16,7 @@ runs locally and nothing is kept as history. Most cases need a **real microphone
    `frontend/src/screens` and the tray menu in `src-tauri/src/main.rs`.
 2. **Update the plan in the same change that changes the UI.** A UI change without a plan change is
    incomplete.
-3. **IDs are stable.** New cases take the next free number (currently **TC-097**) and go in their
+3. **IDs are stable.** New cases take the next free number (currently **TC-103**) and go in their
    topical section. Numbers are never reused. A case retired while its code still exists is marked
    `**RETIRED —** reason`; a case whose code is deleted is removed.
 4. **Tauri commands with no UI caller** are marked `[IPC only]`.
@@ -47,6 +47,7 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | `screens/Settings.tsx` (Rewrite-selection hotkey, SignalForge inbox), `src-tauri/src/rewrite.rs`, `src-tauri/src/inbox.rs` | TC-078 – TC-084 |
 | `screens/Settings.tsx` (Accessibility, Notifications, Logging, Backup, Reset, Diagnostics, About), `src-tauri/src/storage.rs` | TC-062 – TC-069 |
 | Privacy and failure handling | TC-070 – TC-074 |
+| `screens/Settings.tsx` (Claude, Developer options), `llm/brain.ts`, `llm/claude.ts`, `llm/prompt.ts`, `src-tauri/src/claude.rs` | TC-097 – TC-102 |
 
 ---
 
@@ -190,6 +191,19 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | TC-085 | Settings → About, signed out of GitHub in the browser | The version line shows the installed version, not 0.1.0; **Copy diagnostics** shows the same version; **Report an issue (GitHub)** and **EULA** open public pages, not a 404 |
 | TC-086 | Say the wake word, finish a command, wait for the orb to rest, say the wake word again; then change the phrase in Settings and say the new one | The orb wakes every time. A wake word that works only once is a failure |
 | TC-087 | Settings → About → **User guide**, then **Third-party licenses**; Settings → Skills → **Skill reference**. Also at a narrow window width | Each opens inside JarvOS with its title, headings, lists and tables; text wraps and nothing is cut off, wide tables scroll sideways; a web link opens in the browser, a link to a section (Third-party licenses, top paragraph) scrolls to it; Tab stays inside the panel; **Close** and Escape return to the settings |
+
+## 10. Claude (optional)
+
+`[REQUIRES: an Anthropic API key with credit]` for TC-098 – TC-100.
+
+| ID | Case | Expected |
+| --- | --- | --- |
+| TC-097 | Fresh install: Settings → **Claude**. Set **Use Claude** to "When the local model can't help" without a key; paste `hunter2` and **Save Anthropic key**; then paste a real `sk-ant-` key; export a backup; **Remove Anthropic key** | Starts at Off with "No Anthropic key saved yet."; with Claude on and no key the status turns red and says requests for Claude will fail. `hunter2` is refused ("doesn't look like an Anthropic API key"). The real key: "API key saved", the field clears, the placeholder reads "a key is saved". The backup holds the Claude setting but no key. Remove brings back the no-key status |
+| TC-098 | Claude "When the local model can't help", a key saved. Say "open Notepad" (a skill), then "how far away is the moon?", then "what's 15 percent of 80?" | Notepad opens without "Asking Claude…". The questions show "Asking Claude…", then the answer is spoken in up to three short sentences and stays on screen long enough to read, wrapped, never cut off; nothing opens or runs |
+| TC-099 | Claude "For every request", Ollama stopped. Allowlist **strict**: say "open the calculator" with no such skill; then "open Notepad and then search for tauri plugins" | The first is refused with "That's not on your allowlist." (Claude's answer passes the same rules); the plan runs both steps as with the local model; no "is Ollama running?" error |
+| TC-100 | Claude on: with no key, with a revoked key, and with Wi-Fi off, ask "how far away is the moon?". Then with the local model asking back ("open the editor" with two editor skills) and no key | Error captions: no key says where to create one; revoked says Anthropic rejected the key; offline says it couldn't reach Claude. The local question back ("Which one?") still comes when Claude can't answer. The key never shows in a caption or the log file |
+| TC-101 | `[REQUIRES: the owner code, Claude Code installed and signed in]` Settings → About: tap the version 6 times, then once more. In **Developer options** enter a wrong code, then the right one; in Claude pick **Connect through → Claude Code on this computer** and ask a question; then **Lock**; then **Hide developer options** | 6 taps: nothing. 7th: "Developer options are on" and the section appears at the bottom; Connect through shows the Claude Code choice greyed out with a note. Wrong code: "That code isn't right." Right code: the choice becomes available; picking it replaces the key field with a note, and the question is answered through Claude Code. Lock switches back to the API key; Hide removes the section and Connect through |
+| TC-102 | Save an Anthropic key and the owner code, set Claude to "For every request", then **Reset to defaults** → **Confirm reset** | Claude is Off, "No Anthropic key saved yet.", the developer options are hidden and the owner code is gone |
 
 ---
 

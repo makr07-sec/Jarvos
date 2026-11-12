@@ -9,9 +9,10 @@ enforced in code.
 | Data | What happens to it | Where it lives |
 | --- | --- | --- |
 | **Microphone audio** | Captured only while listening (wake word / hotkey press). While idle, wake-word detection (`frontend/src/audio/wakeword.ts` → `src-tauri/src/wakeword.rs`) runs an on-device ONNX model against the mic stream directly in the Rust process. Once summoned, JarvOS's speech-to-text engine (`frontend/src/audio/stt.ts`) produces a text transcript — the on-device `whisper.cpp` engine (`src-tauri/src/stt.rs`) that the Windows installer includes, falling back to the webview's built-in recognizer only when that isn't installed (the macOS/Linux previews, or a damaged install). JarvOS's own code never uploads the raw audio anywhere. | Not persisted. The wake-word engine never writes audio to disk at all; the STT engine writes a temp WAV file for the `whisper.cpp` process to read and deletes it immediately after transcription, win or lose (`stt_transcribe`, `src-tauri/src/stt.rs`). |
-| **Transcript** | The recognized text is sent to your local Ollama instance for intent resolution, and shown transiently in the orb overlay as a command echo. | Held **in memory only** for the duration of that turn. Never written to disk, never logged. Closing the app or moving to the next turn clears it. There is no chat log or history. |
+| **Transcript** | The recognized text is sent to your local Ollama instance for intent resolution, and shown transiently in the orb overlay as a command echo. Only if you switch on Claude in Settings is it also sent to Anthropic (see [Claude](#claude-optional)). | Held **in memory only** for the duration of that turn. Never written to disk, never logged. Closing the app or moving to the next turn clears it. There is no chat log or history. |
 | **Config** (wake word, hotkey, devices, language, model, allowlist/script policy, accessibility) | Read and written locally. | A single local JSON file (`config.json`) in the app's local data directory. |
 | **SignalForge API key** (optional) | Only if you paste one in Settings. Used as the bearer token for the SignalForge inbox request; never shown again, never logged, never part of backups. | A separate local file (`signalforge.json`) in the data directory, readable only by your user (mode 0600 on macOS/Linux; the per-user folder on Windows). |
+| **Anthropic API key** (optional) | Only if you paste one in Settings → Claude. Sent as the API key of the Claude request; never shown again, never logged, never part of backups. | A separate local file (`anthropic.json`) in the data directory, readable only by your user (as above). |
 | **Skills** (your registered `launch_app` / `open_url` / `run_script` actions) | Read and written locally. | A single local JSON file (`skills.json`) alongside `config.json`. |
 | **Speech models** (whisper.cpp model, wake-word models) | Part of the app, not your data: they ship inside the installer and are read from the install folder. JarvOS downloads no models at runtime. | The install folder (`whisper\`, `wakeword\`), removed on uninstall. |
 | **Spoken replies (TTS)** | Synthesized via the OS/webview speech synthesizer, restricted to on-device voices only; falls back to an optional local Piper engine only when no offline OS voice exists at all (see below). | Not persisted. |
@@ -23,18 +24,19 @@ On Windows this local data directory is
 ## What JarvOS does not do
 
 - No telemetry, analytics, or crash reporting.
-- No chat log or interaction history — nothing is persisted beyond `config.json` and `skills.json`, plus `signalforge.json` if you save an API key.
+- No chat log or interaction history — nothing is persisted beyond `config.json` and `skills.json`, plus `signalforge.json` or `anthropic.json` if you save an API key (and `owner.json` if the owner code is entered under the developer options).
 - No account, no auth, no cloud sync.
 - No data is sold or shared, and none is transmitted to Anthropic, Helveticlabs, or any third
-  party, with two exceptions: the update check, which reveals your IP address to GitHub, and
+  party, with three exceptions: the update check, which reveals your IP address to GitHub;
   the SignalForge inbox note you ask for with your own API key, which goes
-  to your own account on SignalForge, also operated by HelveticLabs (see below). The fallback
+  to your own account on SignalForge, also operated by HelveticLabs (see below); and Claude,
+  only if you switch it on (see [Claude](#claude-optional)). The fallback
   speech recognizer is a separate case: see [A note on speech recognition](#a-note-on-speech-recognition).
 
 ## Network connections
 
-Apart from the update check (see [Update check](#update-check)) and the opt-in SignalForge inbox
-described below, the only outbound connection
+Apart from the update check (see [Update check](#update-check)), the opt-in SignalForge inbox
+and the opt-in Claude connection described below, the only outbound connection
 JarvOS's Rust backend will make is to a **local** Ollama
 instance for LLM intent resolution. This is enforced in code, not just policy: every
 Ollama request (`ollama_get` / `ollama_post` in `src-tauri/src/main.rs`) is routed
@@ -64,6 +66,35 @@ a note in your own inbox (`src-tauri/src/inbox.rs`). Without a key nothing is se
 is kept in a separate owner-only file (`signalforge.json`) in the data folder, never in
 `config.json`, so settings backups don't contain it; the interface can store or remove it
 but cannot read it back, and it is never logged.
+
+## Claude (optional)
+
+Off by default. Under **Settings → Claude** you can let Claude handle requests the local model
+can't (or every request) and answer questions. Claude gets no tools: it only answers with the
+same structured intent the local model gives, and JarvOS still checks every action against your
+skills and permissions.
+
+While it is on, each request that goes to Claude sends to Anthropic, PBC (USA), at
+`https://api.anthropic.com` (`src-tauri/src/claude.rs`):
+
+- what you said, and for a follow-up the question JarvOS asked and your earlier sentence;
+- your enabled skills' names, descriptions, aliases, action types and parameter names (not
+  their targets: no paths, web addresses or scripts);
+- the local date and time.
+
+Nothing else goes there: no audio, no clipboard, no settings, no files. With "When the local
+model can't help", a request goes to Claude only when the local model finds no match, has to
+ask back, isn't sure, or isn't running. Anthropic bills your own API key, and handles the data
+under its own terms and privacy policy. The key is kept like the SignalForge key: a separate
+owner-only file (`anthropic.json`), never in `config.json` or backups, never shown again and
+never logged.
+
+The developer options (hidden in Settings → About) hold one more way to reach Claude, meant for
+the owner of the install and usable only with the owner code: the same request goes through
+the Claude Code program on this computer, signed in to the owner's own Claude account, instead
+of an API key. Claude Code then sends it to Anthropic. For that, the rules and skill list are
+written to `claude-code/system-prompt.md` in the data folder; what you said is passed directly
+and not written to disk.
 
 No other Tauri command makes a network call. OS actions (`dispatch_action`) launch
 local apps, open URLs you configured, or run scripts you registered — JarvOS doesn't

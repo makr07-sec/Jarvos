@@ -11,7 +11,7 @@
 JarvOS is a local-first desktop voice assistant whose entire interface is a single living orb. You summon it by voice or hotkey, speak a request in natural language, and a **local language model** interprets your intent and executes real actions on your machine — opening apps, dashboards, files, and running registered scripts — while **speaking a reply back**. It runs entirely on-device: speech, reasoning, and action dispatch never leave the computer. Its perceived intelligence lives not in a chat log but in how one orb moves, glows, and breathes. Product promise: *confident companionship* — alive but unhurried at rest, attentive when addressed, quietly capable when working.
 
 **Non-negotiable product properties:**
-- On-device only for the core loop (STT, reasoning, dispatch, TTS). Zero network egress. No telemetry.
+- On-device only for the core loop (STT, reasoning, dispatch, TTS). Zero network egress by default. No telemetry. The one exception the user can switch on (owner decision 2026-11-12) is Claude as the reasoning core: off by default, the user's own Anthropic API key, no tools, every action still passes the allowlist. A Claude Code path that uses a claude.ai sign-in exists only behind the owner code in the hidden developer options and is never offered to other users.
 - No chat log, no history persistence. The only transcript ever shown is the transient command echo.
 - The orb is the product. The only other surface is a conventional Settings window.
 
@@ -50,6 +50,7 @@ Common thread: they already live in the OS. They don't want another app to manag
 - Multi-step / chained commands ("open my design files and start a timer") — done in 1.6.0: up to 4 steps, checked before anything runs, one confirmation for the whole plan
 - Parameterized skills (params extracted from speech: app name, URL, duration) — done: declared parameters, percent-encoded into URLs; built-in `{date}` and `{clipboard}` (URLs only)
 - Context awareness (active window, time, calendar) feeding intent resolution
+- Claude as an optional reasoning core (requests the local model can't handle, or all of them; spoken answers to questions) — done in 1.7.0: off by default, user's own API key, `kind: "answer"` only from Claude
 - Multilingual STT/TTS — **DE / FR / IT / EN** (Swiss relevance)
 
 ### Future
@@ -184,7 +185,9 @@ Config (singleton, local)
   model_id, tts_enabled, tts_voice,
   allowlist_mode ∈ {strict, prompt},
   script_policy ∈ {registered_only, prompt, off},
-  reduced_motion_override ∈ {auto, on, off}
+  reduced_motion_override ∈ {auto, on, off},
+  claude_mode ∈ {off, fallback, always}, claude_via ∈ {api_key, claude_code},
+  dev_options (hidden developer options; claude_code also needs the owner code)
 
 Interaction (ephemeral, in-memory; NOT persisted by default)
   transcript, resolved_intent, action_taken, result,
@@ -263,7 +266,7 @@ Local in-process operations, not network endpoints:
 ## 11. Non-Functional Requirements
 
 - **Latency:** visual reaction to voice < **100ms**; orb renders at **60fps**, GPU-friendly. Thinking/Executing must never *appear* frozen (progressive caption hints).
-- **Privacy / local-first:** zero network egress for the core loop (STT, LLM, dispatch, TTS). No telemetry. No persisted transcript/history by default.
+- **Privacy / local-first:** zero network egress for the core loop (STT, LLM, dispatch, TTS) by default; the opt-in Claude reasoning core is the exception (see §1). No telemetry. No persisted transcript/history by default.
 - **Offline-capable** by design.
 - **Accessibility:** non-color-redundant state (motion + caption per state); `prefers-reduced-motion` path; caption contrast legible over a dark animated background; mic-unavailable is never a dead end.
 - **i18n:** wake word, STT, TTS language are config-driven; multilingual **DE/FR/IT/EN** is Post-MVP but `Config.language` already carries it.

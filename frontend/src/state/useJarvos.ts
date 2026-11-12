@@ -7,7 +7,8 @@ import type { Config, DispatchResult, IntentDecision, OrbState, PendingAction, S
 import { DEFAULT_CONFIG } from "../types";
 import { OrbMachine } from "./orbMachine";
 import { decide, parseConfirmation } from "../llm/intent";
-import { resolveIntent, type ClarifyContext } from "../llm/ollama";
+import type { ClarifyContext } from "../llm/ollama";
+import { resolveCommand } from "../llm/brain";
 import { executeStep } from "../dispatch/dispatch";
 import { startMicMonitor, MicUnavailableError, type MicMonitor } from "../audio/mic";
 import { sttEngine, sttEngineReady, type SttSession } from "../audio/stt";
@@ -34,6 +35,13 @@ const THINKING_HINT_MS = 4000;
 const HIDE_AFTER_IDLE_MS = 900;
 /** A spoken answer (time, date) stays readable this long after it is said. */
 const ANSWER_HOLD_MS = 4000;
+/** A longer answer (from Claude) stays up long enough to read. */
+const ANSWER_MS_PER_CHAR = 60;
+const ANSWER_HOLD_MAX_MS = 15_000;
+
+export function answerHoldMs(speech: string): number {
+  return Math.min(ANSWER_HOLD_MAX_MS, Math.max(ANSWER_HOLD_MS, speech.length * ANSWER_MS_PER_CHAR));
+}
 
 interface AwaitingContext {
   mode: "confirm" | "clarify";
@@ -290,7 +298,7 @@ export function useJarvos(): JarvosView & JarvosActions {
     (speech: string) => {
       machine.transition("executing");
       setEcho("");
-      finishAction(sessionRef.current, { ok: true }, speech, { caption: speech, holdMs: ANSWER_HOLD_MS });
+      finishAction(sessionRef.current, { ok: true }, speech, { caption: speech, holdMs: answerHoldMs(speech) });
     },
     [finishAction, machine],
   );
@@ -381,10 +389,16 @@ export function useJarvos(): JarvosView & JarvosActions {
       machine.transition("thinking");
       setCaption("Thinking…");
       const session = sessionRef.current;
+      let askingClaude = false;
       after(THINKING_HINT_MS, () => {
-        if (machine.state === "thinking") setCaption("Still thinking…");
+        if (machine.state === "thinking" && !askingClaude) setCaption("Still thinking…");
       });
-      resolveIntent(transcript, skillsRef.current, configRef.current, context)
+      resolveCommand(transcript, skillsRef.current, configRef.current, context, {
+        onClaude: () => {
+          askingClaude = true;
+          if (sessionRef.current === session && machine.state === "thinking") setCaption("Asking Claude…");
+        },
+      })
         .then((intent) => {
           if (sessionRef.current !== session || machine.state !== "thinking") return;
           applyDecision(decide(intent, skillsRef.current, configRef.current), transcript);
