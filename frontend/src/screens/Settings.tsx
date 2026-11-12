@@ -2,13 +2,28 @@
 // "the orb is the product; do not invest design effort here").
 
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import type { AllowlistMode, ActionType, Config, ReducedMotionOverride, ScriptPolicy, Skill, SkillParameter } from "../types";
+import type {
+  AllowlistMode,
+  ActionType,
+  ClaudeMode,
+  ClaudeVia,
+  Config,
+  ReducedMotionOverride,
+  ScriptPolicy,
+  Skill,
+  SkillParameter,
+} from "../types";
 import { BUILTIN_PLACEHOLDERS, DEFAULT_CONFIG } from "../types";
 import {
   applyHotkey,
   applyRewriteHotkey,
   checkForUpdate,
+  claudeClearKey,
+  claudeSetKey,
+  claudeStatus,
+  type ClaudeStatus,
   clearAuditLog,
+  DEFAULT_SKILLS,
   dispatchAction,
   exportBackupToFile,
   importBackupFromFile,
@@ -19,16 +34,18 @@ import {
   isTauri,
   loadConfig,
   loadSkills,
+  normalizeConfig,
   notifySettingsChanged,
+  OLLAMA_BASE_URL,
   ollamaListModels,
   onUpdateAvailable,
+  ownerLock,
+  ownerUnlock,
+  READY_MADE_SKILLS,
   revealLogFolder,
   saveConfig,
   saveSkills,
   setFileLogging,
-  DEFAULT_SKILLS,
-  READY_MADE_SKILLS,
-  OLLAMA_BASE_URL,
 } from "../platform/platform";
 import { listAudioDevices, startMicMonitor } from "../audio/mic";
 import OnboardingStepper from "./OnboardingStepper";
@@ -49,6 +66,8 @@ const DocViewer = lazy(() => import("../docs/DocViewer"));
 // The source repository is private, so links for users go to the public downloads repository.
 const ISSUES_URL = "https://github.com/makr07-sec/jarvos-downloads/issues";
 const EULA_URL = "https://github.com/makr07-sec/jarvos-downloads/blob/main/EULA.md";
+/** Taps on the version in About that turn the developer options on. */
+const DEV_OPTION_TAPS = 7;
 
 function osLabel(): string {
   if (typeof navigator === "undefined") return "unknown";
@@ -257,8 +276,9 @@ function validateBackupConfig(raw: unknown): Config | { error: string } {
   if (r.rewrite_hotkey !== undefined && typeof r.rewrite_hotkey !== "string") {
     return { error: "config.rewrite_hotkey must be a string." };
   }
-  // Backups from before the rewrite hotkey existed simply leave it off.
-  return { ...DEFAULT_CONFIG, ...r } as unknown as Config;
+  // Backups from before the rewrite hotkey existed simply leave it off; an
+  // unknown Claude setting reads as off (normalizeConfig).
+  return normalizeConfig({ ...DEFAULT_CONFIG, ...r });
 }
 
 /** Maps a raw (untrusted) backup skill entry onto the same SkillDraft shape
@@ -342,6 +362,12 @@ export default function Settings() {
   const [inboxKeySet, setInboxKeySet] = useState(false);
   const [inboxKeyInput, setInboxKeyInput] = useState("");
   const [inboxMessage, setInboxMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [claude, setClaude] = useState<ClaudeStatus>({ key_set: false, owner: false });
+  const [claudeKeyInput, setClaudeKeyInput] = useState("");
+  const [claudeMessage, setClaudeMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [versionTaps, setVersionTaps] = useState(0);
+  const [ownerCodeInput, setOwnerCodeInput] = useState("");
+  const [devMessage, setDevMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [micLevel, setMicLevel] = useState(-1);
   const [micError, setMicError] = useState("");
   const [wakeTest, setWakeTest] = useState("");
@@ -387,6 +413,7 @@ export default function Settings() {
     void loadConfig().then(setCfg);
     void loadSkills().then(setSkills);
     void inboxHasKey().then(setInboxKeySet);
+    void claudeStatus().then(setClaude);
     void listAudioDevices().then((d) => {
       setInputs(d.inputs);
       setOutputs(d.outputs);
@@ -531,6 +558,70 @@ export default function Settings() {
     } catch (e) {
       setInboxMessage({ ok: false, text: e instanceof Error ? e.message : String(e) });
     }
+  };
+
+  const saveClaudeKey = async () => {
+    setClaudeMessage(null);
+    try {
+      await claudeSetKey(claudeKeyInput);
+      setClaudeKeyInput("");
+      setClaude(await claudeStatus());
+      setClaudeMessage({ ok: true, text: "API key saved on this computer." });
+    } catch (e) {
+      setClaudeMessage({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    }
+  };
+
+  const removeClaudeKey = async () => {
+    setClaudeMessage(null);
+    try {
+      await claudeClearKey();
+      setClaude(await claudeStatus());
+      setClaudeMessage({ ok: true, text: "API key removed." });
+    } catch (e) {
+      setClaudeMessage({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    }
+  };
+
+  /** Seven taps on the version turn the developer options on. */
+  const tapVersion = () => {
+    if (cfg.dev_options) return;
+    const taps = versionTaps + 1;
+    setVersionTaps(taps);
+    if (taps >= DEV_OPTION_TAPS) {
+      setVersionTaps(0);
+      setDevMessage(null);
+      void persist({ ...cfg, dev_options: true });
+    }
+  };
+
+  const unlockOwner = async () => {
+    setDevMessage(null);
+    try {
+      await ownerUnlock(ownerCodeInput);
+      setOwnerCodeInput("");
+      setClaude(await claudeStatus());
+      setDevMessage({ ok: true, text: "Owner code accepted." });
+    } catch (e) {
+      setDevMessage({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    }
+  };
+
+  const lockOwner = async () => {
+    setDevMessage(null);
+    try {
+      await ownerLock();
+      setClaude(await claudeStatus());
+      if (cfg.claude_via === "claude_code") await persist({ ...cfg, claude_via: "api_key" });
+      setDevMessage({ ok: true, text: "Owner code removed from this computer." });
+    } catch (e) {
+      setDevMessage({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    }
+  };
+
+  const hideDevOptions = async () => {
+    setDevMessage(null);
+    await persist({ ...cfg, dev_options: false, claude_via: "api_key" });
   };
 
   const testMic = async () => {
@@ -687,6 +778,12 @@ export default function Settings() {
     // A leftover key would keep the one online feature on after a reset.
     setInboxKeyInput("");
     if (inboxKeySet) await removeInboxKey();
+    setClaudeKeyInput("");
+    if (claude.key_set) await removeClaudeKey();
+    if (claude.owner) {
+      await ownerLock().catch(() => undefined);
+      setClaude(await claudeStatus());
+    }
     setResetStatus("Reset to defaults.");
     clearTimeout(resetTimer.current);
     resetTimer.current = setTimeout(() => setResetStatus(""), 2000);
@@ -782,6 +879,7 @@ export default function Settings() {
     cfg.mic_device_id !== "" && inputs.length > 0 && !inputs.some((d) => d.deviceId === cfg.mic_device_id);
 
   const showOnboarding = !cfg.onboarding_completed;
+  const viaClaudeCode = cfg.dev_options && cfg.claude_via === "claude_code";
 
   const verifyOnboardingMic = async () => {
     setOnboardingMicError("");
@@ -1013,8 +1111,8 @@ export default function Settings() {
         <legend>SignalForge inbox</legend>
         <div className="settings-note">
           Say &quot;remember that ...&quot; or &quot;remind me to ...&quot; and JarvOS adds the
-          note to your SignalForge inbox. Apart from update checks, this is the only feature that
-          goes online, and only once you give it a key. In SignalForge open Settings, then API Keys,
+          note to your SignalForge inbox. It goes online only once you give it a key (like Claude
+          below, and the update check). In SignalForge open Settings, then API Keys,
           create a key and paste it here. The key stays on this computer in a file only you can
           read; it is not part of settings backups.
         </div>
@@ -1187,8 +1285,109 @@ export default function Settings() {
         )}
         <div id="model-note" className="settings-note">
           Intent resolution runs against your local Ollama instance ({OLLAMA_BASE_URL}) using
-          structured output. Nothing leaves this machine.
+          structured output. Nothing leaves this machine unless you switch on Claude below.
         </div>
+      </fieldset>
+
+      {/* -------- Claude (opt-in reasoning core) -------- */}
+      <fieldset className="settings-section">
+        <legend>Claude</legend>
+        <div className="settings-note">
+          Optional. Claude can take requests the local model can&apos;t handle and answer questions
+          (&quot;how far away is the moon?&quot;). It never runs anything itself: every action still goes
+          through your skills and the permission rules below. While Claude is on, what you said
+          and your skill list go to Anthropic, and Anthropic bills your own API key for it.
+        </div>
+        <div className="settings-row">
+          <label htmlFor="claude-mode">Use Claude</label>
+          <select
+            id="claude-mode"
+            value={cfg.claude_mode}
+            onChange={(e) => set("claude_mode", e.target.value as ClaudeMode)}
+            aria-describedby="claude-mode-note"
+          >
+            <option value="off">Off</option>
+            <option value="fallback">When the local model can&apos;t help</option>
+            <option value="always">For every request</option>
+          </select>
+        </div>
+        <div id="claude-mode-note" className="settings-note">
+          {cfg.claude_mode === "off" && "Off: everything stays on this computer."}
+          {cfg.claude_mode === "fallback" &&
+            "The local model goes first. Claude gets the request only when the local model finds no match, has to ask back, or isn't running."}
+          {cfg.claude_mode === "always" && "Claude handles every request. The local model isn't needed."}
+        </div>
+        {viaClaudeCode ? (
+          <div className="settings-note">
+            Claude runs through Claude Code on this computer, signed in to your own Claude
+            account. No API key is used.
+          </div>
+        ) : (
+          <>
+            <div className="settings-row">
+              <label htmlFor="claude-key">Anthropic API key</label>
+              <input
+                id="claude-key"
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder={claude.key_set ? "a key is saved" : "sk-ant-..."}
+                value={claudeKeyInput}
+                onChange={(e) => setClaudeKeyInput(e.target.value)}
+                aria-describedby="claude-key-status"
+              />
+              <button type="button" onClick={() => void saveClaudeKey()} disabled={!claudeKeyInput.trim()}>
+                Save Anthropic key
+              </button>
+              <button type="button" onClick={() => void removeClaudeKey()} disabled={!claude.key_set}>
+                Remove Anthropic key
+              </button>
+            </div>
+            <div
+              id="claude-key-status"
+              className={
+                (claudeMessage && !claudeMessage.ok) || (cfg.claude_mode !== "off" && !claude.key_set && !claudeMessage)
+                  ? "settings-error"
+                  : "settings-note"
+              }
+            >
+              {claudeMessage
+                ? claudeMessage.text
+                : claude.key_set
+                  ? "A key is saved."
+                  : cfg.claude_mode !== "off"
+                    ? "Claude is on, but no Anthropic key is saved yet, so requests for Claude will fail."
+                    : "No Anthropic key saved yet."}
+            </div>
+            <div className="settings-note">
+              Create a key in the Anthropic Console under API keys. It stays on this computer in a
+              file only you can read; it is not part of settings backups.
+            </div>
+          </>
+        )}
+        {cfg.dev_options && (
+          <div className="settings-row">
+            <label htmlFor="claude-via">Connect through</label>
+            <select
+              id="claude-via"
+              value={cfg.claude_via}
+              onChange={(e) => set("claude_via", e.target.value as ClaudeVia)}
+              aria-describedby="claude-via-note"
+            >
+              <option value="api_key">My Anthropic API key</option>
+              <option value="claude_code" disabled={!claude.owner}>
+                Claude Code on this computer (owner only)
+              </option>
+            </select>
+          </div>
+        )}
+        {cfg.dev_options && (
+          <div id="claude-via-note" className="settings-note">
+            {claude.owner
+              ? "Claude Code uses the owner's own Claude sign-in on this computer."
+              : "The Claude Code option needs the owner code under Developer options."}
+          </div>
+        )}
       </fieldset>
 
       {/* -------- Permissions & Safety -------- */}
@@ -1598,10 +1797,17 @@ export default function Settings() {
       {/* -------- About -------- */}
       <fieldset className="settings-section">
         <legend>About</legend>
-        <div>JarvOS v{APP_VERSION}</div>
+        <div>
+          <button type="button" className="settings-version" onClick={tapVersion}>
+            JarvOS v{APP_VERSION}
+          </button>
+        </div>
+        {cfg.dev_options && (
+          <div className="settings-note">Developer options are on. They are at the bottom of this page.</div>
+        )}
         <div className="settings-note">
-          Local-first: speech recognition, reasoning and actions run entirely on this machine. No
-          telemetry, no chat log, no history. The only transcript ever shown is the transient
+          Local-first: speech recognition, reasoning and actions run on this machine, unless you
+          switch on Claude. No telemetry, no chat log, no history. The only transcript ever shown is the transient
           command echo.
           {!isTauri() && " You are viewing the browser preview; OS actions need the desktop app."}
         </div>
@@ -1705,6 +1911,45 @@ export default function Settings() {
         )}
         {!isTauri() && <div className="settings-note">Update checks need the desktop app.</div>}
       </fieldset>
+
+      {/* -------- Developer options (hidden: tap the version 7 times) -------- */}
+      {cfg.dev_options && (
+        <fieldset className="settings-section">
+          <legend>Developer options</legend>
+          <div className="settings-note">
+            For the owner of this JarvOS install. With the owner code, Claude can run through
+            Claude Code on this computer, signed in to the owner&apos;s own Claude account, instead of
+            an API key (Settings → Claude → Connect through).
+          </div>
+          <div className="settings-row">
+            <label htmlFor="owner-code">Owner code</label>
+            <input
+              id="owner-code"
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={claude.owner ? "unlocked" : ""}
+              value={ownerCodeInput}
+              onChange={(e) => setOwnerCodeInput(e.target.value)}
+              aria-describedby="owner-status"
+            />
+            <button type="button" onClick={() => void unlockOwner()} disabled={!ownerCodeInput.trim()}>
+              Unlock
+            </button>
+            <button type="button" onClick={() => void lockOwner()} disabled={!claude.owner}>
+              Lock
+            </button>
+          </div>
+          <div id="owner-status" className={devMessage && !devMessage.ok ? "settings-error" : "settings-note"}>
+            {devMessage ? devMessage.text : claude.owner ? "The owner code is set on this computer." : "Locked."}
+          </div>
+          <div className="settings-row">
+            <button type="button" onClick={() => void hideDevOptions()}>
+              Hide developer options
+            </button>
+          </div>
+        </fieldset>
+      )}
     </div>
   );
 }

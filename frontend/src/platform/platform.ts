@@ -2,7 +2,7 @@
 // (Tauri desktop vs. plain browser preview). Platform differences stay behind
 // this module so the UI never branches on the shell (docs/ARCHITECTURE.md).
 
-import type { ActionType, Config, DispatchResult, Skill } from "../types";
+import type { ActionType, ClaudeVia, Config, DispatchResult, Skill } from "../types";
 import { DEFAULT_CONFIG } from "../types";
 import type { Update } from "@tauri-apps/plugin-updater";
 
@@ -128,9 +128,15 @@ export const DEFAULT_SKILLS: Skill[] = [
   ...READY_MADE_SKILLS,
 ];
 
-function normalizeConfig(raw: unknown): Config {
+export function normalizeConfig(raw: unknown): Config {
   if (typeof raw !== "object" || raw === null) return { ...DEFAULT_CONFIG };
-  return { ...DEFAULT_CONFIG, ...(raw as Partial<Config>) };
+  const config = { ...DEFAULT_CONFIG, ...(raw as Partial<Config>) };
+  // A hand-edited file or a backup with an unknown value must not switch
+  // Claude on: anything but the known modes reads as off.
+  if (!["off", "fallback", "always"].includes(config.claude_mode)) config.claude_mode = "off";
+  if (config.claude_via !== "claude_code") config.claude_via = "api_key";
+  config.dev_options = config.dev_options === true;
+  return config;
 }
 
 export async function loadConfig(): Promise<Config> {
@@ -299,6 +305,61 @@ export async function inboxSetKey(key: string): Promise<void> {
 
 export async function inboxClearKey(): Promise<void> {
   if (isTauri()) await invoke("inbox_clear_key");
+}
+
+// ---------- Claude (opt-in reasoning core, llm/claude.ts) ----------
+//
+// Same write-only key as the inbox: Rust keeps the Anthropic key in its own
+// owner-only file and only answers whether one is set.
+
+const CLAUDE_NOT_DESKTOP = "Claude needs the JarvOS desktop app.";
+
+export interface ClaudeStatus {
+  key_set: boolean;
+  /** The owner code was entered (developer options). */
+  owner: boolean;
+}
+
+export interface ClaudeMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface ClaudeIntentRequest {
+  system: string;
+  context: string;
+  messages: ClaudeMessage[];
+  schema: object;
+  via: ClaudeVia;
+}
+
+export async function claudeStatus(): Promise<ClaudeStatus> {
+  return isTauri() ? invoke<ClaudeStatus>("claude_status") : { key_set: false, owner: false };
+}
+
+export async function claudeSetKey(key: string): Promise<void> {
+  if (!isTauri()) throw new Error(CLAUDE_NOT_DESKTOP);
+  await invoke("claude_set_key", { key });
+}
+
+export async function claudeClearKey(): Promise<void> {
+  if (isTauri()) await invoke("claude_clear_key");
+}
+
+export async function ownerUnlock(code: string): Promise<void> {
+  if (!isTauri()) throw new Error(CLAUDE_NOT_DESKTOP);
+  await invoke("owner_unlock", { code });
+}
+
+export async function ownerLock(): Promise<void> {
+  if (isTauri()) await invoke("owner_lock");
+}
+
+/** One structured answer from Claude, as JSON text. Rejects with a sentence
+ *  the user can act on (no key, key rejected, offline, ...). */
+export async function claudeIntent(request: ClaudeIntentRequest): Promise<string> {
+  if (!isTauri()) throw new Error(CLAUDE_NOT_DESKTOP);
+  return invoke<string>("claude_intent", { request });
 }
 
 /** Text on the clipboard, for the {clipboard} placeholder. Read only when a

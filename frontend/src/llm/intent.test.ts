@@ -344,6 +344,21 @@ describe("decide — time and date come from the clock", () => {
   });
 });
 
+describe("decide — answers to questions (Claude)", () => {
+  it("speaks the answer and runs nothing", () => {
+    const d = decide(intent({ kind: "answer", speech: "  About 384,000 km.  " }), [], cfg());
+    expect(d).toEqual({ type: "answer", speech: "About 384,000 km." });
+  });
+
+  it("an empty answer is no answer", () => {
+    expect(decide(intent({ kind: "answer", speech: " " }), [], cfg()).type).toBe("error");
+  });
+
+  it("an unsure answer asks back instead", () => {
+    expect(decide(intent({ kind: "answer", speech: "Maybe Paris.", confidence: 0.2 }), [], cfg()).type).toBe("clarify");
+  });
+});
+
 describe("helpers", () => {
   it("matchSkills prefers id, then name, then alias — case-insensitive", () => {
     const skills = [skill({ id: "spotify", name: "Spotify", aliases: ["music"] })];

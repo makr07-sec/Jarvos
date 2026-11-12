@@ -249,6 +249,34 @@ test.describe("voice loop", () => {
     await expect(page.getByLabel("Type your request")).toBeVisible();
   });
 
+  test("a long reply wraps inside a 320 px window", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await gotoWithVoiceLoop(page);
+    const question =
+      "Did you mean the Notepad skill you added last week, the calculator that comes with the system, or the text editor in your projects folder?";
+    await mockOllama(page, { kind: "clarify", question });
+
+    await summon(page);
+    await submitTypedCommand(page, "open the thing");
+
+    const caption = page.getByText(question);
+    await expect(caption).toBeVisible();
+    const box = await caption.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(320);
+  });
+
+  test("Claude switched on in the browser preview says it needs the desktop app", async ({ page }) => {
+    await gotoWithVoiceLoop(page, { claude_mode: "always" });
+
+    await summon(page);
+    await submitTypedCommand(page, "how far away is the moon");
+
+    await expect(page.getByText("Error", { exact: true })).toBeVisible();
+    await expect(page.getByText("Claude needs the JarvOS desktop app.")).toBeVisible();
+  });
+
   test("strict-mode rejection → Error", async ({ page }) => {
     // allowlist_mode defaults to "strict" — an adhoc target outside the
     // registry is rejected outright instead of prompting to confirm.

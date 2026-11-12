@@ -27,7 +27,8 @@ mic audio
   │  (1) physical/ambient trust boundary — anything the mic hears is "the Owner"
   ▼
 on-device STT → transcript
-  │  (2) local LLM boundary — Ollama, localhost only (ensure_local, main.rs)
+  │  (2) LLM boundary — Ollama, localhost only (ensure_local, main.rs);
+  │      or, opt-in, Claude at api.anthropic.com (claude.rs, no tools)
   ▼
 resolveIntent() → { action_type, target, params, confidence, speech }
   │  (3) policy boundary #1 — frontend/src/llm/intent.ts decide()
@@ -101,12 +102,26 @@ independently of whatever the webview already decided:
   `validate_url` also refuses spaces, quotes and control characters that could split the
   argument.
 - **`launch_app` targets with shell control characters are refused** where they pass
-  through a shell (Windows `cmd`: `& | < > ^ "` and line breaks; Linux `sh`:
+  through a shell (Windows `cmd`: `& | < > ^` and line breaks; Linux `sh`:
   `; & | < > $` backtick and line breaks), because a skill target can carry spoken
   `{parameters}` and an unregistered app name comes from the model.
 - **Spoken values in URLs are percent-encoded** (`fillTemplate`, `intent.ts`) and inserted in
   a single pass: speech can't add a query parameter, change the host, or turn into another
   placeholder.
+
+### Claude (opt-in) — `src-tauri/src/claude.rs`
+
+- **Claude's answer is as untrusted as the local model's.** It is the same structured intent,
+  re-validated by `coerceIntent()` and gated by `decide()`, the allowlist, `script_policy` and
+  `os::run_script_guarded`. Claude gets no tools; a `kind: "answer"` only speaks text.
+- **The Anthropic key is write-only from the webview** (`anthropic.json`, owner-only file),
+  never in `config.json`, backups or logs; error messages are fixed sentences, never a
+  response body. Requests are bounded (message count and size, last turn from the user).
+- **The Claude Code path is owner-only.** `claude_intent` with `via: "claude_code"` checks the
+  owner code against a SHA-256 built into the app on every call (the code is not in the
+  source). The CLI runs without a shell, without tools, MCP servers or user settings and
+  hooks, in an empty folder, with `ANTHROPIC_API_KEY` removed from its environment, the prompt
+  on stdin, and is killed after 60 s.
 
 ### Already in place elsewhere
 
@@ -132,6 +147,12 @@ independently of whatever the webview already decided:
   webview") could occur.
 
 ## Residual risks (accepted for MVP — not fixed by this change)
+
+- **Prompt injection now also reaches Claude** (attacker B), when it is on: skill
+  descriptions and the transcript go into its prompt. The mitigations are the same as for the
+  local model, since nothing Claude says runs without passing `decide()`.
+- **A compromised webview could spend the owner's Anthropic key** (attacker C's
+  precondition): it can call `claude_intent` with any prompt, though it can never read the key.
 
 - **The rewrite result is pasted wherever the focus is.** Up to 45 s pass between
   copy and paste and the foreground window is not compared, so switching to a

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Settings from "./Settings";
-import { inboxClearKey, inboxHasKey } from "../platform/platform";
+import { claudeStatus, inboxClearKey, inboxHasKey, normalizeConfig } from "../platform/platform";
 
 vi.mock("../platform/platform", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../platform/platform")>();
@@ -10,6 +10,7 @@ vi.mock("../platform/platform", async (importOriginal) => {
     ollamaListModels: vi.fn().mockResolvedValue(["llama3"]),
     inboxHasKey: vi.fn(actual.inboxHasKey),
     inboxClearKey: vi.fn(actual.inboxClearKey),
+    claudeStatus: vi.fn(actual.claudeStatus),
   };
 });
 
@@ -149,6 +150,67 @@ describe("Settings — rewrite hotkey and SignalForge inbox", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save key" }));
     await screen.findByText(/needs the JarvOS desktop app/);
     expect(window.localStorage.getItem("jarvos.config") ?? "").not.toContain("sf_live_");
+  });
+});
+
+describe("Settings — Claude and developer options", () => {
+  const stored = () => JSON.parse(window.localStorage.getItem("jarvos.config") ?? "{}") as Record<string, unknown>;
+  const open = async (config: Record<string, unknown> = {}) => {
+    window.localStorage.setItem("jarvos.config", JSON.stringify({ onboarding_completed: true, ...config }));
+    render(<Settings />);
+    return screen.findByLabelText("Use Claude");
+  };
+
+  it("starts off; switching it on without a key says requests will fail", async () => {
+    const mode = await open();
+    expect((mode as HTMLSelectElement).value).toBe("off");
+    expect(screen.getByText("No Anthropic key saved yet.")).toBeDefined();
+    fireEvent.change(mode, { target: { value: "fallback" } });
+    await screen.findByText(/no Anthropic key is saved yet/);
+    expect(stored().claude_mode).toBe("fallback");
+    expect(screen.queryByLabelText("Connect through")).toBeNull();
+  });
+
+  it("seven taps on the version show the developer options; Claude Code stays locked without the owner code", async () => {
+    await open();
+    const version = screen.getByRole("button", { name: /^JarvOS v/ });
+    for (let i = 0; i < 6; i++) fireEvent.click(version);
+    expect(screen.queryByRole("group", { name: "Developer options" })).toBeNull();
+    fireEvent.click(version);
+    expect(await screen.findByRole("group", { name: "Developer options" })).toBeDefined();
+    expect(screen.getByText("Developer options are on. They are at the bottom of this page.")).toBeDefined();
+    expect(screen.getByText("Locked.")).toBeDefined();
+    expect(stored().dev_options).toBe(true);
+    const via = screen.getByLabelText("Connect through");
+    const claudeCode = within(via).getByRole("option", { name: /Claude Code on this computer/ });
+    expect(claudeCode).toHaveProperty("disabled", true);
+    expect(screen.getByText(/needs the owner code/)).toBeDefined();
+  });
+
+  it("with the owner code set, Claude Code replaces the API key field", async () => {
+    vi.mocked(claudeStatus).mockResolvedValueOnce({ key_set: false, owner: true });
+    await open({ dev_options: true });
+    const via = await screen.findByLabelText("Connect through");
+    await waitFor(() =>
+      expect(within(via).getByRole("option", { name: /Claude Code on this computer/ })).toHaveProperty("disabled", false),
+    );
+    fireEvent.change(via, { target: { value: "claude_code" } });
+    await screen.findByText(/signed in to your own Claude account/);
+    expect(screen.queryByLabelText("Anthropic API key")).toBeNull();
+    expect(stored().claude_via).toBe("claude_code");
+  });
+
+  it("hiding the developer options goes back to the API key", async () => {
+    await open({ dev_options: true, claude_via: "claude_code" });
+    fireEvent.click(await screen.findByRole("button", { name: "Hide developer options" }));
+    await waitFor(() => expect(stored().dev_options).toBe(false));
+    expect(stored().claude_via).toBe("api_key");
+    expect(screen.queryByRole("group", { name: "Developer options" })).toBeNull();
+  });
+
+  it("an unknown Claude setting in a file reads as off", () => {
+    const c = normalizeConfig({ claude_mode: "yes", claude_via: "other", dev_options: "true" });
+    expect([c.claude_mode, c.claude_via, c.dev_options]).toEqual(["off", "api_key", false]);
   });
 });
 

@@ -5,6 +5,7 @@
 // the full-screen always-on-top orb overlay (window "main"), Settings is a
 // separate conventional window. Spec: handoff/JarvOS-spec.md §4.
 
+mod claude;
 mod inbox;
 mod os;
 mod rewrite;
@@ -526,6 +527,12 @@ fn main() {
             inbox::inbox_set_key,
             inbox::inbox_clear_key,
             inbox::inbox_add,
+            claude::claude_status,
+            claude::claude_set_key,
+            claude::claude_clear_key,
+            claude::claude_intent,
+            claude::owner_unlock,
+            claude::owner_lock,
             notify_failure,
             clear_audit_log,
             set_file_logging,

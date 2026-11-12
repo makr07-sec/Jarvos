@@ -30,6 +30,12 @@ describe("coerceIntent (untrusted model output)", () => {
     expect(coerceIntent(null)).toMatchObject({ kind: "none", confidence: 0, steps: [] });
   });
 
+  it("a spoken answer is Claude's only: from the local model it reads as none", () => {
+    const raw = { kind: "answer", speech: "The moon is made of cheese.", confidence: 0.9 };
+    expect(coerceIntent(raw).kind).toBe("none");
+    expect(coerceIntent(raw, true).kind).toBe("answer");
+  });
+
   it("info keeps its topic", () => {
     expect(coerceIntent({ kind: "info", params: { topic: "time" } })).toMatchObject({
       kind: "info",

@@ -187,7 +187,9 @@ body {
   min-height: 28px;
   text-wrap: balance;
   max-width: 680px;
-  white-space: nowrap;
+  /* Answers and error sentences can be long: wrap, never run off screen. */
+  white-space: normal;
+  overflow-wrap: anywhere;
   pointer-events: none;
 }
 
@@ -683,6 +685,24 @@ body {
   padding: 6px 8px;
   text-align: left;
   vertical-align: top;
+}
+
+/* The version in About reads as plain text; tapping it 7 times turns the
+   developer options on. Keyboard focus still shows. */
+.settings-root .settings-version,
+.settings-root .settings-version:hover {
+  background: none;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: default;
+}
+
+.settings-root .settings-version:focus-visible {
+  outline: 1px solid rgba(95, 227, 240, 0.5);
 }
 
 /* A link in a doc reads as text, not as one of the settings buttons. */

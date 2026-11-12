@@ -2,6 +2,13 @@
 
 What changed in each version of JarvOS, newest first. Each download on the public download page carries its entry.
 
+## 1.7.0 (2026-11-12)
+
+### New
+
+- Claude, if you want it: under **Settings → Claude** JarvOS can hand Claude the requests the local model can't handle, or every request. Off by default. It uses your own Anthropic API key, and what you said and your skill names go to Anthropic only while it is on. Claude never runs anything itself: every action still goes through your skills and permissions.
+- With Claude on, you can ask questions ("how far away is the moon?"). The answer is spoken and stays on screen long enough to read.
+
 ## 1.6.0 (2026-11-12)
 
 ### New

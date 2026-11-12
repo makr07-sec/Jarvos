@@ -5,6 +5,7 @@
 import type { ActionType, Config, Intent, IntentStep, Skill } from "../types";
 import { ollamaChat } from "../platform/platform";
 import { MAX_PLAN_STEPS } from "./intent";
+import { clockLine, intentRules } from "./prompt";
 
 const ACTION_TYPE_SCHEMA = { type: ["string", "null"], enum: ["launch_app", "open_url", "run_script", null] };
 const PARAMS_SCHEMA = { type: "object", additionalProperties: { type: "string" } };
@@ -40,48 +41,10 @@ const INTENT_SCHEMA = {
   required: ["kind", "skill_id", "action_type", "target", "params", "steps", "confidence", "speech", "question"],
 } as const;
 
-/** "Thursday, 12 November 2026, 14:05" — so "tomorrow" or "tonight" in a
- *  request can be understood. Only the clock, nothing else about the machine. */
-function clockLine(now: Date): string {
-  const date = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-  const time = now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  return `${date}, ${time}`;
-}
-
 function systemPrompt(skills: Skill[], now: Date): string {
-  const registry = skills
-    .filter((s) => s.enabled)
-    .map((s) => ({
-      id: s.id,
-      name: s.name,
-      description: s.description,
-      aliases: s.aliases,
-      action_type: s.action_type,
-      parameters: s.parameters,
-    }));
-  return [
-    "You are JarvOS, a local desktop voice assistant. Map the user's spoken request to ONE structured intent.",
-    "",
-    "Registered skills (the allowlist of operations you can invoke):",
-    JSON.stringify(registry, null, 2),
-    "",
-    "Rules:",
-    '- If the request clearly matches one registered skill, answer kind="skill" with its skill_id and any extracted params.',
-    '- If it is a concrete launch/open/run request that matches NO registered skill, answer kind="adhoc" with action_type and target (an app name, a full URL, or a script).',
-    `- If the request asks for several actions in a row ("open X and then Y", "start A, B and C"), answer kind="plan" with one entry per action in steps, in the order spoken (at most ${MAX_PLAN_STEPS}). Each step has skill_id and params for a registered skill, or action_type and target for an unregistered action. Leave the top-level skill_id, action_type and target null.`,
-    '- If the user asks what time it is or what today\'s date is, answer kind="info" with params.topic set to "time" or "date". Never state the time yourself.',
-    '- If the user asks you to remember, note down or be reminded of something ("remember that ...", "remind me to ...", "note that ..."), answer kind="note" with params.text set to the thing to remember as one short standalone sentence (keep any time or date words), and action_type and target null.',
-    '- If the request is ambiguous, could match several skills, or is missing a required parameter, answer kind="clarify" with a short spoken question.',
-    '- If the request is not an action you could ever perform, answer kind="none".',
-    "- confidence is your 0..1 certainty that the chosen intent is what the user meant. Be honest; never guess high.",
-    "- speech is the short sentence JarvOS says while doing it (e.g. \"Opening Spotify.\"). Keep it under 12 words.",
-    "- Extract parameter values from the request into params (string values).",
-    '- steps is an empty list unless kind="plan".',
-    "",
-    // Last, so the part before it stays the same between requests and the
-    // local model can reuse its prompt cache.
-    `The local date and time now: ${clockLine(now)}.`,
-  ].join("\n");
+  // The clock goes last, so the part before it stays the same between
+  // requests and the local model can reuse its prompt cache.
+  return [intentRules(skills, "local"), "", clockLine(now)].join("\n");
 }
 
 interface OllamaChatResponse {
@@ -116,10 +79,13 @@ function coerceStep(raw: unknown): IntentStep {
   };
 }
 
-/** Untrusted model output → a well-typed Intent; anything odd becomes "none". */
-export function coerceIntent(raw: unknown): Intent {
+/** Untrusted model output → a well-typed Intent; anything odd becomes "none".
+ *  `allowAnswer` only for Claude: a spoken answer from the small local model
+ *  would be a guess, even if it ignored its schema and sent one. */
+export function coerceIntent(raw: unknown, allowAnswer = false): Intent {
   const o = asRecord(raw);
-  const kind = KINDS.find((k) => k === o.kind) ?? "none";
+  const kinds: readonly Intent["kind"][] = allowAnswer ? [...KINDS, "answer"] : KINDS;
+  const kind = kinds.find((k) => k === o.kind) ?? "none";
   return {
     kind,
     skill_id: typeof o.skill_id === "string" ? o.skill_id : null,

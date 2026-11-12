@@ -281,6 +281,12 @@ export function decide(intent: Intent, skills: Skill[], config: Config, now: Dat
     return answerInfo((intent.params.topic ?? "").trim().toLowerCase(), now);
   }
 
+  if (intent.kind === "answer") {
+    // A spoken answer to a question (Claude only). It runs nothing.
+    const speech = intent.speech.trim();
+    return speech ? { type: "answer", speech } : { type: "error", message: NOT_KNOWN };
+  }
+
   if (intent.kind === "skill") {
     return combine([decideSkillStep(intent.skill_id ?? "", intent.params, skills, config)], intent.speech);
   }

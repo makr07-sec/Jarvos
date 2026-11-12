@@ -2,7 +2,7 @@
 
 JarvOS runs on your machine. No cloud, no account, no history log. The exceptions are a check
 for updates at each start, which reveals your IP address to GitHub, and the optional SignalForge
-inbox below, which you switch on with your own API key. This guide covers day-to-day use: how to summon it, what the orb is telling you, what the
+inbox and Claude below, which you switch on with your own API key. This guide covers day-to-day use: how to summon it, what the orb is telling you, what the
 permission modes mean, and how to fix the common problems.
 
 ## Summoning JarvOS
@@ -52,8 +52,20 @@ copied like any other text.
 In SignalForge open Settings → API Keys, create a key, and paste it into JarvOS Settings →
 SignalForge inbox. Then say "jarvis, remember that the invoice is due on the 3rd" or
 "remind me to call Anna on Friday" and the note lands in your SignalForge inbox, tagged
-`jarvos`. Without a key JarvOS tells you where to create one. This is the only feature that
-sends anything online.
+`jarvos`. Without a key JarvOS tells you where to create one. Nothing goes online unless you
+set up this or Claude (below).
+
+### Claude (optional)
+
+Claude can take requests the local model can't handle and answer questions ("how far away is
+the moon?", "what's 15% of 80?"). It is off by default. In Settings → Claude pick **When the
+local model can't help** (the local model goes first; Claude only gets what it can't match) or
+**For every request**, and paste an API key from the Anthropic Console. Anthropic bills that
+key. While Claude thinks, the orb says "Asking Claude…".
+
+Claude never runs anything itself: every action it suggests still goes through your skills
+and the permission modes below. What goes to Anthropic: what you said, your skills' names and
+descriptions (not their paths or web addresses) and the date and time. See PRIVACY.md.
 
 ### What you can ask
 
@@ -67,6 +79,8 @@ sends anything online.
   step. If a step needs your yes, JarvOS asks once for all of them.
 - **Time and date** — "what time is it?", "what's today's date?". The answer comes from
   your computer's clock and stays on screen for a few seconds.
+- **Questions** — with Claude switched on: "how far away is the moon?". The answer is spoken
+  and stays on screen long enough to read.
 
 Each skill has a **When asked** setting: *Ask me first* (JarvOS waits for a spoken yes),
 *Do it and say so* (the default), or *Do it quietly* (no spoken reply, the orb still shows

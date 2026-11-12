@@ -10,8 +10,10 @@ Capacitor mobile shell and FastAPI backend were removed 2026-09-19. Core loop is
 on-device: wake word/hotkey → on-device STT → local LLM (Ollama) intent resolution →
 OS action dispatch (launch app / open URL / run registered script) → TTS reply.
 No chat log, no history persistence, zero network egress (Ollama is localhost) except the opt-in SignalForge inbox
-(`src-tauri/src/inbox.rs`, only with a user-supplied API key) and the update check (at launch
-and on request). Also: opt-in "rewrite selected
+(`src-tauri/src/inbox.rs`, only with a user-supplied API key), the opt-in Claude reasoning core
+(`src-tauri/src/claude.rs`: the user's own Anthropic key, or the owner-only Claude Code path in the
+hidden developer options; no tools, every action still passes `decide()`) and the update check (at
+launch and on request). Also: opt-in "rewrite selected
 text" global hotkey (`src-tauri/src/rewrite.rs`).
 Spec: `handoff/JarvOS-spec.md`; visual reference: `handoff/Design/`.
 

@@ -5,8 +5,10 @@ Summon it by wake word or global hotkey, speak a request, and a **local LLM** (O
 resolves your intent and executes real actions on your machine — launching apps, opening
 dashboards, running registered scripts — while speaking a reply back. The core loop
 (speech → reasoning → dispatch → voice) runs entirely on-device: zero network egress,
-no telemetry, no chat log, no history. The one optional exception is the SignalForge inbox
-("remember that ...", needs your own API key and sends only that sentence). Outside that
+no telemetry, no chat log, no history. The optional exceptions are the SignalForge inbox
+("remember that ...", needs your own API key and sends only that sentence) and Claude as the
+reasoning core (off by default, needs your own Anthropic API key; it gets no tools and every
+action still passes the allowlist). Outside that
 loop, the app checks for updates at launch and on request, which reveals your IP address to
 GitHub; see
 [`PRIVACY.md`](PRIVACY.md).

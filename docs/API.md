@@ -141,7 +141,7 @@ async function resolveIntent(
 ```ts
 // frontend/src/types.ts
 interface Intent {
-  kind: "skill" | "adhoc" | "plan" | "note" | "info" | "clarify" | "none";
+  kind: "skill" | "adhoc" | "plan" | "note" | "info" | "answer" | "clarify" | "none"; // answer: Claude only
   skill_id: string | null;
   action_type: ActionType | null;   // "launch_app" | "open_url" | "run_script"
   target: string | null;
@@ -163,6 +163,36 @@ output only, never free-text parsing. `coerceIntent()` defensively re-validates 
 against the `Intent` shape before returning. Throws if `config.model_id` is unset or Ollama
 returns no/invalid content; `useJarvos.think()` catches this and maps fetch/Ollama errors to
 "I can't reach the local model — is Ollama running?".
+
+The prompt text lives in [`frontend/src/llm/prompt.ts`](../frontend/src/llm/prompt.ts)
+(`intentRules(skills, "local" | "claude")`, `clockLine(now)`), shared with Claude.
+
+### `resolveCommand` and `resolveIntentClaude` (opt-in Claude)
+
+**Modules:** [`frontend/src/llm/brain.ts`](../frontend/src/llm/brain.ts),
+[`frontend/src/llm/claude.ts`](../frontend/src/llm/claude.ts)
+
+```ts
+async function resolveCommand(
+  transcript: string, skills: Skill[], config: Config,
+  context?: ClarifyContext, hooks?: { onClaude?: () => void },
+): Promise<Intent>
+```
+
+`useJarvos.think()` calls this instead of `resolveIntent`. By `config.claude_mode`:
+`"off"` (default) = `resolveIntent` only; `"always"` = `resolveIntentClaude` only;
+`"fallback"` = local first, Claude when `needsClaude(local)` (kind `none` or `clarify`, or
+confidence below `CONFIDENCE_THRESHOLD`) or when the local call throws. If Claude then fails,
+a local `clarify` is returned; a local `none` rethrows Claude's error so the user learns why.
+
+`resolveIntentClaude` sends `intentRules(skills, "claude")` (cached), `clockLine(now)` (after
+the cache breakpoint), the messages and `CLAUDE_INTENT_SCHEMA` through `platform.claudeIntent`
+→ the `claude_intent` command. The schema is closed (`additionalProperties: false`
+everywhere, no numeric or length limits) and carries `params` as `[{name, value}]` lists;
+`fromClaude()` turns them back into records before `coerceIntent()`. Claude may also answer
+`kind: "answer"` (a spoken answer in `speech`), which `decide()` turns into
+`{ type: "answer", speech }` and runs nothing. `via` is `config.claude_via` only while
+`config.dev_options` is on, else always `"api_key"`.
 
 ---
 
@@ -405,6 +435,8 @@ when running under the desktop shell (`platform.isTauri()`):
 | `register_rewrite_hotkey` | same (`src-tauri/src/rewrite.rs` runs the flow) | `platform.applyRewriteHotkey` |
 | `read_clipboard_text` | `rewrite::read_clipboard_text` (text only; none = `""`) | `platform.readClipboardText` (backs the `{clipboard}` placeholder) |
 | `inbox_status` / `inbox_set_key` / `inbox_clear_key` / `inbox_add` | `inbox::*` (`src-tauri/src/inbox.rs`) | `platform.inboxHasKey` / `inboxSetKey` / `inboxClearKey` / `saveInboxNote` |
+| `claude_status` / `claude_set_key` / `claude_clear_key` / `claude_intent` | `claude::*` (`src-tauri/src/claude.rs`) | `platform.claudeStatus` / `claudeSetKey` / `claudeClearKey` / `claudeIntent` (backs `resolveIntentClaude`) |
+| `owner_unlock` / `owner_lock` | `claude::owner_unlock` / `owner_lock` (owner code for the developer options) | `platform.ownerUnlock` / `ownerLock` |
 | `stt_status` / `stt_transcribe` | `stt::stt_status` / `stt::stt_transcribe` (`src-tauri/src/stt.rs`) | `audio/stt.ts`'s `LocalSttEngine` (backs `sttEngine`/`sttEngineReady`) |
 | `tts_status` / `tts_speak` | `tts::tts_status` / `tts::tts_speak` (`src-tauri/src/tts.rs`) | `audio/tts.ts`'s `LocalTtsEngine` (backs `ttsEngineKind`/`ttsEngineReady`) |
 
@@ -412,8 +444,20 @@ when running under the desktop shell (`platform.isTauri()`):
 `storage::read_json`/`write_json`; `dispatch_action` fans out to `os::adapter()`'s
 `launch_app`/`open_url`/`run_script`; `ollama_get`/`ollama_post` reject any `base_url` that
 isn't `127.0.0.1`/`localhost`/`::1` (`ensure_local`) — the enforcement point for spec §1's
-zero-network-egress claim (among the app's commands the opt-in SignalForge inbox is the one
-exception, and it never takes a URL from the caller; the updater plugin has a fixed endpoint). In the browser preview (`!isTauri()`), config/skills fall back to
+zero-network-egress claim (among the app's commands the opt-in SignalForge inbox and the
+opt-in `claude_intent` are the exceptions, and neither takes a URL from the caller; the updater
+plugin has a fixed endpoint).
+
+`claude_intent` takes `{ system, context, messages, schema, via }`. With `via: "api_key"` it
+POSTs to `https://api.anthropic.com/v1/messages` (`claude-haiku-5-5`, effort `low`, the
+`system` block with `cache_control`, `output_config.format` = the schema) using the key from
+`anthropic.json`, which the webview can set or clear but never read. With
+`via: "claude_code"` it first checks the owner code (`owner.json`, compared by SHA-256 on every
+call), then runs the `claude` CLI with no tools, no MCP servers, project settings only, no
+session saved, in an empty folder of the data directory, the prompt on stdin, killed after
+60 s. Both return the structured answer as JSON text; errors are fixed sentences, never a
+response body. Requests are bounded (≤ 6 messages, each ≤ 4,000 characters, the last from the
+user). In the browser preview (`!isTauri()`), config/skills fall back to
 `localStorage` and `dispatch_action`/Ollama calls go straight to `fetch` — see each op's section
 above.
 

@@ -7,7 +7,7 @@
     <title>JarvOS — a local-first desktop voice assistant that lives in one orb</title>
     <meta
       name="description"
-      content="JarvOS is a local-first desktop voice assistant whose entire interface is a single reactive orb. Speech, reasoning, and actions run entirely on your machine — no cloud model, no telemetry, no history. Download for Windows, macOS, and Linux."
+      content="JarvOS is a local-first desktop voice assistant whose entire interface is a single reactive orb. Speech, reasoning, and actions run on your machine by default — no telemetry, no history, Claude only if you switch it on. Download for Windows, macOS, and Linux."
     />
     <meta name="theme-color" content="#050608" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#eef3f7" media="(prefers-color-scheme: light)" />
@@ -841,8 +841,8 @@
         </div>
         <p class="promise-lede">
           The core loop — speech-to-text, reasoning, action dispatch, and text-to-speech — runs
-          entirely on-device against a local model (<em>Ollama</em>). Nothing is uploaded, logged, or
-          remembered.
+          on-device against a local model (<em>Ollama</em>). Nothing is uploaded, logged, or
+          remembered, unless you switch on one of the optional connections below.
         </p>
         <div class="promises">
           <div class="promise">
@@ -852,7 +852,10 @@
               The voice loop speaks only to your own local model on <code>localhost</code>. Two things
               do reach the internet: JarvOS checks for updates when it starts, which reveals your IP
               address to GitHub and nothing else, and with your own SignalForge API key,
-              &quot;remember that ...&quot; sends that sentence to your inbox. The macOS and Linux
+              &quot;remember that ...&quot; sends that sentence to your inbox. Claude is optional too:
+              switched on with your own Anthropic API key, it takes the requests the local model
+              can't handle and answers questions, and what you said goes to Anthropic. It never
+              runs anything itself. The macOS and Linux
               previews don't include the local speech engine yet; there, speech recognition depends
               on your system.
             </p>
@@ -930,7 +933,7 @@
 
     <footer>
       <div class="wrap foot-inner">
-        <span class="note">JarvOS · one orb, nine states, zero clutter · runs entirely on your machine · no trackers</span>
+        <span class="note">JarvOS · one orb, nine states, zero clutter · runs on your machine · no trackers</span>
         <nav class="foot-links">
           <a href="https://github.com/makr07-sec/jarvos-downloads" rel="noopener">GitHub</a>
           <a href="https://github.com/makr07-sec/jarvos-downloads/releases" rel="noopener">Releases</a>
