@@ -108,8 +108,9 @@ Found and fixed 2026-09-19. **8 pass, 0 fail**, stable across repeated runs, and
 
 ## 5. Nice-to-have (not blocking)
 
-- [ ] Autostart: add JarvOS to Windows startup (tray daemon is designed for it) —
-      `shell:startup` shortcut or a Tauri autostart plugin later.
+- [x] Autostart: Settings → Activation → "Start JarvOS when I sign in to Windows"
+      (`src-tauri/src/autostart.rs`, one HKCU Run value, quoted path). Open: the uninstaller
+      doesn't remove the value yet (an NSIS hook must skip it during updates).
 - [ ] Caveman statusline badge for Claude Code isn't configured yet — ask Claude to set it up
       (`~/.claude/settings.json` statusLine entry).
 

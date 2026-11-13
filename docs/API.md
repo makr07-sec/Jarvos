@@ -442,6 +442,7 @@ when running under the desktop shell (`platform.isTauri()`):
 | `ollama_get` / `ollama_post` | `ollama_get` / `ollama_post` | `platform.ollamaListModels` / `ollamaChat` (backs `resolveIntent`) |
 | `hide_overlay` / `open_settings` / `register_hotkey` | same | `platform.hideOverlay` / `openSettingsWindow` / `applyHotkey` |
 | `register_rewrite_hotkey` | same (`src-tauri/src/rewrite.rs` runs the flow) | `platform.applyRewriteHotkey` |
+| `autostart_status` / `autostart_set` | `autostart::*` (`src-tauri/src/autostart.rs`: the user's HKCU Run value; `null` / error off Windows) | `platform.autostartStatus` / `setAutostart` |
 | `read_clipboard_text` | `rewrite::read_clipboard_text` (text only; none = `""`) | `platform.readClipboardText` (backs the `{clipboard}` placeholder) |
 | `inbox_status` / `inbox_set_key` / `inbox_clear_key` / `inbox_add` / `inbox_search` | `inbox::*` (`src-tauri/src/inbox.rs`) | `platform.inboxHasKey` / `inboxSetKey` / `inboxClearKey` / `saveInboxNote` / `searchNotes` |
 | `claude_status` / `claude_set_key` / `claude_clear_key` / `claude_intent` | `claude::*` (`src-tauri/src/claude.rs`) | `platform.claudeStatus` / `claudeSetKey` / `claudeClearKey` / `claudeIntent` (backs `resolveIntentClaude`) |

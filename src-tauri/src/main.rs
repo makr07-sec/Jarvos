@@ -5,6 +5,7 @@
 // the full-screen always-on-top orb overlay (window "main"), Settings is a
 // separate conventional window. Spec: handoff/JarvOS-spec.md §4.
 
+mod autostart;
 mod claude;
 mod connector;
 mod inbox;
@@ -523,6 +524,8 @@ fn main() {
             open_settings,
             register_hotkey,
             register_rewrite_hotkey,
+            autostart::autostart_status,
+            autostart::autostart_set,
             rewrite::read_clipboard_text,
             inbox::inbox_status,
             inbox::inbox_set_key,
