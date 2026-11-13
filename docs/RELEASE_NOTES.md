@@ -2,6 +2,12 @@
 
 What changed in each version of JarvOS, newest first. Each download on the public download page carries its entry.
 
+## 1.12.0 (2026-11-13)
+
+### New
+
+- JarvOS can start when you sign in to Windows: tick **Settings → Activation → Start JarvOS when I sign in to Windows**. It starts quietly in the tray, so the wake word and hotkey work right away. Off by default.
+
 ## 1.11.0 (2026-11-13)
 
 ### New

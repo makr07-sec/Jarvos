@@ -436,6 +436,22 @@ export async function clearAuditLog(): Promise<void> {
   if (isTauri()) await invoke("clear_audit_log");
 }
 
+// ---------- start at sign-in (Windows; src-tauri/src/autostart.rs) ----------
+
+/** Whether JarvOS starts when the user signs in to Windows; `null` where it
+ *  isn't offered (the browser preview, macOS and Linux). Windows' own start-up
+ *  list is the only record, so Task Manager changes show here too. */
+export async function autostartStatus(): Promise<boolean | null> {
+  return isTauri() ? invoke<boolean | null>("autostart_status") : null;
+}
+
+/** Switches starting at sign-in on or off; resolves to the state Windows now
+ *  reports. */
+export async function setAutostart(enabled: boolean): Promise<boolean> {
+  if (!isTauri()) throw new Error("Starting at sign-in needs the JarvOS desktop app on Windows.");
+  return invoke<boolean>("autostart_set", { enabled });
+}
+
 // ---------- file logging (opt-in, local file only, warn+) ----------
 
 /** Settings → Logging toggle. Flips the live logger on/off immediately —

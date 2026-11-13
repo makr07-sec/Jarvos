@@ -30,6 +30,14 @@ shows "On-device (whisper.cpp)". Requests are recognized in English for now, wha
 the Language setting says. If no recognizer is available at all, a "type your request…"
 field appears instead.
 
+### Start JarvOS when you sign in (Windows)
+
+Settings → Activation → **Start JarvOS when I sign in to Windows** is off until you tick it.
+Then JarvOS starts in the tray each time you sign in, without opening a window, so the wake
+word and hotkey work right away. It only affects your own Windows account. Task Manager →
+Startup apps lists it as JarvOS; switching it off there shows as off in Settings too. Untick
+it before you uninstall JarvOS, so Windows doesn't keep an entry for a program that is gone.
+
 ### Rewrite selected text (optional)
 
 Settings → Activation → **Rewrite-selection hotkey** is off until you set it (for example

@@ -43,6 +43,11 @@ log = "0.4.33"
 cpal = "0.18"
 ort = "=2.0.0-rc.15"
 
+[target.'cfg(windows)'.dependencies]
+# "Start JarvOS when I sign in" (src/autostart.rs): one value in the user's
+# Run key. Same version tauri-build already pulls in through embed-resource.
+winreg = "0.55"
+
 [features]
 # Enabled by tauri CLI; do not change manually.
 custom-protocol = ["tauri/custom-protocol"]

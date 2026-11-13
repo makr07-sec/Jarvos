@@ -49,6 +49,8 @@ import {
   saveConfig,
   saveSkills,
   setFileLogging,
+  autostartStatus,
+  setAutostart,
 } from "../platform/platform";
 import { listAudioDevices, startMicMonitor } from "../audio/mic";
 import OnboardingStepper from "./OnboardingStepper";
@@ -286,6 +288,10 @@ export default function Settings() {
   const [resetStatus, setResetStatus] = useState("");
   const [auditLogStatus, setAuditLogStatus] = useState("");
   const [logFolderError, setLogFolderError] = useState("");
+  // null: not offered here (browser preview, macOS, Linux), so the row is hidden.
+  const [autostartOn, setAutostartOn] = useState<boolean | null>(null);
+  const [autostartError, setAutostartError] = useState("");
+  const [autostartBusy, setAutostartBusy] = useState(false);
   const [importFile, setImportFile] = useState<Backup | null>(null);
   const [importError, setImportError] = useState("");
   // The plan shown, and the file it came from: confirming plans it again against the skills of then.
@@ -315,6 +321,7 @@ export default function Settings() {
     void inboxHasKey().then(setInboxKeySet);
     void claudeStatus().then(setClaude);
     void connectorStatus().then(setConnector);
+    void autostartStatus().then(setAutostartOn, () => setAutostartOn(null));
     void listAudioDevices().then((d) => {
       setInputs(d.inputs);
       setOutputs(d.outputs);
@@ -765,6 +772,26 @@ export default function Settings() {
     auditLogTimer.current = setTimeout(() => setAuditLogStatus(""), 2000);
   };
 
+  const onAutostartChange = async (enabled: boolean) => {
+    setAutostartError("");
+    setAutostartBusy(true);
+    try {
+      setAutostartOn(await setAutostart(enabled));
+    } catch (e) {
+      setAutostartError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setAutostartBusy(false);
+    }
+  };
+
+  // Task Manager → Startup apps can switch it off while Settings is open: read it again
+  // whenever this window gets the focus back.
+  useEffect(() => {
+    const refresh = () => void autostartStatus().then(setAutostartOn, () => undefined);
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, []);
+
   const onLogToFileChange = async (enabled: boolean) => {
     // Flips the live logger immediately, alongside persisting the setting —
     // same two-step pattern as onHotkeyCapture (apply, then save).
@@ -801,6 +828,8 @@ export default function Settings() {
       setConnector(await connectorStatus());
       setConnectorMessage(null);
     }
+    // Off is the default: a reset doesn't leave JarvOS starting at every sign-in.
+    if (autostartOn) setAutostartOn(await setAutostart(false).catch(() => autostartOn));
     setResetStatus("Reset to defaults.");
     clearTimeout(resetTimer.current);
     resetTimer.current = setTimeout(() => setResetStatus(""), 2000);
@@ -1106,6 +1135,27 @@ export default function Settings() {
           <div id="rewrite-hotkey-error" className="settings-error">
             {rewriteHotkeyError}
           </div>
+        )}
+        {autostartOn !== null && (
+          <>
+            <div className="settings-row">
+              <label htmlFor="autostart">Start JarvOS when I sign in to Windows</label>
+              <input
+                id="autostart"
+                type="checkbox"
+                checked={autostartOn}
+                disabled={autostartBusy}
+                onChange={(e) => void onAutostartChange(e.target.checked)}
+                aria-describedby="autostart-note"
+              />
+            </div>
+            <div id="autostart-note" className="settings-note">
+              Off by default. When on, JarvOS starts in the tray as you sign in, without opening a
+              window, so the wake word and hotkey work right away. Only your Windows account is
+              affected; Task Manager → Startup apps can switch it off too.
+            </div>
+            {autostartError && <div className="settings-error">{autostartError}</div>}
+          </>
         )}
       </fieldset>
 
@@ -1851,8 +1901,8 @@ export default function Settings() {
         ) : (
           <div>
             <div className="settings-warn">
-              This restores every setting above to its factory default, removes a saved SignalForge
-              API key, and replaces your skills with the three starter skills (Notepad, Calculator, File Explorer). Custom skills
+              This restores every setting above to its factory default (JarvOS no longer starts
+              when you sign in), removes a saved SignalForge API key, and replaces your skills with the three starter skills (Notepad, Calculator, File Explorer). Custom skills
               and any settings changes are lost — this can't be undone.
             </div>
             <div className="settings-row">

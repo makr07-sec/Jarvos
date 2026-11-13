@@ -1,7 +1,14 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Settings from "./Settings";
-import { claudeStatus, inboxClearKey, inboxHasKey, normalizeConfig } from "../platform/platform";
+import {
+  autostartStatus,
+  claudeStatus,
+  inboxClearKey,
+  inboxHasKey,
+  normalizeConfig,
+  setAutostart,
+} from "../platform/platform";
 
 vi.mock("../platform/platform", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../platform/platform")>();
@@ -11,6 +18,8 @@ vi.mock("../platform/platform", async (importOriginal) => {
     inboxHasKey: vi.fn(actual.inboxHasKey),
     inboxClearKey: vi.fn(actual.inboxClearKey),
     claudeStatus: vi.fn(actual.claudeStatus),
+    autostartStatus: vi.fn(actual.autostartStatus),
+    setAutostart: vi.fn(actual.setAutostart),
   };
 });
 
@@ -150,6 +159,46 @@ describe("Settings — rewrite hotkey and SignalForge inbox", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save key" }));
     await screen.findByText(/needs the JarvOS desktop app/);
     expect(window.localStorage.getItem("jarvos.config") ?? "").not.toContain("sf_live_");
+  });
+
+  it("offers starting at sign-in only where Windows reports it, and shows what Windows says", async () => {
+    render(<Settings />);
+    await screen.findByLabelText("Rewrite-selection hotkey");
+    expect(screen.queryByLabelText("Start JarvOS when I sign in to Windows")).toBeNull();
+    cleanup();
+
+    vi.mocked(autostartStatus).mockResolvedValueOnce(true);
+    vi.mocked(setAutostart).mockResolvedValueOnce(false).mockRejectedValueOnce(new Error("Couldn't change it."));
+    render(<Settings />);
+    const box = (await screen.findByLabelText("Start JarvOS when I sign in to Windows")) as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    expect(screen.getByText(/without opening a window/)).toBeDefined();
+    fireEvent.click(box);
+    await waitFor(() => expect(box.checked).toBe(false));
+    expect(setAutostart).toHaveBeenLastCalledWith(false);
+    fireEvent.click(box);
+    expect(await screen.findByText("Couldn't change it.")).toBeDefined();
+    expect(box.checked).toBe(false);
+    expect(box.disabled).toBe(false);
+    expect(window.localStorage.getItem("jarvos.config") ?? "").not.toContain("autostart");
+
+    // Switched on again in Task Manager while Settings was open: read again on focus.
+    vi.mocked(autostartStatus).mockResolvedValueOnce(true);
+    fireEvent.focus(window);
+    await waitFor(() => expect(box.checked).toBe(true));
+  });
+
+  it("Reset to defaults switches starting at sign-in off", async () => {
+    vi.mocked(autostartStatus).mockResolvedValueOnce(true);
+    vi.mocked(setAutostart).mockResolvedValueOnce(false);
+    render(<Settings />);
+    const box = (await screen.findByLabelText("Start JarvOS when I sign in to Windows")) as HTMLInputElement;
+    await waitFor(() => expect(box.checked).toBe(true));
+    fireEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
+    expect(screen.getByText(/JarvOS no longer starts\s+when you sign in/)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm reset" }));
+    await waitFor(() => expect(box.checked).toBe(false));
+    expect(setAutostart).toHaveBeenLastCalledWith(false);
   });
 });
 

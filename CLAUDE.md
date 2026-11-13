@@ -15,7 +15,8 @@ and notes search (`src-tauri/src/inbox.rs`, only with a user-supplied API key), 
 hidden developer options; no tools, every action still passes `decide()`), the custom connection in
 the developer options (`src-tauri/src/connector.rs`: the user's own service at a saved address,
 contract in `docs/CONNECTOR.md`) and the update check (at launch and on request). Also: opt-in "rewrite selected
-text" global hotkey (`src-tauri/src/rewrite.rs`).
+text" global hotkey (`src-tauri/src/rewrite.rs`) and opt-in start at Windows sign-in (one HKCU Run
+value, `src-tauri/src/autostart.rs`).
 Spec: `handoff/JarvOS-spec.md`; visual reference: `handoff/Design/`.
 
 ## Tech stack
