@@ -178,6 +178,16 @@ independently of whatever the webview already decided:
   threshold goes to the user's own inbox at the fixed `API_BASE`. Attackers A
   and B can therefore add a note to that account, but cannot pick the host or
   read anything back, and the key never reaches the webview.
+- **The notes search reads notes aloud** (opt-in, Settings → SignalForge inbox,
+  off by default). With it on, attacker A, anyone or anything the mic hears,
+  can have the best matching notes read out in the room; there is no speaker
+  verification (below). Read-back goes only to the speaker and the caption:
+  the hits never reach the local model, Claude or any other host, so attacker
+  B cannot use it to send notes anywhere. PIN-locked notes are never named,
+  and only the topic words go to the fixed `API_BASE`.
+  The switch is a UI gate (`decide()`): a compromised webview (attacker C) can
+  call `inbox_search` directly, as it can call `set_config`, but still never
+  gets the key.
 - **No speaker verification.** Attacker A is explicitly out of scope per
   spec §10's authentication model (physical access to the machine is the
   boundary, not a voice). If `script_policy = "prompt"`, a spoken "yes" from

@@ -76,6 +76,32 @@ describe("decide (spec §8.2 branching)", () => {
     expect(d.type).toBe("clarify");
   });
 
+  it("kind recall → a notes search for the topic, without asking", () => {
+    const on = cfg({ notes_search: true });
+    const d = decide(intent({ kind: "recall", skill_id: null, params: { text: " pricing 2027 " } }), [], on);
+    expect(d).toEqual({ type: "recall", query: "pricing 2027" });
+  });
+
+  it("kind recall while the notes search is off → says where to turn it on, nothing is searched", () => {
+    const d = decide(intent({ kind: "recall", skill_id: null, params: { text: "pricing" } }), [], cfg());
+    expect(d).toEqual({
+      type: "error",
+      message: "Reading your notes aloud is off. Turn it on in Settings under SignalForge inbox.",
+    });
+  });
+
+  it("kind recall without a topic → asks what to look up, in the request's language", () => {
+    const on = cfg({ notes_search: true });
+    const d = decide(intent({ kind: "recall", skill_id: null, params: {} }), [], on, new Date(), "de");
+    expect(d).toEqual({ type: "clarify", question: "Was soll ich in deinen Notizen nachschauen?" });
+  });
+
+  it("kind recall with low confidence → clarify, nothing is searched", () => {
+    const on = cfg({ notes_search: true });
+    const d = decide(intent({ kind: "recall", params: { text: "x" }, confidence: 0.2 }), [], on);
+    expect(d.type).toBe("clarify");
+  });
+
   it("kind none → error 'I don't know how to do that'", () => {
     const d = decide(intent({ kind: "none" }), [skill({})], cfg());
     expect(d.type).toBe("error");

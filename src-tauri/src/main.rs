@@ -528,6 +528,7 @@ fn main() {
             inbox::inbox_set_key,
             inbox::inbox_clear_key,
             inbox::inbox_add,
+            inbox::inbox_search,
             claude::claude_status,
             claude::claude_set_key,
             claude::claude_clear_key,

@@ -30,8 +30,8 @@ the android/ios release workflows and the optional FastAPI `backend/` were remov
 2026-09-19 — the product has no server side, and the core loop must not grow one: zero
 network egress is the promise the whole design rests on. The single, opt-in exception in that
 loop is
-the SignalForge inbox note (`src-tauri/src/inbox.rs`): it only fires when the user pasted an
-API key, and sends one note to `api.signalforge.it.com`. Outside the core loop, the updater
+the SignalForge inbox (`src-tauri/src/inbox.rs`): it only fires when the user pasted an
+API key, and sends one note, or the topic words of a notes search, to `api.signalforge.it.com`. Outside the core loop, the updater
 fetches a manifest from GitHub at launch and on request. Its entries are signed, and the request
 carries no user data beyond the IP address.
 

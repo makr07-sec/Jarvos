@@ -2,7 +2,7 @@
 // (Tauri desktop vs. plain browser preview). Platform differences stay behind
 // this module so the UI never branches on the shell (docs/ARCHITECTURE.md).
 
-import type { ActionType, ClaudeVia, Config, ConnectorCall, DispatchResult, Skill } from "../types";
+import type { ActionType, ClaudeVia, Config, ConnectorCall, DispatchResult, NotesFound, Skill } from "../types";
 import { DEFAULT_CONFIG } from "../types";
 import type { Update } from "@tauri-apps/plugin-updater";
 
@@ -137,6 +137,7 @@ export function normalizeConfig(raw: unknown): Config {
   if (config.claude_via !== "claude_code") config.claude_via = "api_key";
   config.dev_options = config.dev_options === true;
   config.connector_name = typeof config.connector_name === "string" ? config.connector_name.slice(0, 40) : "";
+  config.notes_search = config.notes_search === true;
   return config;
 }
 
@@ -410,6 +411,13 @@ export async function connectorCall(request: {
 export async function readClipboardText(): Promise<string> {
   if (isTauri()) return invoke<string>("read_clipboard_text");
   return navigator.clipboard.readText();
+}
+
+/** "What do my notes say about ...": the best matches in the user's
+ *  SignalForge notes (at most three). Rejects with a sentence. */
+export async function searchNotes(query: string): Promise<NotesFound> {
+  if (!isTauri()) throw new Error("Searching your notes needs the JarvOS desktop app.");
+  return invoke<NotesFound>("inbox_search", { query });
 }
 
 /** Saves `text` as a note in the user's SignalForge inbox. */

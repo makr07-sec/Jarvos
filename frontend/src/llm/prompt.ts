@@ -61,6 +61,7 @@ export function intentRules(skills: Skill[], flavour: PromptFlavour, connectorNa
     `- If the request asks for several actions in a row ("open X and then Y", "start A, B and C"), answer kind="plan" with one entry per action in steps, in the order spoken (at most ${MAX_PLAN_STEPS}). Each step has skill_id and params for a registered skill, or action_type and target for an unregistered action. Leave the top-level skill_id, action_type and target null.`,
     '- If the user asks what time it is or what today\'s date is, answer kind="info" with params.topic set to "time" or "date". Never state the time yourself.',
     '- If the user asks you to remember, note down or be reminded of something ("remember that ...", "remind me to ...", "note that ..."), answer kind="note" with params.text set to the thing to remember as one short standalone sentence (keep any time or date words), and action_type and target null.',
+    '- If the user asks what their notes say about something, or to look up or find one of their notes ("what do my notes say about ...", "search my notes for ...", "find my note about ...", "was steht in meinen Notizen zu ..."), answer kind="recall" with params.text set to the topic in one to three keywords, in the user\'s words and language (no filler words), and action_type and target null.',
     ...(claude
       ? [
           '- If the user asks a question you can answer from your own knowledge (a fact, a definition, a quick calculation, a short explanation), answer kind="answer" with speech set to the spoken answer: at most three short sentences in plain words, no lists, no markdown. Never say you did or opened something. If you are not sure of the facts, say so.',
@@ -76,7 +77,7 @@ export function intentRules(skills: Skill[], flavour: PromptFlavour, connectorNa
       ? '- speech is the short sentence JarvOS says while doing it (e.g. "Opening Spotify."). Keep it under 12 words, except for kind="answer".'
       : '- speech is the short sentence JarvOS says while doing it (e.g. "Opening Spotify."). Keep it under 12 words.',
     claude
-      ? '- Extract parameter values from the request into params, one {"name", "value"} entry per parameter (values are strings). For kind="info" and kind="note" use the names "topic" and "text".'
+      ? '- Extract parameter values from the request into params, one {"name", "value"} entry per parameter (values are strings). For kind="info" use the name "topic"; for kind="note" and kind="recall" use "text".'
       : "- Extract parameter values from the request into params (string values).",
     '- steps is an empty list unless kind="plan".',
   ].join("\n");

@@ -81,6 +81,10 @@ export interface Config {
    *  empty = no connection. Address and key live in Rust (connector.rs).
    *  Only used while dev_options is on: see activeConnectorName. */
   connector_name: string;
+  /** Opt-in, off by default: "what do my notes say about ..." searches the
+   *  SignalForge notes (with the inbox key) and reads the best matches aloud,
+   *  so anyone in earshot hears them. */
+  notes_search: boolean;
 }
 
 export const DEFAULT_CONFIG: Config = {
@@ -106,6 +110,7 @@ export const DEFAULT_CONFIG: Config = {
   claude_via: "api_key",
   dev_options: false,
   connector_name: "",
+  notes_search: false,
 };
 
 /** The custom connection's name while it can be used. It belongs to the
@@ -142,13 +147,15 @@ export interface Intent {
   /** "skill" = registered skill match; "adhoc" = unregistered but concrete
    *  action proposal; "plan" = several actions in order (`steps`);
    *  "note" = save `params.text` to the SignalForge inbox ("remember ...",
-   *  "remind me ..."); "info" = the current time or date (`params.topic`),
+   *  "remind me ..."); "recall" = look `params.text` up in the user's
+   *  SignalForge notes ("what do my notes say about ..."); "info" = the
+   *  current time or date (`params.topic`),
    *  answered by JarvOS itself, never by the model; "answer" = a spoken
    *  answer to a question (`speech`), only from Claude; "connector" = the
    *  custom connection (`params.action`: briefing | approvals | decide |
    *  task, with `params.text` / `params.item` / `params.decision`);
    *  "clarify" = needs user input; "none" = no match. */
-  kind: "skill" | "adhoc" | "plan" | "note" | "info" | "answer" | "connector" | "clarify" | "none";
+  kind: "skill" | "adhoc" | "plan" | "note" | "recall" | "info" | "answer" | "connector" | "clarify" | "none";
   skill_id: string | null;
   action_type: ActionType | null;
   target: string | null;
@@ -189,6 +196,20 @@ export interface ConnectorCall {
   id?: string;
 }
 
+/** One note found by the notes search (inbox.rs NoteHit). */
+export interface NoteHit {
+  title: string;
+  excerpt: string;
+}
+
+/** What the notes search found (inbox.rs NotesFound): the best open notes,
+ *  best first, and how many PIN-locked notes matched. Locked notes are
+ *  never named, so their titles aren't said out loud. */
+export interface NotesFound {
+  hits: NoteHit[];
+  locked: number;
+}
+
 /** What the pipeline decided to do with an intent (spec §8.2/§8.3 branching).
  *  `execute` and `confirm` carry one or more steps, run in order. */
 export type IntentDecision =
@@ -196,6 +217,7 @@ export type IntentDecision =
   | { type: "connector"; call: ConnectorCall; confirm: string | null }
   | { type: "confirm"; question: string; steps: PendingAction[]; speech: string }
   | { type: "note"; text: string; speech: string }
+  | { type: "recall"; query: string }
   | { type: "answer"; speech: string }
   | { type: "clarify"; question: string }
   | { type: "error"; message: string };

@@ -1,6 +1,6 @@
 # JarvOS — Production-Readiness Checklist
 
-> Scope-tailored to **JarvOS**: a local-first desktop voice assistant (Tauri + React, Ollama, single reactive orb). Because the product is **on-device only, single-owner, no network egress in the voice loop (exceptions: the update check at launch, the opt-in SignalForge inbox, the opt-in Claude reasoning core and the custom connection in the developer options, each with the user's own key), no accounts, no history, free**, whole swathes of the generic SaaS checklist (accounts, billing, email, analytics, marketing SEO) are **not applicable by design** — those are listed per-section as `N/A` with the reason rather than padded into fake work.
+> Scope-tailored to **JarvOS**: a local-first desktop voice assistant (Tauri + React, Ollama, single reactive orb). Because the product is **on-device only, single-owner, no network egress in the voice loop (exceptions: the update check at launch, the opt-in SignalForge inbox and notes search, the opt-in Claude reasoning core and the custom connection in the developer options, each with the user's own key), no accounts, no history, free**, whole swathes of the generic SaaS checklist (accounts, billing, email, analytics, marketing SEO) are **not applicable by design** — those are listed per-section as `N/A` with the reason rather than padded into fake work.
 >
 > Source of truth: `[handoff/JarvOS-spec.md](handoff/JarvOS-spec.md)`. Assessed against the current tree (frontend voice pipeline + orb, `src-tauri` shell, docs, CI/release).
 

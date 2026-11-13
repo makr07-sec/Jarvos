@@ -15,7 +15,7 @@ const PARAMS_SCHEMA = { type: "object", additionalProperties: { type: "string" }
 const INTENT_SCHEMA = {
   type: "object",
   properties: {
-    kind: { type: "string", enum: ["skill", "adhoc", "plan", "note", "info", "connector", "clarify", "none"] },
+    kind: { type: "string", enum: ["skill", "adhoc", "plan", "note", "recall", "info", "connector", "clarify", "none"] },
     skill_id: { type: ["string", "null"] },
     action_type: ACTION_TYPE_SCHEMA,
     target: { type: ["string", "null"] },
@@ -53,7 +53,17 @@ interface OllamaChatResponse {
   message?: { content?: string };
 }
 
-const KINDS: readonly Intent["kind"][] = ["skill", "adhoc", "plan", "note", "info", "connector", "clarify", "none"];
+const KINDS: readonly Intent["kind"][] = [
+  "skill",
+  "adhoc",
+  "plan",
+  "note",
+  "recall",
+  "info",
+  "connector",
+  "clarify",
+  "none",
+];
 
 function asRecord(raw: unknown): Record<string, unknown> {
   return (typeof raw === "object" && raw !== null && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;

@@ -2,6 +2,12 @@
 
 What changed in each version of JarvOS, newest first. Each download on the public download page carries its entry.
 
+## 1.10.0 (2026-11-13)
+
+### New
+
+- Ask what your notes say: "what do my notes say about the pricing?" or "search my notes for Anna" (also in German: "was steht in meinen Notizen zu …"). JarvOS reads out your best matching SignalForge note with a short excerpt and names up to two more. Switch it on under **Settings → SignalForge inbox → Search and read out my notes** (off by default, since anyone nearby hears the notes); it uses the SignalForge key you already saved there. Only the topic words are sent, and a note locked with a PIN is never read out or named.
+
 ## 1.9.0 (2026-11-12)
 
 ### Improved

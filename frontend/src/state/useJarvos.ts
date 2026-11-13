@@ -25,6 +25,7 @@ import {
   onSettingsChanged,
   onShellEvent,
   saveInboxNote,
+  searchNotes,
   connectorCall,
 } from "../platform/platform";
 
@@ -345,6 +346,32 @@ export function useJarvos(): JarvosView & JarvosActions {
     [finishAction, machine],
   );
 
+  /** "What do my notes say about ...": read-only, so a late answer is dropped. */
+  const runRecall = useCallback(
+    (query: string) => {
+      machine.transition("executing");
+      setEcho("");
+      const t = voiceText(langRef.current);
+      setCaption(t.searchingNotes);
+      const session = sessionRef.current;
+      void searchNotes(query)
+        .then(({ hits, locked }) => {
+          if (sessionRef.current !== session) return;
+          const speech = hits.length
+            ? t.foundInNotes(hits)
+            : locked
+              ? t.onlyLockedNotes
+              : t.nothingInNotes(query);
+          finishAction(session, { ok: true }, speech, { caption: speech, holdMs: answerHoldMs(speech) });
+        })
+        .catch((e: unknown) => {
+          if (sessionRef.current !== session) return;
+          toError(e instanceof Error ? e.message : String(e));
+        });
+    },
+    [finishAction, machine, toError],
+  );
+
   /** Ask a yes/no question and wait for the spoken answer. */
   const askConfirm = useCallback(
     (ctx: AwaitingContext) => {
@@ -439,6 +466,10 @@ export function useJarvos(): JarvosView & JarvosActions {
           awaitingRef.current = null;
           runNote(decision);
           break;
+        case "recall":
+          awaitingRef.current = null;
+          runRecall(decision.query);
+          break;
         case "clarify":
           awaitingRef.current = {
             mode: "clarify",
@@ -477,7 +508,7 @@ export function useJarvos(): JarvosView & JarvosActions {
           break;
       }
     },
-    [askConfirm, lookUpDecision, machine, runAnswer, runConnector, runNote, runSteps, toError],
+    [askConfirm, lookUpDecision, machine, runAnswer, runConnector, runNote, runRecall, runSteps, toError],
   );
 
   const think = useCallback(
