@@ -1,3 +1,10 @@
+# [1.12.0](https://github.com/makr07-sec/Jarvos/compare/v1.11.0...v1.12.0) (2026-11-13)
+
+
+### Features
+
+* start JarvOS when you sign in to Windows ([#67](https://github.com/makr07-sec/Jarvos/issues/67)) ([9bb69eb](https://github.com/makr07-sec/Jarvos/commit/9bb69ebe65111e8e1f80f4b40f5972882e1d7610))
+
 # [1.11.0](https://github.com/makr07-sec/Jarvos/compare/v1.10.0...v1.11.0) (2026-11-13)
 
 
