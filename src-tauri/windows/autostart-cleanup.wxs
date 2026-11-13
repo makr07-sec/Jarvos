@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  WiX fragment for the .msi (bundle.windows.wix.fragmentPaths in tauri.windows.conf.json).
+
+  Settings → Activation → "Start JarvOS when I sign in to Windows" writes one value to the
+  user's Run key, and Task Manager may add an on/off mark for it (src-tauri/src/autostart.rs).
+  Uninstalling removes both, so Windows keeps no start-up entry for a program that is gone.
+  Not on an upgrade (UPGRADINGPRODUCTCODE is set while a new version replaces this one), so a
+  user who ticked the box keeps it. The actions run immediately, as the signed-in user, so
+  HKCU is that user's hive. A missing value makes reg.exe fail, which is ignored.
+
+  Nothing in the main template refers to a custom action, so the empty component group is
+  what links this fragment in (componentGroupRefs).
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <ComponentGroup Id="JarvosAutostartCleanup" />
+
+    <CustomAction Id="JarvosRemoveRunValue" Directory="TARGETDIR" Execute="immediate" Return="ignore"
+      ExeCommand="&quot;[SystemFolder]reg.exe&quot; delete &quot;HKCU\Software\Microsoft\Windows\CurrentVersion\Run&quot; /v JarvOS /f" />
+    <CustomAction Id="JarvosRemoveStartupMark" Directory="TARGETDIR" Execute="immediate" Return="ignore"
+      ExeCommand="&quot;[SystemFolder]reg.exe&quot; delete &quot;HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run&quot; /v JarvOS /f" />
+
+    <InstallExecuteSequence>
+      <Custom Action="JarvosRemoveRunValue" After="InstallInitialize">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+      <Custom Action="JarvosRemoveStartupMark" After="JarvosRemoveRunValue">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+    </InstallExecuteSequence>
+  </Fragment>
+</Wix>

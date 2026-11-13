@@ -35,8 +35,8 @@ available at all, a "type your request…" field appears instead.
 Settings → Activation → **Start JarvOS when I sign in to Windows** is off until you tick it.
 Then JarvOS starts in the tray each time you sign in, without opening a window, so the wake
 word and hotkey work right away. It only affects your own Windows account. Task Manager →
-Startup apps lists it as JarvOS; switching it off there shows as off in Settings too. Untick
-it before you uninstall JarvOS, so Windows doesn't keep an entry for a program that is gone.
+Startup apps lists it as JarvOS; switching it off there shows as off in Settings too.
+Uninstalling JarvOS removes the entry as well; updates keep it.
 
 ### Rewrite selected text (optional)
 
