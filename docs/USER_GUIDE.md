@@ -88,6 +88,11 @@ stays English.
   on a map", "find lo-fi music on YouTube", "search the clipboard". They open your browser;
   your words go into the web address, so that website sees them. Edit or remove them under
   Settings → Skills; older installs add them there with **Add ready-made skills**.
+- **More ready-made skills** — Settings → Skills → **Skill packs**: Wikipedia and translation,
+  Spotify and YouTube Music, Gmail, Calendar and Drive, and Windows tools, each with one click.
+  **Export skills** and **Import skill pack** move your skills to another computer or share
+  them; imported skills ask before they run, and imported apps and scripts stay off until you switch
+  them on.
 - **Several things at once** — "open Notepad and then the calculator": up to 4 steps, in
   the order you said them. If one step isn't allowed, nothing runs and JarvOS says which
   step. If a step needs your yes, JarvOS asks once for all of them.

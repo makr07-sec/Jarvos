@@ -125,6 +125,40 @@ Installs from before they existed see **Add ready-made skills** under Settings �
 a ready-made skill whose name or alias you already use is skipped. Edit them like any
 other skill, for example to use another search engine.
 
+## Skill packs
+
+Settings → Skills → **Skill packs** adds ready-made sets with one click:
+
+- **Knowledge**: Wikipedia, Wikipedia Deutsch (`{topic}`), Translate to English and Translate to
+  German (Google Translate, `{text}`).
+- **Music**: Spotify and YouTube Music searches (`{query}`).
+- **Mail, calendar and files**: Gmail, Google Calendar and Google Drive in the browser.
+- **Windows tools**: Task Manager, Snipping Tool, Paint and Control Panel (shown on Windows only).
+
+A skill whose name or alias you already use is left out, and the message says why. Each pack
+is added once; after that its button reads "… added".
+
+**Export skills** saves all your skills to a file; **Import skill pack** reads one back, on
+this computer or another. The file is plain JSON:
+
+```json
+{
+  "format": "jarvos-skill-pack",
+  "version": 1,
+  "name": "My JarvOS skills",
+  "skills": [{ "id": "dashboard", "name": "Dashboard", "action_type": "open_url", "target": "https://…", "…": "…" }]
+}
+```
+
+Before anything is saved, JarvOS shows what the pack adds: each skill's name, what it does and
+its target. Every skill passes the same checks as one you type in; a broken one, or one whose
+name or alias you already use, is left out with the reason. A pack file may come from someone
+else, so **its skills always ask before they run** ("ask me first"), and **the ones that open
+an app or run a script arrive switched off** (on Windows an app target is a command line): check
+them under Skills before you switch them on. A web skill that uses
+`{clipboard}` is marked, since it would send your clipboard text to that address. At most 100
+skills per pack.
+
 ## Several actions in one request
 
 "Open Notepad and then Spotify" becomes a **plan**: up to 4 steps, run in order

@@ -419,6 +419,30 @@ body {
   display: none;
 }
 
+/* Skill packs: long web addresses wrap instead of being cut off. */
+.settings-pack-name {
+  flex: 1 1 240px;
+  color: var(--jv-text-mid);
+  overflow-wrap: anywhere;
+}
+
+.settings-pack-preview {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  padding: 12px;
+  margin: 8px 0 12px;
+  overflow-wrap: anywhere;
+}
+
+.settings-pack-list {
+  margin: 8px 0;
+  padding-left: 18px;
+}
+
+.settings-pack-list code {
+  overflow-wrap: anywhere;
+}
+
 .settings-diag-list {
   list-style: none;
   margin: 0 0 10px;

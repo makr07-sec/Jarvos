@@ -2,6 +2,13 @@
 
 What changed in each version of JarvOS, newest first. Each download on the public download page carries its entry.
 
+## 1.11.0 (2026-11-13)
+
+### New
+
+- Skill packs: under **Settings → Skills → Skill packs** add ready-made sets with one click: Wikipedia and translation, Spotify and YouTube Music, Gmail, Calendar and Drive, and Windows tools.
+- **Export skills** saves your skills to a file, and **Import skill pack** adds skills from one, on another computer or from someone else. You see what a pack adds before anything is saved; imported skills ask before they run, and imported apps and scripts stay off until you switch them on.
+
 ## 1.10.0 (2026-11-13)
 
 ### New

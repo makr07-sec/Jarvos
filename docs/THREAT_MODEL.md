@@ -178,6 +178,16 @@ independently of whatever the webview already decided:
   threshold goes to the user's own inbox at the fixed `API_BASE`. Attackers A
   and B can therefore add a note to that account, but cannot pick the host or
   read anything back, and the key never reaches the webview.
+- **A skill pack file is untrusted input.** Importing one adds skills someone
+  else wrote. Every entry passes the same checks as a hand-typed skill
+  (`skills/draft.ts`: open_url must be http(s), `{clipboard}` only in web
+  addresses, declared parameters); the preview lists each target before
+  anything is saved; imported skills always ask first, and imported apps and
+  scripts arrive disabled (on Windows a launch_app target is a `cmd /C start`
+  command line, so an "app" can be a command), so a pack can't add anything
+  that starts a program on a word. A web
+  skill with `{clipboard}` is flagged in the preview, since it would send the
+  clipboard to that host when asked for.
 - **The notes search reads notes aloud** (opt-in, Settings → SignalForge inbox,
   off by default). With it on, attacker A, anyone or anything the mic hears,
   can have the best matching notes read out in the room; there is no speaker

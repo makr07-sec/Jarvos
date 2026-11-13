@@ -11,9 +11,8 @@ import type {
   ReducedMotionOverride,
   ScriptPolicy,
   Skill,
-  SkillParameter,
 } from "../types";
-import { BUILTIN_PLACEHOLDERS, DEFAULT_CONFIG } from "../types";
+import { DEFAULT_CONFIG } from "../types";
 import {
   applyHotkey,
   applyRewriteHotkey,
@@ -64,6 +63,18 @@ import { sttEngine, sttEngineLabel, sttEngineReady } from "../audio/stt";
 import { version as APP_VERSION } from "../../package.json";
 import { startLang, voiceText } from "../i18n/voice";
 import type { DocId } from "../docs/docs";
+import { type Autonomy, emptyDraft, type SkillDraft, skillToDraft, toDraft, validateDraft } from "../skills/draft";
+import {
+  ACTION_LABEL,
+  BUILTIN_PACKS,
+  MAX_PACK_CHARS,
+  packAdded,
+  packFileText,
+  type PackPlan,
+  planBuiltinPack,
+  planPackFile,
+  type SkillPack,
+} from "../skills/packs";
 
 // The docs are only loaded when one is opened.
 const DocViewer = lazy(() => import("../docs/DocViewer"));
@@ -117,116 +128,6 @@ function hotkeyFromEvent(e: React.KeyboardEvent): string | null {
   if (mods.length === 0) return null; // must include a modifier
   const norm = key.length === 1 ? key.toUpperCase() : key;
   return [...mods, norm].join("+");
-}
-
-interface SkillDraft {
-  id: string;
-  name: string;
-  description: string;
-  aliases: string;
-  action_type: ActionType;
-  target: string;
-  parameters: string;
-  autonomy: Autonomy;
-  enabled: boolean;
-}
-
-/** The three autonomy levels of a skill, stored as requires_confirmation +
- *  quiet so older skill files and backups keep working. */
-type Autonomy = "ask" | "tell" | "quiet";
-
-function autonomyOf(requiresConfirmation: boolean, quiet: boolean): Autonomy {
-  if (requiresConfirmation) return "ask";
-  return quiet ? "quiet" : "tell";
-}
-
-function toDraft(s: Skill): SkillDraft {
-  return {
-    id: s.id,
-    name: s.name,
-    description: s.description,
-    aliases: s.aliases.join(", "),
-    action_type: s.action_type,
-    target: s.target,
-    parameters: s.parameters.map((p) => `${p.name},${p.type},${p.required ? "required" : "optional"}`).join("\n"),
-    autonomy: autonomyOf(s.requires_confirmation, s.quiet),
-    enabled: s.enabled,
-  };
-}
-
-function emptyDraft(): SkillDraft {
-  return {
-    id: "",
-    name: "",
-    description: "",
-    aliases: "",
-    action_type: "launch_app",
-    target: "",
-    parameters: "",
-    autonomy: "tell",
-    enabled: true,
-  };
-}
-
-function parseParameters(text: string): SkillParameter[] | string {
-  const out: SkillParameter[] = [];
-  for (const line of text.split("\n").map((l) => l.trim()).filter(Boolean)) {
-    const [name, type = "string", req = "optional"] = line.split(",").map((p) => p.trim());
-    if (!name) return `Parameter line "${line}" needs a name.`;
-    if ((BUILTIN_PLACEHOLDERS as readonly string[]).includes(name)) {
-      return `"${name}" is filled in by JarvOS itself — pick another parameter name.`;
-    }
-    if (!["string", "number", "boolean"].includes(type)) {
-      return `Parameter "${name}": type must be string, number or boolean.`;
-    }
-    out.push({ name, type: type as SkillParameter["type"], required: req === "required" });
-  }
-  return out;
-}
-
-function validateDraft(draft: SkillDraft, others: Skill[]): { skill?: Skill; error?: string } {
-  const name = draft.name.trim();
-  if (!name) return { error: "Name is required." };
-  const aliases = draft.aliases.split(",").map((a) => a.trim()).filter(Boolean);
-  const mine = new Set([name.toLowerCase(), ...aliases.map((a) => a.toLowerCase())]);
-  for (const other of others) {
-    const theirs = [other.name.toLowerCase(), ...other.aliases.map((a) => a.toLowerCase())];
-    const clash = theirs.find((t) => mine.has(t));
-    if (clash) return { error: `“${clash}” conflicts with the existing skill “${other.name}”.` };
-  }
-  const target = draft.target.trim();
-  if (!target) return { error: "Target is required." };
-  if (draft.action_type === "open_url" && !/^https?:\/\/\S+$/i.test(target)) {
-    return { error: "Target must be a full http(s):// URL." };
-  }
-  const params = parseParameters(draft.parameters);
-  if (typeof params === "string") return { error: params };
-  // {clipboard} is percent-encoded into a web address; in an app path or a
-  // script it would hand clipboard text to a program or shell.
-  if (target.includes("{clipboard}") && draft.action_type !== "open_url") {
-    return { error: "{clipboard} only works in an open_url target." };
-  }
-  // Required params must appear as {placeholders} in the target so dispatch
-  // can substitute them (declared-params rule, spec §6.5).
-  for (const p of params.filter((p) => p.required)) {
-    if (!target.includes(`{${p.name}}`)) {
-      return { error: `Required parameter "${p.name}" must appear in the target as {${p.name}}.` };
-    }
-  }
-  return {
-    skill: {
-      id: draft.id || name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, ""),
-      name,
-      description: draft.description.trim(),
-      aliases,
-      action_type: draft.action_type,
-      target,
-      parameters: params,
-      requires_confirmation: draft.autonomy === "ask",
-      quiet: draft.autonomy === "quiet",
-      enabled: draft.enabled,
-    },
-  };
 }
 
 interface Backup {
@@ -287,49 +188,6 @@ function validateBackupConfig(raw: unknown): Config | { error: string } {
   return normalizeConfig({ ...DEFAULT_CONFIG, ...r });
 }
 
-/** Maps a raw (untrusted) backup skill entry onto the same SkillDraft shape
- *  the manual "Add skill" form produces, so imported skills run through
- *  exactly the same validateDraft rules (name/target required, alias
- *  collisions, open_url format, declared-params-in-target). */
-function backupSkillToDraft(raw: unknown, index: number): SkillDraft | { error: string } {
-  if (typeof raw !== "object" || raw === null) {
-    return { error: `Skill #${index + 1} in the backup isn't an object.` };
-  }
-  const r = raw as Record<string, unknown>;
-  if (typeof r.name !== "string" || !r.name.trim()) {
-    return { error: `Skill #${index + 1} in the backup is missing a name.` };
-  }
-  if (typeof r.target !== "string") {
-    return { error: `Skill "${r.name}": target must be a string.` };
-  }
-  const ACTION_TYPES: ActionType[] = ["launch_app", "open_url", "run_script"];
-  if (!ACTION_TYPES.includes(r.action_type as ActionType)) {
-    return { error: `Skill "${r.name}": action_type must be one of ${ACTION_TYPES.join(", ")}.` };
-  }
-  const aliases = Array.isArray(r.aliases) ? r.aliases.filter((a): a is string => typeof a === "string") : [];
-  const parameters = Array.isArray(r.parameters)
-    ? r.parameters
-        .map((p) => {
-          const param = p as Partial<SkillParameter> | null;
-          if (typeof param !== "object" || param === null || typeof param.name !== "string") return "";
-          return `${param.name},${param.type ?? "string"},${param.required ? "required" : "optional"}`;
-        })
-        .filter(Boolean)
-        .join("\n")
-    : "";
-  return {
-    id: typeof r.id === "string" ? r.id : "",
-    name: r.name,
-    description: typeof r.description === "string" ? r.description : "",
-    aliases: aliases.join(", "),
-    action_type: r.action_type as ActionType,
-    target: r.target,
-    parameters,
-    autonomy: autonomyOf(Boolean(r.requires_confirmation), r.quiet === true),
-    enabled: r.enabled !== false,
-  };
-}
-
 function parseBackup(raw: unknown): Backup | { error: string } {
   if (typeof raw !== "object" || raw === null) {
     return { error: "That file isn't a JarvOS backup." };
@@ -342,13 +200,42 @@ function parseBackup(raw: unknown): Backup | { error: string } {
   }
   const skills: Skill[] = [];
   for (let i = 0; i < obj.skills.length; i++) {
-    const draft = backupSkillToDraft(obj.skills[i], i);
+    const draft = skillToDraft(obj.skills[i], i);
     if ("error" in draft) return draft;
     const { skill, error } = validateDraft(draft, skills);
     if (error || !skill) return { error: `Skill "${draft.name}": ${error ?? "invalid."}` };
     skills.push(skill);
   }
   return { config, skills };
+}
+
+/** Saves `text` as a file: the native "Save As" dialog in the desktop app,
+ *  a download in the browser preview. */
+async function saveJsonFile(text: string, filename: string): Promise<void> {
+  if (isTauri()) {
+    // Native "Save As" dialog — the file only exists where the user chose to put it.
+    await exportBackupToFile(text, filename);
+    return;
+  }
+  const blob = new Blob([text], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+/** "A (reason); B (reason)" for the skills a pack left out. */
+function skippedText(plan: PackPlan): string {
+  return plan.skipped
+    .map((k) => {
+      const reason = k.reason.replace(/\.$/, "");
+      return k.name ? `${k.name} (${reason})` : reason;
+    })
+    .join("; ");
 }
 
 export default function Settings() {
@@ -401,6 +288,10 @@ export default function Settings() {
   const [logFolderError, setLogFolderError] = useState("");
   const [importFile, setImportFile] = useState<Backup | null>(null);
   const [importError, setImportError] = useState("");
+  // The plan shown, and the file it came from: confirming plans it again against the skills of then.
+  const [packPlan, setPackPlan] = useState<{ plan: PackPlan; text: string } | null>(null);
+  const [packMessage, setPackMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const packInputRef = useRef<HTMLInputElement>(null);
   const [importStatus, setImportStatus] = useState("");
   const [onboardingStep, setOnboardingStep] = useState(0);
   const [onboardingMicVerified, setOnboardingMicVerified] = useState(false);
@@ -728,6 +619,90 @@ export default function Settings() {
     void persistSkills(next);
   };
 
+  // ---------- skill packs (skills/packs.ts) ----------
+
+  const addPlanned = async (plan: PackPlan, from: string) => {
+    const count = plan.add.length;
+    const added = count
+      ? `Added ${count} ${count === 1 ? "skill" : "skills"} from ${from}.`
+      : `Nothing added from ${from}.`;
+    try {
+      if (count) await persistSkills([...skills, ...plan.add]);
+      setPackMessage({ ok: true, text: plan.skipped.length ? `${added} Left out: ${skippedText(plan)}.` : added });
+    } catch (e) {
+      setPackMessage({ ok: false, text: `Couldn't save the skills: ${String(e)}` });
+    }
+  };
+
+  const addBuiltinPack = (pack: SkillPack) => void addPlanned(planBuiltinPack(pack, skills), pack.name);
+
+  const exportSkills = async () => {
+    setPackMessage(null);
+    try {
+      await saveJsonFile(packFileText(skills), `jarvos-skills-${new Date().toISOString().slice(0, 10)}.json`);
+    } catch (e) {
+      setPackMessage({ ok: false, text: `Couldn't save the file: ${String(e)}` });
+    }
+  };
+
+  const loadPackText = (text: string) => {
+    setPackMessage(null);
+    const plan = planPackFile(text, skills);
+    if ("error" in plan) {
+      setPackPlan(null);
+      setPackMessage({ ok: false, text: plan.error });
+      return;
+    }
+    setPackPlan({ plan, text });
+  };
+
+  const packReadFailed = (e: unknown) => {
+    setPackPlan(null);
+    setPackMessage({ ok: false, text: `Couldn't read that file: ${String(e)}` });
+  };
+
+  const importPack = async () => {
+    if (!isTauri()) {
+      packInputRef.current?.click();
+      return;
+    }
+    try {
+      const text = await importBackupFromFile();
+      if (text !== null) loadPackText(text);
+    } catch (e) {
+      packReadFailed(e);
+    }
+  };
+
+  const onPackFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (file.size > MAX_PACK_CHARS * 4) {
+      // Not read at all: far beyond any pack (planPackFile checks the exact size of a smaller one).
+      setPackPlan(null);
+      setPackMessage({ ok: false, text: "That file is too big for a skill pack." });
+      return;
+    }
+    try {
+      loadPackText(await file.text());
+    } catch (err) {
+      packReadFailed(err);
+    }
+  };
+
+  const confirmPack = () => {
+    if (!packPlan) return;
+    // The skills may have changed since the preview: plan the same file again against them.
+    const plan = planPackFile(packPlan.text, skills);
+    setPackPlan(null);
+    if ("error" in plan) {
+      setPackMessage({ ok: false, text: plan.error });
+      return;
+    }
+    void addPlanned(plan, `“${plan.name}”`);
+  };
+
   const openIssues = async () => {
     setIssuesError("");
     const res = await dispatchAction("open_url", ISSUES_URL);
@@ -842,21 +817,7 @@ export default function Settings() {
 
   const exportBackup = async () => {
     const text = JSON.stringify(buildBackup(), null, 2);
-    const filename = `jarvos-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    if (isTauri()) {
-      // Native "Save As" dialog — the file only exists where the user chose to put it.
-      await exportBackupToFile(text, filename);
-      return;
-    }
-    const blob = new Blob([text], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    await saveJsonFile(text, `jarvos-backup-${new Date().toISOString().slice(0, 10)}.json`);
   };
 
   const loadBackupText = (text: string) => {
@@ -1571,6 +1532,81 @@ export default function Settings() {
             <button type="button" onClick={addReadyMade}>
               Add ready-made skills
             </button>
+          </div>
+        )}
+
+        <h3 className="settings-subhead">Skill packs</h3>
+        <div className="settings-note">
+          Ready-made sets of skills. A skill whose name or alias you already use is left out.
+        </div>
+        {BUILTIN_PACKS.filter((pack) => !pack.windowsOnly || /win/i.test(osLabel())).map((pack) => {
+          const added = packAdded(pack, skills);
+          return (
+            <div className="settings-row" key={pack.id}>
+              <span className="settings-pack-name">
+                <strong>{pack.name}</strong> — {pack.description}: {pack.skills.map((p) => p.name).join(", ")}.
+              </span>
+              <button type="button" onClick={() => addBuiltinPack(pack)} disabled={added}>
+                {added ? `${pack.name} added` : `Add ${pack.name}`}
+              </button>
+            </div>
+          );
+        })}
+        <div className="settings-row">
+          <button type="button" onClick={() => void exportSkills()} disabled={skills.length === 0}>
+            Export skills
+          </button>
+          <button type="button" onClick={() => void importPack()}>
+            Import skill pack
+          </button>
+          <input
+            ref={packInputRef}
+            className="settings-hidden-input"
+            type="file"
+            accept="application/json,.json"
+            onChange={(e) => void onPackFileSelected(e)}
+            aria-label="Import JarvOS skill pack file"
+          />
+        </div>
+        <div className="settings-note">
+          Export writes all your skills to a file you can import on another computer or share. A
+          shared file is someone else&apos;s: imported skills always ask before they run, and
+          apps and scripts arrive switched off until you check and switch them on.
+        </div>
+        {packPlan && (
+          <div className="settings-pack-preview" role="group" aria-label="Skill pack to import">
+            <div>
+              “{packPlan.plan.name}” adds {packPlan.plan.add.length} {packPlan.plan.add.length === 1 ? "skill" : "skills"}.
+              They ask before they run
+              {packPlan.plan.switchedOff > 0
+                ? `; ${packPlan.plan.switchedOff} that ${packPlan.plan.switchedOff === 1 ? "opens an app or runs a script arrives" : "open apps or run scripts arrive"} switched off`
+                : ""}
+              .
+            </div>
+            <ul className="settings-pack-list">
+              {packPlan.plan.add.map((s) => (
+                <li key={s.id}>
+                  <strong>{s.name}</strong> {ACTION_LABEL[s.action_type]} <code>{s.target}</code>
+                  {s.target.includes("{clipboard}") ? " — sends your clipboard text to this address" : ""}
+                </li>
+              ))}
+            </ul>
+            {packPlan.plan.skipped.length > 0 && (
+              <div className="settings-note">Left out: {skippedText(packPlan.plan)}.</div>
+            )}
+            <div className="settings-row">
+              <button type="button" onClick={confirmPack} disabled={packPlan.plan.add.length === 0}>
+                Add {packPlan.plan.add.length} {packPlan.plan.add.length === 1 ? "skill" : "skills"}
+              </button>
+              <button type="button" onClick={() => setPackPlan(null)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+        {packMessage && (
+          <div className={packMessage.ok ? "settings-note" : "settings-error"} role="status">
+            {packMessage.text}
           </div>
         )}
 
