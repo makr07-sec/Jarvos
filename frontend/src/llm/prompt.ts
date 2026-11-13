@@ -24,9 +24,20 @@ export function clockLine(now: Date): string {
   return `The local date and time now: ${date}, ${time}.`;
 }
 
+/** The rules for the custom connection, only when one is set up. */
+function connectorRules(name: string): string[] {
+  const n = JSON.stringify(name);
+  return [
+    `- The user has a connected service they call ${n}. If they ask for their briefing, news or status ("brief me", "what's new at ${name}", "Briefing", "was gibt's Neues"), answer kind="connector" with params.action="briefing".`,
+    `- If they ask what is waiting for their decision or approval (at ${name}), answer kind="connector" with params.action="approvals".`,
+    '- If they approve or reject one of those by its number ("approve number two", "die erste ablehnen"), answer kind="connector" with params.action="decide", params.item = the number as digits, params.decision = "approve" or "reject".',
+    `- If they want to pass a task or a message on to ${name} or to someone there ("tell ${name} to ...", "tell the team to ...", "sag ${name}, dass ..."), answer kind="connector" with params.action="task" and params.text = the task as one standalone sentence, in the user's words and language.`,
+  ];
+}
+
 /** The part of the prompt that only changes when the skills change, so a
  *  prompt cache (Ollama's or Claude's) can reuse it between requests. */
-export function intentRules(skills: Skill[], flavour: PromptFlavour): string {
+export function intentRules(skills: Skill[], flavour: PromptFlavour, connectorName = ""): string {
   const registry = skills
     .filter((s) => s.enabled)
     .map((s) => ({
@@ -55,6 +66,7 @@ export function intentRules(skills: Skill[], flavour: PromptFlavour): string {
           '- If the user asks a question you can answer from your own knowledge (a fact, a definition, a quick calculation, a short explanation), answer kind="answer" with speech set to the spoken answer: at most three short sentences in plain words, no lists, no markdown. Never say you did or opened something. If you are not sure of the facts, say so.',
         ]
       : []),
+    ...(connectorName.trim() ? connectorRules(connectorName.trim()) : []),
     '- If the request is ambiguous, could match several skills, or is missing a required parameter, answer kind="clarify" with a short spoken question.',
     claude
       ? '- If the request is neither an action you could perform nor a question you can answer, answer kind="none".'

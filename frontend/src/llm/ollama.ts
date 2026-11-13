@@ -3,6 +3,7 @@
 // must answer through a JSON schema — never free-text parsing (hard req).
 
 import type { ActionType, Config, Intent, IntentStep, Skill } from "../types";
+import { activeConnectorName } from "../types";
 import { ollamaChat } from "../platform/platform";
 import { MAX_PLAN_STEPS } from "./intent";
 import { clockLine, intentRules, replyLanguageLine } from "./prompt";
@@ -14,7 +15,7 @@ const PARAMS_SCHEMA = { type: "object", additionalProperties: { type: "string" }
 const INTENT_SCHEMA = {
   type: "object",
   properties: {
-    kind: { type: "string", enum: ["skill", "adhoc", "plan", "note", "info", "clarify", "none"] },
+    kind: { type: "string", enum: ["skill", "adhoc", "plan", "note", "info", "connector", "clarify", "none"] },
     skill_id: { type: ["string", "null"] },
     action_type: ACTION_TYPE_SCHEMA,
     target: { type: ["string", "null"] },
@@ -42,17 +43,17 @@ const INTENT_SCHEMA = {
   required: ["kind", "skill_id", "action_type", "target", "params", "steps", "confidence", "speech", "question"],
 } as const;
 
-function systemPrompt(skills: Skill[], now: Date, lang: VoiceLang): string {
+function systemPrompt(skills: Skill[], now: Date, lang: VoiceLang, connectorName: string): string {
   // The clock and the language go last, so the part before them stays the
   // same between requests and the local model can reuse its prompt cache.
-  return [intentRules(skills, "local"), "", clockLine(now), replyLanguageLine(lang)].join("\n");
+  return [intentRules(skills, "local", connectorName), "", clockLine(now), replyLanguageLine(lang)].join("\n");
 }
 
 interface OllamaChatResponse {
   message?: { content?: string };
 }
 
-const KINDS: readonly Intent["kind"][] = ["skill", "adhoc", "plan", "note", "info", "clarify", "none"];
+const KINDS: readonly Intent["kind"][] = ["skill", "adhoc", "plan", "note", "info", "connector", "clarify", "none"];
 
 function asRecord(raw: unknown): Record<string, unknown> {
   return (typeof raw === "object" && raw !== null && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
@@ -119,7 +120,7 @@ export async function resolveIntent(
     throw new Error("No local model selected — pick one in Settings → Model.");
   }
   const messages: { role: string; content: string }[] = [
-    { role: "system", content: systemPrompt(skills, now, lang) },
+    { role: "system", content: systemPrompt(skills, now, lang, activeConnectorName(config)) },
   ];
   if (context) {
     messages.push(

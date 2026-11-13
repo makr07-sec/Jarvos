@@ -24,19 +24,21 @@ On Windows this local data directory is
 ## What JarvOS does not do
 
 - No telemetry, analytics, or crash reporting.
-- No chat log or interaction history — nothing is persisted beyond `config.json` and `skills.json`, plus `signalforge.json` or `anthropic.json` if you save an API key (and `owner.json` if the owner code is entered under the developer options).
+- No chat log or interaction history — nothing is persisted beyond `config.json` and `skills.json`, plus `signalforge.json` or `anthropic.json` if you save an API key (and `owner.json` or `connector.json` if you use the developer options).
 - No account, no auth, no cloud sync.
 - No data is sold or shared, and none is transmitted to Anthropic, Helveticlabs, or any third
-  party, with three exceptions: the update check, which reveals your IP address to GitHub;
+  party, with these exceptions: the update check, which reveals your IP address to GitHub;
   the SignalForge inbox note you ask for with your own API key, which goes
-  to your own account on SignalForge, also operated by HelveticLabs (see below); and Claude,
-  only if you switch it on (see [Claude](#claude-optional)). The fallback
+  to your own account on SignalForge, also operated by HelveticLabs (see below); Claude,
+  only if you switch it on (see [Claude](#claude-optional)); and the custom connection in the
+  developer options, only to the address you save yourself (see
+  [Custom connection](#custom-connection-developer-option)). The fallback
   speech recognizer is a separate case: see [A note on speech recognition](#a-note-on-speech-recognition).
 
 ## Network connections
 
-Apart from the update check (see [Update check](#update-check)), the opt-in SignalForge inbox
-and the opt-in Claude connection described below, the only outbound connection
+Apart from the update check (see [Update check](#update-check)), the opt-in SignalForge inbox,
+the opt-in Claude connection and the custom connection described below, the only outbound connection
 JarvOS's Rust backend will make is to a **local** Ollama
 instance for LLM intent resolution. This is enforced in code, not just policy: every
 Ollama request (`ollama_get` / `ollama_post` in `src-tauri/src/main.rs`) is routed
@@ -95,6 +97,19 @@ the Claude Code program on this computer, signed in to the owner's own Claude ac
 of an API key. Claude Code then sends it to Anthropic. For that, the rules and skill list are
 written to `claude-code/system-prompt.md` in the data folder; what you said is passed directly
 and not written to disk.
+
+## Custom connection (developer option)
+
+Off unless you save an address and a key under Settings → Developer options → Custom
+connection. Then, when you ask for a briefing, for what waits for your decision, decide one of
+those, or pass a task on, JarvOS sends that request to **the address you saved** (and only
+there): for a task, the sentence you said; for a decision, the item's id and approve or
+reject; always the language of the request. Nothing else goes there: no audio, no other
+commands, no settings. Hiding the developer options turns it off; Settings → Reset to defaults
+removes the address and key. You choose and run that service, so its own privacy terms apply. The
+address and key are kept in a separate owner-only file (`connector.json`), never in
+`config.json` or backups; the key is never shown again, never logged, and never sent to any
+other address. See [docs/CONNECTOR.md](docs/CONNECTOR.md).
 
 No other Tauri command makes a network call. OS actions (`dispatch_action`) launch
 local apps, open URLs you configured, or run scripts you registered — JarvOS doesn't

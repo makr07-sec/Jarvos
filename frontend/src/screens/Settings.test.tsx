@@ -208,6 +208,20 @@ describe("Settings — Claude and developer options", () => {
     expect(screen.queryByRole("group", { name: "Developer options" })).toBeNull();
   });
 
+  it("the custom connection lives in the developer options and keeps its key out of the config", async () => {
+    await open({ dev_options: true });
+    expect(await screen.findByText("No connection saved.")).toBeDefined();
+    const save = screen.getByRole("button", { name: "Save connection" });
+    expect(save).toHaveProperty("disabled", true);
+    fireEvent.change(screen.getByLabelText("Name you say"), { target: { value: "the company" } });
+    fireEvent.change(screen.getByLabelText("Address"), { target: { value: "https://example.org" } });
+    fireEvent.change(screen.getByLabelText("Key"), { target: { value: "jv_secret_123456" } });
+    fireEvent.click(save);
+    await screen.findByText(/needs the JarvOS desktop app/);
+    expect(window.localStorage.getItem("jarvos.config") ?? "").not.toContain("jv_secret");
+    expect(stored().connector_name ?? "").toBe("");
+  });
+
   it("an unknown Claude setting in a file reads as off", () => {
     const c = normalizeConfig({ claude_mode: "yes", claude_via: "other", dev_options: "true" });
     expect([c.claude_mode, c.claude_via, c.dev_options]).toEqual(["off", "api_key", false]);

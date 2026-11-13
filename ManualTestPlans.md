@@ -16,7 +16,7 @@ runs locally and nothing is kept as history. Most cases need a **real microphone
    `frontend/src/screens` and the tray menu in `src-tauri/src/main.rs`.
 2. **Update the plan in the same change that changes the UI.** A UI change without a plan change is
    incomplete.
-3. **IDs are stable.** New cases take the next free number (currently **TC-108**) and go in their
+3. **IDs are stable.** New cases take the next free number (currently **TC-112**) and go in their
    topical section. Numbers are never reused. A case retired while its code still exists is marked
    `**RETIRED —** reason`; a case whose code is deleted is removed.
 4. **Tauri commands with no UI caller** are marked `[IPC only]`.
@@ -49,6 +49,7 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | `screens/Settings.tsx` (Accessibility, Notifications, Logging, Backup, Reset, Diagnostics, About), `src-tauri/src/storage.rs` | TC-062 – TC-069 |
 | Privacy and failure handling | TC-070 – TC-074 |
 | `screens/Settings.tsx` (Claude, Developer options), `llm/brain.ts`, `llm/claude.ts`, `llm/prompt.ts`, `src-tauri/src/claude.rs` | TC-097 – TC-102 |
+| `screens/Settings.tsx` (Developer options → Custom connection), `src-tauri/src/connector.rs`, `useJarvos.runConnector` | TC-108 – TC-111 |
 
 ---
 
@@ -218,6 +219,17 @@ add a German voice; without one, German replies are shown but not spoken).
 | TC-100 | Claude on: with no key, with a revoked key, and with Wi-Fi off, ask "how far away is the moon?". Then with the local model asking back ("open the editor" with two editor skills) and no key | Error captions: no key says where to create one; revoked says Anthropic rejected the key; offline says it couldn't reach Claude. The local question back ("Which one?") still comes when Claude can't answer. The key never shows in a caption or the log file |
 | TC-101 | `[REQUIRES: the owner code, Claude Code installed and signed in]` Settings → About: tap the version 6 times, then once more. In **Developer options** enter a wrong code, then the right one; in Claude pick **Connect through → Claude Code on this computer** and ask a question; then **Lock**; then **Hide developer options** | 6 taps: nothing. 7th: "Developer options are on" and the section appears at the bottom; Connect through shows the Claude Code choice greyed out with a note. Wrong code: "That code isn't right." Right code: the choice becomes available; picking it replaces the key field with a note, and the question is answered through Claude Code. Lock switches back to the API key; Hide removes the section and Connect through |
 | TC-102 | Save an Anthropic key and the owner code, set Claude to "For every request", then **Reset to defaults** → **Confirm reset** | Claude is Off, "No Anthropic key saved yet.", the developer options are hidden and the owner code is gone |
+
+## 11. Custom connection (developer option)
+
+`[REQUIRES: a service answering docs/CONNECTOR.md, its address and key]`
+
+| ID | Case | Expected |
+| --- | --- | --- |
+| TC-108 | Developer options → Custom connection: enter a name, `http://example.org` and a key, **Save connection**; then the real `https://` address; export a backup; **Hide developer options** and say "briefing"; show them again; then **Remove connection**; save it once more and use **Reset to defaults** | `http://` to another host is refused ("Use an https:// address …"); the real one: "Saved …", the status names the address and the name. The backup holds the name but no key. Hidden: "briefing" is not understood; shown again: it works. Remove and reset: "No connection saved."; "briefing" is then not understood |
+| TC-109 | Say "briefing", then "what's waiting for me" (also in German: "was gibt's Neues", "was wartet auf mich") | "Asking *name*…", then the service's answer is spoken and stays up long enough to read; the open decisions come numbered. Nothing asks for a yes |
+| TC-110 | Say "approve number one"; answer "nein". Ask again and answer "ja". Then "approve number 99" | First: "Approve “<title of item 1>”?"; "nein" cancels and the item stays open on the service. "ja": the service's answer is spoken and the item is decided there. 99: "There's no number 99 waiting." |
+| TC-111 | Say "tell *name* to check the load test"; answer "ja". Then save a wrong key and say "briefing"; then turn Wi-Fi off and ask again | "Pass this on to *name*: “…”?", then the service's answer; the task arrives there. Wrong key: "The connection rejected the key …"; offline: "Couldn't reach the connection …". The key never shows in a caption or the log |
 
 ---
 

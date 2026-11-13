@@ -50,6 +50,7 @@ Common thread: they already live in the OS. They don't want another app to manag
 - Multi-step / chained commands ("open my design files and start a timer") — done in 1.6.0: up to 4 steps, checked before anything runs, one confirmation for the whole plan
 - Parameterized skills (params extracted from speech: app name, URL, duration) — done: declared parameters, percent-encoded into URLs; built-in `{date}` and `{clipboard}` (URLs only)
 - Context awareness (active window, time, calendar) feeding intent resolution
+- Custom connection (developer option, 1.9.0): briefing, open decisions, approve/reject, pass a task on — the user's own service behind a fixed contract (docs/CONNECTOR.md); changes always ask first
 - Claude as an optional reasoning core (requests the local model can't handle, or all of them; spoken answers to questions) — done in 1.7.0: off by default, user's own API key, `kind: "answer"` only from Claude
 - Multilingual STT/TTS — **DE / FR / IT / EN** (Swiss relevance) — DE + EN done in 1.8.0: the language is detected per command, JarvOS's own lines and the model's replies follow it; FR/IT are recognized but answered in English
 

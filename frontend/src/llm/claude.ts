@@ -4,6 +4,7 @@
 // (src-tauri/src/claude.rs), which holds the API key; this side never sees it.
 
 import type { Config, Intent, Skill } from "../types";
+import { activeConnectorName } from "../types";
 import { claudeIntent, type ClaudeMessage } from "../platform/platform";
 import { coerceIntent, type ClarifyContext } from "./ollama";
 import { clockLine, intentRules, replyLanguageLine } from "./prompt";
@@ -30,7 +31,7 @@ const PARAMS = {
 export const CLAUDE_INTENT_SCHEMA = {
   type: "object",
   properties: {
-    kind: { type: "string", enum: ["skill", "adhoc", "plan", "note", "info", "answer", "clarify", "none"] },
+    kind: { type: "string", enum: ["skill", "adhoc", "plan", "note", "info", "answer", "connector", "clarify", "none"] },
     skill_id: NULLABLE_STRING,
     action_type: ACTION_TYPE,
     target: NULLABLE_STRING,
@@ -100,7 +101,7 @@ export async function resolveIntentClaude(
   lang: VoiceLang = "en",
 ): Promise<Intent> {
   const text = await claudeIntent({
-    system: intentRules(skills, "claude"),
+    system: intentRules(skills, "claude", activeConnectorName(config)),
     context: `${clockLine(now)}\n${replyLanguageLine(lang)}`,
     messages: messagesFor(transcript, context),
     schema: CLAUDE_INTENT_SCHEMA,

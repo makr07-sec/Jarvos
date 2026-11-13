@@ -23,6 +23,10 @@ import {
   claudeStatus,
   type ClaudeStatus,
   clearAuditLog,
+  connectorClear,
+  connectorSet,
+  type ConnectorStatus,
+  connectorStatus,
   DEFAULT_SKILLS,
   dispatchAction,
   exportBackupToFile,
@@ -370,6 +374,9 @@ export default function Settings() {
   const [versionTaps, setVersionTaps] = useState(0);
   const [ownerCodeInput, setOwnerCodeInput] = useState("");
   const [devMessage, setDevMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [connector, setConnector] = useState<ConnectorStatus>({ base: null });
+  const [connectorDraft, setConnectorDraft] = useState({ name: "", base: "", key: "" });
+  const [connectorMessage, setConnectorMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [micLevel, setMicLevel] = useState(-1);
   const [micError, setMicError] = useState("");
   const [wakeTest, setWakeTest] = useState("");
@@ -416,6 +423,7 @@ export default function Settings() {
     void loadSkills().then(setSkills);
     void inboxHasKey().then(setInboxKeySet);
     void claudeStatus().then(setClaude);
+    void connectorStatus().then(setConnector);
     void listAudioDevices().then((d) => {
       setInputs(d.inputs);
       setOutputs(d.outputs);
@@ -621,6 +629,32 @@ export default function Settings() {
     }
   };
 
+  const saveConnector = async () => {
+    setConnectorMessage(null);
+    const name = connectorDraft.name.trim() || cfg.connector_name || "my service";
+    try {
+      await connectorSet(connectorDraft.base, connectorDraft.key);
+      await persist({ ...cfg, connector_name: name.slice(0, 40) });
+      setConnector(await connectorStatus());
+      setConnectorDraft({ name: "", base: "", key: "" });
+      setConnectorMessage({ ok: true, text: `Saved. Say "briefing" or "what's waiting for me" to try it.` });
+    } catch (e) {
+      setConnectorMessage({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    }
+  };
+
+  const removeConnector = async () => {
+    setConnectorMessage(null);
+    try {
+      await connectorClear();
+      await persist({ ...cfg, connector_name: "" });
+      setConnector(await connectorStatus());
+      setConnectorMessage({ ok: true, text: "Connection removed from this computer." });
+    } catch (e) {
+      setConnectorMessage({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    }
+  };
+
   const hideDevOptions = async () => {
     setDevMessage(null);
     await persist({ ...cfg, dev_options: false, claude_via: "api_key" });
@@ -786,6 +820,11 @@ export default function Settings() {
     if (claude.owner) {
       await ownerLock().catch(() => undefined);
       setClaude(await claudeStatus());
+    }
+    if (connector.base) {
+      await connectorClear().catch(() => undefined);
+      setConnector(await connectorStatus());
+      setConnectorMessage(null);
     }
     setResetStatus("Reset to defaults.");
     clearTimeout(resetTimer.current);
@@ -1949,6 +1988,71 @@ export default function Settings() {
           </div>
           <div id="owner-status" className={devMessage && !devMessage.ok ? "settings-error" : "settings-note"}>
             {devMessage ? devMessage.text : claude.owner ? "The owner code is set on this computer." : "Locked."}
+          </div>
+          <h3 className="settings-subhead">Custom connection</h3>
+          <div className="settings-note">
+            Your own service, answering JarvOS&apos;s small connection format (docs/CONNECTOR.md).
+            Then say &quot;briefing&quot;, &quot;what&apos;s waiting for me&quot;, &quot;approve number one&quot; or
+            &quot;tell the team to …&quot;. JarvOS asks before it passes anything on or decides. What
+            you say for these goes to that address; the key goes nowhere else and is never shown
+            again. Hiding the developer options turns the connection off until you show them
+            again.
+          </div>
+          <div className="settings-row">
+            <label htmlFor="connector-name">Name you say</label>
+            <input
+              id="connector-name"
+              type="text"
+              maxLength={40}
+              placeholder={cfg.connector_name || "the company"}
+              value={connectorDraft.name}
+              onChange={(e) => setConnectorDraft({ ...connectorDraft, name: e.target.value })}
+            />
+          </div>
+          <div className="settings-row">
+            <label htmlFor="connector-url">Address</label>
+            <input
+              id="connector-url"
+              type="url"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={connector.base ?? "https://…"}
+              value={connectorDraft.base}
+              onChange={(e) => setConnectorDraft({ ...connectorDraft, base: e.target.value })}
+            />
+          </div>
+          <div className="settings-row">
+            <label htmlFor="connector-key">Key</label>
+            <input
+              id="connector-key"
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={connector.base ? "a key is saved" : ""}
+              value={connectorDraft.key}
+              onChange={(e) => setConnectorDraft({ ...connectorDraft, key: e.target.value })}
+              aria-describedby="connector-status"
+            />
+            <button
+              type="button"
+              onClick={() => void saveConnector()}
+              disabled={!connectorDraft.base.trim() || !connectorDraft.key.trim()}
+            >
+              Save connection
+            </button>
+            <button type="button" onClick={() => void removeConnector()} disabled={!connector.base}>
+              Remove connection
+            </button>
+          </div>
+          <div
+            id="connector-status"
+            className={connectorMessage && !connectorMessage.ok ? "settings-error" : "settings-note"}
+          >
+            {connectorMessage
+              ? connectorMessage.text
+              : connector.base
+                ? `Connected to ${connector.base} as “${cfg.connector_name}”. A new address needs the key again.`
+                : "No connection saved."}
           </div>
           <div className="settings-row">
             <button type="button" onClick={() => void hideDevOptions()}>

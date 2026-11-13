@@ -79,6 +79,15 @@ export interface VoiceText {
   clipboardEmpty: string;
   clipboardTooLong: string;
   timedOut: string;
+  // Custom connection (developer options)
+  askingConnector(name: string): string;
+  passOnConfirm(name: string, text: string): string;
+  whatPassOn: string;
+  whichNumber: string;
+  approveOrReject: string;
+  noSuchItem(n: number): string;
+  cantDecideItem(n: number): string;
+  confirmDecision(decision: "approve" | "reject", title: string): string;
 }
 
 const and = (items: string[], word: string): string =>
@@ -133,6 +142,14 @@ const EN: VoiceText = {
   clipboardEmpty: "The clipboard is empty.",
   clipboardTooLong: "The text on the clipboard is too long.",
   timedOut: "The action timed out.",
+  askingConnector: (name) => `Asking ${name}…`,
+  passOnConfirm: (name, text) => `Pass this on to ${name}: “${text}”?`,
+  whatPassOn: "What should I pass on?",
+  whichNumber: "Which number?",
+  approveOrReject: "Approve or reject?",
+  noSuchItem: (n) => `There's no number ${n} waiting.`,
+  cantDecideItem: (n) => `Number ${n} can't be decided by voice. Please decide it there.`,
+  confirmDecision: (d, title) => (d === "approve" ? `Approve “${title}”?` : `Reject “${title}”?`),
 };
 
 // Swiss Standard German spelling (ss, no ß), understood everywhere.
@@ -185,6 +202,14 @@ const DE: VoiceText = {
   clipboardEmpty: "Die Zwischenablage ist leer.",
   clipboardTooLong: "Der Text in der Zwischenablage ist zu lang.",
   timedOut: "Die Aktion hat zu lange gedauert.",
+  askingConnector: (name) => `Ich frage ${name}…`,
+  passOnConfirm: (name, text) => `An ${name} weitergeben: „${text}“?`,
+  whatPassOn: "Was soll ich weitergeben?",
+  whichNumber: "Welche Nummer?",
+  approveOrReject: "Freigeben oder ablehnen?",
+  noSuchItem: (n) => `Nummer ${n} gibt es nicht.`,
+  cantDecideItem: (n) => `Nummer ${n} kann ich nicht per Sprache entscheiden. Bitte direkt dort.`,
+  confirmDecision: (d, title) => (d === "approve" ? `„${title}“ freigeben?` : `„${title}“ ablehnen?`),
 };
 
 export function voiceText(lang: VoiceLang): VoiceText {
