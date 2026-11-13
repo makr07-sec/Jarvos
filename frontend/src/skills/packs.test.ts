@@ -98,6 +98,12 @@ describe("skill pack files", () => {
     expect(plan.switchedOff).toBe(2);
   });
 
+  it("splits an alias with a comma in it, as the skill form does", () => {
+    const plan = planned(planPackFile(file([skill({ id: "rps", name: "Game", aliases: ["rock, paper", " scissors "] })]), []));
+    expect(plan.add[0].aliases).toEqual(["rock", "paper", "scissors"]);
+    expect(planned(planPackFile(packFileText(plan.add), [])).add[0].aliases).toEqual(["rock", "paper", "scissors"]);
+  });
+
   it("keeps ids unique and skips what clashes or is broken, with reasons", () => {
     const have = [skill({ id: "dash", name: "Dashboard" })];
     const plan = planned(
