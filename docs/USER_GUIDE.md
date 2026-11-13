@@ -25,10 +25,10 @@ Use the hotkey in noisy rooms or open-plan spaces where the wake word might mis-
 or get missed. Use the wake word when your hands are busy.
 
 Speech recognition runs on your machine: the Windows app comes with its own engine
-(whisper.cpp, English), so there's nothing to install or download — Settings → About
-shows "On-device (whisper.cpp)". Requests are recognized in English for now, whatever
-the Language setting says. If no recognizer is available at all, a "type your request…"
-field appears instead.
+(whisper.cpp, English and German), so there's nothing to install or download — Settings →
+About shows "On-device (whisper.cpp)". It listens in the language set under Settings → Audio &
+Voice → **Language** (see [English and German](#english-and-german)). If no recognizer is
+available at all, a "type your request…" field appears instead.
 
 ### Start JarvOS when you sign in (Windows)
 
