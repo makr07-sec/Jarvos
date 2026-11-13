@@ -16,7 +16,7 @@ runs locally and nothing is kept as history. Most cases need a **real microphone
    `frontend/src/screens` and the tray menu in `src-tauri/src/main.rs`.
 2. **Update the plan in the same change that changes the UI.** A UI change without a plan change is
    incomplete.
-3. **IDs are stable.** New cases take the next free number (currently **TC-114**) and go in their
+3. **IDs are stable.** New cases take the next free number (currently **TC-117**) and go in their
    topical section. Numbers are never reused. A case retired while its code still exists is marked
    `**RETIRED —** reason`; a case whose code is deleted is removed.
 4. **Tauri commands with no UI caller** are marked `[IPC only]`.
@@ -42,7 +42,7 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | `screens/OnboardingStepper.tsx` | TC-007 – TC-012 |
 | `screens/Orb.tsx`, `orb/*`, `state/orbMachine.ts`, `state/useReducedMotion.ts` | TC-013 – TC-026 |
 | `audio/*`, `llm/*`, `state/useJarvos.ts`, `src-tauri/src/stt.rs`, `src-tauri/src/tts.rs`, `src-tauri/src/wakeword.rs` (voice loop, several steps, time and date) | TC-027 – TC-035, TC-076, TC-092 – TC-095 |
-| `dispatch/dispatch.ts`, `src-tauri/src/os.rs`, `src-tauri/src/rewrite.rs` (clipboard), `screens/Settings.tsx` (Skills, Permissions & Safety) | TC-036 – TC-049, TC-088 – TC-091, TC-096 |
+| `dispatch/dispatch.ts`, `src-tauri/src/os.rs`, `src-tauri/src/rewrite.rs` (clipboard), `screens/Settings.tsx` (Skills, Permissions & Safety), `skills/draft.ts`, `skills/packs.ts` | TC-036 – TC-049, TC-088 – TC-091, TC-096, TC-114 – TC-116 |
 | `screens/Settings.tsx` (Activation, Audio & Voice, Model) | TC-050 – TC-061 |
 | `i18n/voice.ts`, `audio/stt.ts`, `audio/tts.ts`, `src-tauri/src/stt.rs` (English and German) | TC-103 – TC-107 |
 | `screens/Settings.tsx` (Rewrite-selection hotkey, SignalForge inbox), `src-tauri/src/rewrite.rs`, `src-tauri/src/inbox.rs`, `useJarvos.runRecall` | TC-078 – TC-084, TC-112 – TC-113 |
@@ -137,6 +137,9 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | TC-089 | Fresh install: Settings → Skills. Then on an install from 1.5.0 or older (or after removing all four): **Add ready-made skills**. Then remove only YouTube. Then, with none of them, name one of your skills "Map" and look again | Fresh: Web search, Map, YouTube and Search clipboard are listed and no button shows. Older install: the button names them and adds them; it disappears. Removing only YouTube brings no button back. With your own "Map": the line leaves Map out |
 | TC-090 | Say "search for fish and chips", "show Zurich main station on a map", "find lo-fi music on YouTube" | The browser opens DuckDuckGo with the words "fish & chips" (or "and") as one search, Google Maps at Zurich HB, YouTube results. The whole address arrives; nothing else starts |
 | TC-091 | Copy a sentence, say "search the clipboard"; then copy an image and ask again; then switch on the audit log and ask once more. In the skill form, put `{clipboard}` into a `launch_app` target and save; name a parameter `date` | Text: a DuckDuckGo search for that sentence. Image or empty: Error "The clipboard is empty.". With the audit log on, its entry holds the address with the text. The form refuses both: "{clipboard} only works in an open_url target." and "\"date\" is filled in by JarvOS itself" |
+| TC-114 | Settings → Skills → **Skill packs**: **Add Knowledge**, then **Add Windows tools**. Rename one of your skills "Paint" first, or give one the alias "screenshot". Then say "look up the Matterhorn on Wikipedia", "translate guten Morgen to English" and "open Task Manager". Also at a narrow window width | Knowledge adds its four skills and its button reads "Knowledge added" (disabled). A skill whose name or alias you already use is left out: "Added 3 skills from Windows tools. Left out: Snipping Tool (“screenshot” conflicts with …).". Wikipedia and Google Translate open with the words filled in; Task Manager opens. Nothing is cut off at a narrow width. On macOS/Linux the Windows tools pack isn't offered |
+| TC-115 | **Export skills**, save the file; open it in a text editor. Then **Reset to defaults** (or another computer) and **Import skill pack** with that file | The file starts with `"format": "jarvos-skill-pack"` and holds every skill, no keys or settings. The preview names the pack, lists each skill with what it does and its target, and says they ask before they run (and how many that open apps or run scripts arrive switched off). **Add N skills** adds them; each now asks before it runs, apps and scripts show as off. **Cancel** adds nothing |
+| TC-116 | Import a settings backup instead of a pack, a file with broken JSON, then a pack with one skill named like one of yours, one `ftp://` web skill and one `https://example.org/?q={clipboard}` skill | Backup and broken file: "That file isn't a JarvOS skill pack."; nothing changes. The mixed pack: the preview leaves out the two with reasons ("conflicts with …", "Target must be a full http(s):// URL.") and marks the clipboard skill "sends your clipboard text to this address" |
 | TC-096 | `[REQUIRES: Windows]` Add a `launch_app` skill with the target `notepad & calc` and ask for it. Then add an `open_url` skill `https://www.google.com/maps/search/?api=1&query=Bern` and ask for it | First: Error naming the `&`; neither Notepad nor the calculator opens. Second: Maps opens at Bern (the part after `&` is kept); no extra window or program starts |
 
 ## 6. Activation, audio and model settings

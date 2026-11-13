@@ -268,6 +268,42 @@ describe("Settings — skills: autonomy and ready-made skills", () => {
     expect(await screen.findByText("Ready-made: Web search, YouTube, Search clipboard.")).toBeDefined();
   });
 
+  it("adds a shipped skill pack once, then shows it as added", async () => {
+    await openSettings([oldSkill]);
+    fireEvent.click(await screen.findByRole("button", { name: "Add Music" }));
+    await waitFor(() => expect(storedSkills().map((s) => s.id)).toEqual(["notepad", "spotify", "youtube-music"]));
+    expect(await screen.findByText("Added 2 skills from Music.")).toBeDefined();
+    expect((screen.getByRole("button", { name: "Music added" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("previews an imported skill pack and adds it asking first, with its script switched off", async () => {
+    await openSettings([oldSkill]);
+    const pack = {
+      format: "jarvos-skill-pack",
+      version: 1,
+      name: "Team skills",
+      skills: [
+        { ...oldSkill, id: "deploy", name: "Deploy", action_type: "run_script", target: "deploy.ps1" },
+        { ...oldSkill, id: "n2", name: "notepad" },
+      ],
+    };
+    const input = screen.getByLabelText("Import JarvOS skill pack file");
+    fireEvent.change(input, { target: { files: [new File([JSON.stringify(pack)], "team.json")] } });
+    const preview = await screen.findByRole("group", { name: "Skill pack to import" });
+    expect(
+      within(preview).getByText(
+        /“Team skills” adds 1 skill\. They ask before they run; 1 that opens an app or runs a script arrives switched off\./,
+      ),
+    ).toBeDefined();
+    expect(within(preview).getByText("deploy.ps1")).toBeDefined();
+    expect(within(preview).getByText(/Left out: notepad/)).toBeDefined();
+    fireEvent.click(within(preview).getByRole("button", { name: "Add 1 skill" }));
+    await waitFor(() => expect(storedSkills().map((s) => s.id)).toEqual(["notepad", "deploy"]));
+    expect(storedSkills()[1]).toMatchObject({ requires_confirmation: true, enabled: false });
+    expect(screen.queryByRole("group", { name: "Skill pack to import" })).toBeNull();
+    expect(await screen.findByText("Added 1 skill from “Team skills”. Left out: notepad (“notepad” conflicts with the existing skill “Notepad”).")).toBeDefined();
+  });
+
   it("saves the chosen autonomy level as requires_confirmation + quiet", async () => {
     await openSettings([oldSkill]);
     fireEvent.click(await screen.findByRole("button", { name: "Edit" }));

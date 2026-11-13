@@ -122,7 +122,10 @@ call out on your behalf beyond what a skill explicitly does.
 The ready-made web skills (Web search, Map, YouTube, Search clipboard) are such skills:
 when you ask for one, JarvOS opens your browser at DuckDuckGo, Google Maps or YouTube with
 your spoken words in the web address, and that website receives them like any search you
-type. You can edit or remove them. A skill whose web address contains `{clipboard}` reads
+type. The skill packs you can add under Settings → Skills (Wikipedia, Google Translate,
+Spotify, YouTube Music, Gmail, Google Calendar, Google Drive) work the same way, only when you
+add them and ask for one. Exporting or importing a skill pack only writes or reads the file you
+pick; nothing is uploaded. You can edit or remove them. A skill whose web address contains `{clipboard}` reads
 the text on your clipboard only at the moment you ask for it and puts it into that address;
 it never goes to the model. If you switched on the local audit log, the address is recorded
 there like every other action, so the clipboard text is in that file on your computer. Nothing else in JarvOS reads the clipboard,
