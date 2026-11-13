@@ -2,6 +2,12 @@
 
 What changed in each version of JarvOS, newest first. Each download on the public download page carries its entry.
 
+## 1.9.0 (2026-11-12)
+
+### Improved
+
+- Behind-the-scenes improvements.
+
 ## 1.8.0 (2026-11-12)
 
 ### New

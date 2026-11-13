@@ -142,3 +142,13 @@ describe("intentRules", () => {
     expect(intentRules([], "claude")).toContain('{"name", "value"}');
   });
 });
+
+describe("intentRules with a custom connection", () => {
+  it("adds the connection's rules only when one is set up", () => {
+    expect(intentRules([], "local")).not.toContain('kind="connector"');
+    const rules = intentRules([], "local", "the company");
+    expect(rules).toContain('they call "the company"');
+    expect(rules).toContain('params.action="decide"');
+    expect(CLAUDE_INTENT_SCHEMA.properties.kind.enum).toContain("connector");
+  });
+});

@@ -2,7 +2,7 @@
 // (Tauri desktop vs. plain browser preview). Platform differences stay behind
 // this module so the UI never branches on the shell (docs/ARCHITECTURE.md).
 
-import type { ActionType, ClaudeVia, Config, DispatchResult, Skill } from "../types";
+import type { ActionType, ClaudeVia, Config, ConnectorCall, DispatchResult, Skill } from "../types";
 import { DEFAULT_CONFIG } from "../types";
 import type { Update } from "@tauri-apps/plugin-updater";
 
@@ -136,6 +136,7 @@ export function normalizeConfig(raw: unknown): Config {
   if (!["off", "fallback", "always"].includes(config.claude_mode)) config.claude_mode = "off";
   if (config.claude_via !== "claude_code") config.claude_via = "api_key";
   config.dev_options = config.dev_options === true;
+  config.connector_name = typeof config.connector_name === "string" ? config.connector_name.slice(0, 40) : "";
   return config;
 }
 
@@ -360,6 +361,48 @@ export async function ownerLock(): Promise<void> {
 export async function claudeIntent(request: ClaudeIntentRequest): Promise<string> {
   if (!isTauri()) throw new Error(CLAUDE_NOT_DESKTOP);
   return invoke<string>("claude_intent", { request });
+}
+
+// ---------- custom connection (developer options, src-tauri/src/connector.rs) ----------
+//
+// Address and key are saved together in Rust; the key only goes to that
+// address and never comes back to the webview.
+
+export interface ConnectorStatus {
+  /** The saved address, or null when no connection is set up. */
+  base: string | null;
+}
+
+export interface ConnectorReply {
+  speech: string;
+  /** In the service's order. `id` is null for an entry JarvOS won't decide by
+   *  voice (an id or title it can't use); it still keeps its number. */
+  items: { id: string | null; title: string }[];
+}
+
+export async function connectorStatus(): Promise<ConnectorStatus> {
+  return isTauri() ? invoke<ConnectorStatus>("connector_status") : { base: null };
+}
+
+export async function connectorSet(base: string, key: string): Promise<void> {
+  if (!isTauri()) throw new Error("The custom connection needs the JarvOS desktop app.");
+  await invoke("connector_set", { base, key });
+}
+
+export async function connectorClear(): Promise<void> {
+  if (isTauri()) await invoke("connector_clear");
+}
+
+/** Rejects with a sentence the user can act on. */
+export async function connectorCall(request: {
+  action: ConnectorCall["action"];
+  lang: string;
+  text?: string;
+  id?: string;
+  decision?: ConnectorCall["decision"];
+}): Promise<ConnectorReply> {
+  if (!isTauri()) throw new Error("The custom connection needs the JarvOS desktop app.");
+  return invoke<ConnectorReply>("connector_call", { request });
 }
 
 /** Text on the clipboard, for the {clipboard} placeholder. Read only when a

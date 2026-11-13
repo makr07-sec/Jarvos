@@ -123,6 +123,21 @@ independently of whatever the webview already decided:
   hooks, in an empty folder, with `ANTHROPIC_API_KEY` removed from its environment, the prompt
   on stdin, and is killed after 60 s.
 
+### Custom connection (developer option) — `src-tauri/src/connector.rs`
+
+- **The key can't be sent elsewhere.** Address and key are saved together in one owner-only
+  file; `connector_call` takes only an action, never a URL, so even a compromised webview
+  can't point the key at another host. No redirects are followed. https only, plain http only
+  for loopback.
+- **Fixed paths, checked inputs.** Four paths under the saved address; an item id is
+  `[A-Za-z0-9._-]{1,100}` before it goes into a path; a task is ≤ 2,000 characters.
+- **The answer is only spoken.** `speech` (≤ 2,000 characters) and `items` (≤ 20, titles ≤ 300)
+  are shown and spoken, never run. Error bodies are never read out.
+- **Changes ask first.** In the voice flow (`useJarvos.ts`), passing a task on and
+  approving/rejecting always wait for a spoken yes; the decision's question names the item,
+  looked up right before asking. This is a UI gate, like `script_policy`: a compromised webview
+  could call `connector_call` directly, but only towards the saved address with its own key.
+
 ### Already in place elsewhere
 
 - **`ensure_local`** (`main.rs`) restricts the Ollama proxy to

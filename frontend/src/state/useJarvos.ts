@@ -3,7 +3,7 @@
 // Timing constants mirror the design reference (handoff/Design/JarvOS App.dc.html).
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Config, DispatchResult, IntentDecision, OrbState, PendingAction, Skill } from "../types";
+import type { Config, ConnectorCall, DispatchResult, IntentDecision, OrbState, PendingAction, Skill } from "../types";
 import { DEFAULT_CONFIG } from "../types";
 import { OrbMachine } from "./orbMachine";
 import { decide, parseConfirmation } from "../llm/intent";
@@ -25,6 +25,7 @@ import {
   onSettingsChanged,
   onShellEvent,
   saveInboxNote,
+  connectorCall,
 } from "../platform/platform";
 
 const WAKE_SETTLE_MS = 620;
@@ -55,6 +56,8 @@ interface AwaitingContext {
   /** What runs after a spoken "yes" (mode = "confirm"). */
   steps?: PendingAction[];
   speech?: string;
+  /** Or a request to the custom connection. */
+  connector?: ConnectorCall;
 }
 
 export interface JarvosView {
@@ -111,6 +114,9 @@ export function useJarvos(): JarvosView & JarvosActions {
   const heardRef = useRef(false);
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const sessionRef = useRef(0);
+  /** True while Thinking shows who is being asked ("Asking Claude…"), so the
+   *  "Still thinking…" hint doesn't replace it. Reset by every think(). */
+  const askingRef = useRef(false);
   // armReply is defined further down: it needs startListening, which needs the
   // handlers below that call it. They reach it through this ref instead.
   const armReplyRef = useRef<() => void>(() => {});
@@ -339,6 +345,83 @@ export function useJarvos(): JarvosView & JarvosActions {
     [finishAction, machine],
   );
 
+  /** Ask a yes/no question and wait for the spoken answer. */
+  const askConfirm = useCallback(
+    (ctx: AwaitingContext) => {
+      awaitingRef.current = ctx;
+      machine.transition("awaiting");
+      setCaption(ctx.question);
+      if (configRef.current.tts_enabled) {
+        ttsRef.current = speak(ctx.question, configRef.current.tts_voice, voiceText(langRef.current).locale);
+      }
+      armReplyRef.current();
+    },
+    [machine],
+  );
+
+  /** A request to the custom connection; its answer is spoken and stays up. */
+  const runConnector = useCallback(
+    (call: ConnectorCall) => {
+      machine.transition("executing");
+      setEcho("");
+      const lang = langRef.current;
+      const t = voiceText(lang);
+      setCaption(t.askingConnector(configRef.current.connector_name.trim()));
+      const session = sessionRef.current;
+      void connectorCall({ action: call.action, lang, text: call.text, id: call.id, decision: call.decision })
+        .then((reply) => {
+          finishAction(session, { ok: true }, reply.speech, { caption: reply.speech, holdMs: answerHoldMs(reply.speech) });
+        })
+        .catch((e: unknown) => {
+          const message = e instanceof Error ? e.message : String(e);
+          if (sessionRef.current !== session) {
+            // The orb moved on, but a change was already asked for: don't hide that it failed.
+            if (call.action === "task" || call.action === "decide") void notifyFailure(message, true);
+            return;
+          }
+          toError(message);
+        });
+    },
+    [finishAction, machine, toError],
+  );
+
+  /** "Approve number two": look the item up now, so the question names it,
+   *  and decide only after a spoken yes. The orb stays in Thinking. */
+  const lookUpDecision = useCallback(
+    (call: ConnectorCall, transcript: string) => {
+      const lang = langRef.current;
+      const t = voiceText(lang);
+      askingRef.current = true;
+      setCaption(t.askingConnector(configRef.current.connector_name.trim()));
+      const session = sessionRef.current;
+      void connectorCall({ action: "approvals", lang })
+        .then((list) => {
+          if (sessionRef.current !== session || machine.state !== "thinking") return;
+          const n = call.item ?? 0;
+          const item = list.items[n - 1];
+          if (!item) {
+            toError(t.noSuchItem(n));
+            return;
+          }
+          if (!item.id) {
+            toError(t.cantDecideItem(n));
+            return;
+          }
+          askConfirm({
+            mode: "confirm",
+            question: t.confirmDecision(call.decision ?? "approve", item.title),
+            original: transcript,
+            connector: { ...call, id: item.id },
+          });
+        })
+        .catch((e: unknown) => {
+          if (sessionRef.current !== session || machine.state !== "thinking") return;
+          toError(e instanceof Error ? e.message : String(e));
+        });
+    },
+    [askConfirm, machine, toError],
+  );
+
   // ---------- intent resolution ----------
 
   const applyDecision = useCallback(
@@ -370,19 +453,23 @@ export function useJarvos(): JarvosView & JarvosActions {
           armReplyRef.current();
           break;
         case "confirm":
-          awaitingRef.current = {
+          askConfirm({
             mode: "confirm",
             question: decision.question,
             original: transcript,
             steps: decision.steps,
             speech: decision.speech,
-          };
-          machine.transition("awaiting");
-          setCaption(decision.question);
-          if (configRef.current.tts_enabled) {
-            ttsRef.current = speak(decision.question, configRef.current.tts_voice, voiceText(langRef.current).locale);
+          });
+          break;
+        case "connector":
+          if (decision.call.action === "decide" && !decision.call.id) {
+            lookUpDecision(decision.call, transcript);
+          } else if (decision.confirm) {
+            askConfirm({ mode: "confirm", question: decision.confirm, original: transcript, connector: decision.call });
+          } else {
+            awaitingRef.current = null;
+            runConnector(decision.call);
           }
-          armReplyRef.current();
           break;
         case "error":
           awaitingRef.current = null;
@@ -390,7 +477,7 @@ export function useJarvos(): JarvosView & JarvosActions {
           break;
       }
     },
-    [machine, runAnswer, runNote, runSteps, toError],
+    [askConfirm, lookUpDecision, machine, runAnswer, runConnector, runNote, runSteps, toError],
   );
 
   const think = useCallback(
@@ -400,9 +487,9 @@ export function useJarvos(): JarvosView & JarvosActions {
       const t = voiceText(lang);
       setCaption(t.thinking);
       const session = sessionRef.current;
-      let askingClaude = false;
+      askingRef.current = false;
       after(THINKING_HINT_MS, () => {
-        if (machine.state === "thinking" && !askingClaude) setCaption(t.stillThinking);
+        if (machine.state === "thinking" && !askingRef.current) setCaption(t.stillThinking);
       });
       resolveCommand(
         transcript,
@@ -411,7 +498,7 @@ export function useJarvos(): JarvosView & JarvosActions {
         context,
         {
           onClaude: () => {
-            askingClaude = true;
+            askingRef.current = true;
             if (sessionRef.current === session && machine.state === "thinking") setCaption(t.askingClaude);
           },
         },
@@ -448,14 +535,14 @@ export function useJarvos(): JarvosView & JarvosActions {
         return;
       }
       setEcho(`“${trimmed}”`);
-      if (ctx?.mode === "confirm" && ctx.steps) {
+      if (ctx?.mode === "confirm" && (ctx.steps || ctx.connector)) {
         const answer = parseConfirmation(trimmed);
         machine.transition("thinking");
         setCaption("");
         if (answer === "yes") {
-          const steps = ctx.steps;
           awaitingRef.current = null;
-          runSteps(steps, ctx.speech ?? "");
+          if (ctx.connector) runConnector(ctx.connector);
+          else runSteps(ctx.steps ?? [], ctx.speech ?? "");
         } else if (answer === "no") {
           awaitingRef.current = null;
           machine.dismiss();
@@ -477,7 +564,7 @@ export function useJarvos(): JarvosView & JarvosActions {
       }
       think(trimmed);
     },
-    [after, machine, returnToIdle, runSteps, think, toError],
+    [after, machine, returnToIdle, runConnector, runSteps, think, toError],
   );
 
   // ---------- listening ----------

@@ -12,8 +12,9 @@ OS action dispatch (launch app / open URL / run registered script) → TTS reply
 No chat log, no history persistence, zero network egress (Ollama is localhost) except the opt-in SignalForge inbox
 (`src-tauri/src/inbox.rs`, only with a user-supplied API key), the opt-in Claude reasoning core
 (`src-tauri/src/claude.rs`: the user's own Anthropic key, or the owner-only Claude Code path in the
-hidden developer options; no tools, every action still passes `decide()`) and the update check (at
-launch and on request). Also: opt-in "rewrite selected
+hidden developer options; no tools, every action still passes `decide()`), the custom connection in
+the developer options (`src-tauri/src/connector.rs`: the user's own service at a saved address,
+contract in `docs/CONNECTOR.md`) and the update check (at launch and on request). Also: opt-in "rewrite selected
 text" global hotkey (`src-tauri/src/rewrite.rs`).
 Spec: `handoff/JarvOS-spec.md`; visual reference: `handoff/Design/`.
 

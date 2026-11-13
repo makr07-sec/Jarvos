@@ -10,7 +10,7 @@ import type {
   PendingAction,
   Skill,
 } from "../types";
-import { BUILTIN_PLACEHOLDERS } from "../types";
+import { activeConnectorName, BUILTIN_PLACEHOLDERS } from "../types";
 import { voiceText, type VoiceLang, type VoiceText } from "../i18n/voice";
 
 /** Below this the assistant clarifies instead of guessing (§8.2). */
@@ -257,6 +257,31 @@ function combine(results: StepResult[], modelSpeech: string, t: VoiceText): Inte
   return { type: "confirm", question, steps, speech };
 }
 
+/** The custom connection: reading is free, anything that changes something
+ *  there asks first. A decision is confirmed with its title, which JarvOS
+ *  looks up right before asking (useJarvos), so it isn't asked here. */
+function decideConnector(params: Record<string, string>, config: Config, t: VoiceText): IntentDecision {
+  const name = activeConnectorName(config);
+  if (!name) return { type: "error", message: t.notKnown };
+  const action = (params.action ?? "").trim().toLowerCase();
+  if (action === "briefing" || action === "approvals") {
+    return { type: "connector", call: { action }, confirm: null };
+  }
+  if (action === "task") {
+    const text = (params.text ?? "").trim();
+    if (!text) return { type: "clarify", question: t.whatPassOn };
+    return { type: "connector", call: { action, text }, confirm: t.passOnConfirm(name, text) };
+  }
+  if (action === "decide") {
+    const n = parseSpokenNumber(params.item ?? "");
+    if (n === null || !Number.isInteger(n) || n < 1) return { type: "clarify", question: t.whichNumber };
+    const decision = (params.decision ?? "").trim().toLowerCase();
+    if (decision !== "approve" && decision !== "reject") return { type: "clarify", question: t.approveOrReject };
+    return { type: "connector", call: { action, item: n, decision }, confirm: null };
+  }
+  return { type: "error", message: t.notKnown };
+}
+
 /** The §8.2/§8.3 branch: confidence + match count + permission policy.
  *  `lang` is the language of the request: JarvOS's own lines follow it. */
 export function decide(
@@ -295,6 +320,10 @@ export function decide(
 
   if (intent.kind === "info") {
     return answerInfo((intent.params.topic ?? "").trim().toLowerCase(), now, t);
+  }
+
+  if (intent.kind === "connector") {
+    return decideConnector(intent.params, config, t);
   }
 
   if (intent.kind === "answer") {

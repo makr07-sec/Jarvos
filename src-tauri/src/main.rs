@@ -6,6 +6,7 @@
 // separate conventional window. Spec: handoff/JarvOS-spec.md §4.
 
 mod claude;
+mod connector;
 mod inbox;
 mod os;
 mod rewrite;
@@ -533,6 +534,10 @@ fn main() {
             claude::claude_intent,
             claude::owner_unlock,
             claude::owner_lock,
+            connector::connector_status,
+            connector::connector_set,
+            connector::connector_clear,
+            connector::connector_call,
             notify_failure,
             clear_audit_log,
             set_file_logging,

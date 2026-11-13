@@ -449,3 +449,51 @@ describe("decide — in German", () => {
     expect(d.type === "execute" && d.speech).toBe("Ich öffne Spotify.");
   });
 });
+
+describe("decide — custom connection", () => {
+  const on = cfg({ connector_name: "the company", dev_options: true });
+  const ask = (params: Record<string, string>, config = on, lang: "en" | "de" = "en") =>
+    decide(intent({ kind: "connector", skill_id: null, params }), [], config, new Date(), lang);
+
+  it("does nothing without a connection", () => {
+    expect(ask({ action: "briefing" }, cfg()).type).toBe("error");
+  });
+
+  it("is off while the developer options are hidden", () => {
+    expect(ask({ action: "briefing" }, cfg({ connector_name: "the company", dev_options: false })).type).toBe("error");
+  });
+
+  it("reads without asking", () => {
+    expect(ask({ action: "briefing" })).toEqual({ type: "connector", call: { action: "briefing" }, confirm: null });
+    expect(ask({ action: "Approvals" })).toEqual({ type: "connector", call: { action: "approvals" }, confirm: null });
+  });
+
+  it("asks before passing a task on, in the request's language", () => {
+    expect(ask({ action: "task" })).toEqual({ type: "clarify", question: "What should I pass on?" });
+    expect(ask({ action: "task", text: "Check the load test." })).toEqual({
+      type: "connector",
+      call: { action: "task", text: "Check the load test." },
+      confirm: "Pass this on to the company: “Check the load test.”?",
+    });
+    const de = ask({ action: "task", text: "Prüf den Lasttest." }, on, "de");
+    expect(de.type === "connector" && de.confirm).toBe("An the company weitergeben: „Prüf den Lasttest.“?");
+  });
+
+  it("a decision needs a number and approve or reject; the yes comes after the lookup", () => {
+    expect(ask({ action: "decide", item: "2", decision: "approve" })).toEqual({
+      type: "connector",
+      call: { action: "decide", item: 2, decision: "approve" },
+      confirm: null,
+    });
+    expect(ask({ action: "decide", item: "second", decision: "approve" })).toEqual({
+      type: "clarify",
+      question: "Which number?",
+    });
+    expect(ask({ action: "decide", item: "0", decision: "reject" }).type).toBe("clarify");
+    expect(ask({ action: "decide", item: "1", decision: "maybe" })).toEqual({
+      type: "clarify",
+      question: "Approve or reject?",
+    });
+    expect(ask({ action: "delete everything" }).type).toBe("error");
+  });
+});

@@ -77,6 +77,10 @@ export interface Config {
   claude_via: ClaudeVia;
   /** Hidden developer options (Settings → About → tap the version 7 times). */
   dev_options: boolean;
+  /** The name the user says for their custom connection ("the company");
+   *  empty = no connection. Address and key live in Rust (connector.rs).
+   *  Only used while dev_options is on: see activeConnectorName. */
+  connector_name: string;
 }
 
 export const DEFAULT_CONFIG: Config = {
@@ -101,7 +105,15 @@ export const DEFAULT_CONFIG: Config = {
   claude_mode: "off",
   claude_via: "api_key",
   dev_options: false,
+  connector_name: "",
 };
+
+/** The custom connection's name while it can be used. It belongs to the
+ *  developer options, so hiding them turns it off; the saved address and key
+ *  stay until removed and work again once the options are shown. */
+export function activeConnectorName(config: Config): string {
+  return config.dev_options ? config.connector_name.trim() : "";
+}
 
 /** The 9 canonical orb states (spec §6.2). */
 export type OrbState =
@@ -132,9 +144,11 @@ export interface Intent {
    *  "note" = save `params.text` to the SignalForge inbox ("remember ...",
    *  "remind me ..."); "info" = the current time or date (`params.topic`),
    *  answered by JarvOS itself, never by the model; "answer" = a spoken
-   *  answer to a question (`speech`), only from Claude; "clarify" = needs
-   *  user input; "none" = no match. */
-  kind: "skill" | "adhoc" | "plan" | "note" | "info" | "answer" | "clarify" | "none";
+   *  answer to a question (`speech`), only from Claude; "connector" = the
+   *  custom connection (`params.action`: briefing | approvals | decide |
+   *  task, with `params.text` / `params.item` / `params.decision`);
+   *  "clarify" = needs user input; "none" = no match. */
+  kind: "skill" | "adhoc" | "plan" | "note" | "info" | "answer" | "connector" | "clarify" | "none";
   skill_id: string | null;
   action_type: ActionType | null;
   target: string | null;
@@ -164,10 +178,22 @@ export interface PendingAction {
   skill: Skill | null;
 }
 
+/** One request to the custom connection (connector.rs). `item` is the
+ *  spoken number of a waiting decision; `id` is filled in once JarvOS has
+ *  looked it up, right before asking for the yes. */
+export interface ConnectorCall {
+  action: "briefing" | "approvals" | "decide" | "task";
+  text?: string;
+  item?: number;
+  decision?: "approve" | "reject";
+  id?: string;
+}
+
 /** What the pipeline decided to do with an intent (spec §8.2/§8.3 branching).
  *  `execute` and `confirm` carry one or more steps, run in order. */
 export type IntentDecision =
   | { type: "execute"; steps: PendingAction[]; speech: string }
+  | { type: "connector"; call: ConnectorCall; confirm: string | null }
   | { type: "confirm"; question: string; steps: PendingAction[]; speech: string }
   | { type: "note"; text: string; speech: string }
   | { type: "answer"; speech: string }
