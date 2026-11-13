@@ -1,3 +1,10 @@
+# [1.11.0](https://github.com/makr07-sec/Jarvos/compare/v1.10.0...v1.11.0) (2026-11-13)
+
+
+### Features
+
+* skill packs to add, export and import skills ([#66](https://github.com/makr07-sec/Jarvos/issues/66)) ([325f9f9](https://github.com/makr07-sec/Jarvos/commit/325f9f990953453ed1bafe2b42b74d223cf8400e))
+
 # [1.10.0](https://github.com/makr07-sec/Jarvos/compare/v1.9.0...v1.10.0) (2026-11-13)
 
 
