@@ -2,6 +2,8 @@
 // The language follows each command (the speech recognizer detects it), so a
 // German request gets a German reply. Settings stay English.
 
+import type { NoteHit } from "../types";
+
 export type VoiceLang = "en" | "de";
 
 /** "de", "de-CH", "de_DE" → "de"; everything else → "en". */
@@ -54,6 +56,8 @@ export interface VoiceText {
   notSure: string;
   whatRemember: string;
   savedToInbox: string;
+  whatLookUp: string;
+  notesSearchOff: string;
   tooManySteps(max: number): string;
   // Captions of the voice loop (state/useJarvos.ts)
   listening: string;
@@ -71,6 +75,10 @@ export interface VoiceText {
   stepFailed(index: number, label: string, reason: string): string;
   savingNote: string;
   noteNotSaved: string;
+  searchingNotes: string;
+  nothingInNotes(topic: string): string;
+  onlyLockedNotes: string;
+  foundInNotes(hits: NoteHit[]): string;
   ollamaDown: string;
   micUnavailable: string;
   // Built-in placeholders (dispatch/dispatch.ts)
@@ -119,6 +127,8 @@ const EN: VoiceText = {
   notSure: "I'm not sure I understood — could you rephrase?",
   whatRemember: "What should I remember?",
   savedToInbox: "Saved to your inbox.",
+  whatLookUp: "What should I look up in your notes?",
+  notesSearchOff: "Reading your notes aloud is off. Turn it on in Settings under SignalForge inbox.",
   tooManySteps: (max) => `That's more than ${max} steps at once. Ask for fewer.`,
   listening: "Listening…",
   yes: "Yes?",
@@ -135,6 +145,17 @@ const EN: VoiceText = {
   stepFailed: (i, label, reason) => `Step ${i} (${label}): ${reason}`,
   savingNote: "Saving to your SignalForge inbox…",
   noteNotSaved: "The note wasn't saved.",
+  searchingNotes: "Looking through your notes…",
+  nothingInNotes: (topic) => `I found nothing about “${topic}” in your notes.`,
+  onlyLockedNotes: "Only notes locked with a PIN match. Open SignalForge to read them.",
+  foundInNotes: ([best, ...rest]) => {
+    const name = (h: NoteHit) => `“${h.title.trim() || "Untitled"}”`;
+    const head = best.excerpt
+      ? `Your best match is ${name(best)}: ${best.excerpt}`
+      : `Your best match is ${name(best)}.`;
+    const more = rest.map(name);
+    return more.length ? `${head} Also: ${and(more, "and")}.` : head;
+  },
   ollamaDown: "I can't reach the local model — is Ollama running?",
   micUnavailable: "Couldn't open the microphone.",
   clipboardOnlyUrl: "The clipboard can only go into a web address.",
@@ -179,6 +200,8 @@ const DE: VoiceText = {
   notSure: "Ich bin nicht sicher, ob ich dich verstanden habe – sag es bitte anders.",
   whatRemember: "Was soll ich mir merken?",
   savedToInbox: "In deiner Inbox gespeichert.",
+  whatLookUp: "Was soll ich in deinen Notizen nachschauen?",
+  notesSearchOff: "Notizen vorlesen ist aus. Schalte es in den Settings unter SignalForge inbox ein.",
   tooManySteps: (max) => `Das sind mehr als ${max} Schritte auf einmal. Bitte weniger.`,
   listening: "Ich höre…",
   yes: "Ja?",
@@ -195,6 +218,17 @@ const DE: VoiceText = {
   stepFailed: (i, label, reason) => `Schritt ${i} (${label}): ${reason}`,
   savingNote: "Ich speichere in deine SignalForge-Inbox…",
   noteNotSaved: "Die Notiz wurde nicht gespeichert.",
+  searchingNotes: "Ich schaue in deinen Notizen nach…",
+  nothingInNotes: (topic) => `Zu „${topic}“ habe ich in deinen Notizen nichts gefunden.`,
+  onlyLockedNotes: "Nur Notizen mit PIN passen dazu. Öffne SignalForge, um sie zu lesen.",
+  foundInNotes: ([best, ...rest]) => {
+    const name = (h: NoteHit) => `„${h.title.trim() || "Ohne Titel"}“`;
+    const head = best.excerpt
+      ? `Am besten passt ${name(best)}: ${best.excerpt}`
+      : `Am besten passt ${name(best)}.`;
+    const more = rest.map(name);
+    return more.length ? `${head} Ausserdem: ${and(more, "und")}.` : head;
+  },
   ollamaDown: "Ich erreiche das lokale Modell nicht – läuft Ollama?",
   micUnavailable: "Ich konnte das Mikrofon nicht öffnen.",
   clipboardOnlyUrl: "Die Zwischenablage kann nur in eine Webadresse.",

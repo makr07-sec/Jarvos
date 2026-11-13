@@ -318,6 +318,15 @@ export function decide(
     return { type: "note", text, speech: t.savedToInbox };
   }
 
+  if (intent.kind === "recall") {
+    // Off unless switched on: the notes are read aloud. Read-only otherwise:
+    // the topic goes to the user's own SignalForge account, so it runs
+    // without asking.
+    if (!config.notes_search) return { type: "error", message: t.notesSearchOff };
+    const query = (intent.params.text ?? "").trim();
+    return query ? { type: "recall", query } : { type: "clarify", question: t.whatLookUp };
+  }
+
   if (intent.kind === "info") {
     return answerInfo((intent.params.topic ?? "").trim().toLowerCase(), now, t);
   }

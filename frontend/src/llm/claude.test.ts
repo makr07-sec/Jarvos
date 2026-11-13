@@ -143,6 +143,16 @@ describe("intentRules", () => {
   });
 });
 
+describe("intentRules for the notes search", () => {
+  it("both models can look a topic up in the user's notes", () => {
+    for (const flavour of ["local", "claude"] as const) {
+      expect(intentRules([], flavour)).toContain('kind="recall"');
+    }
+    expect(intentRules([], "claude")).toContain('kind="recall" use "text"');
+    expect(CLAUDE_INTENT_SCHEMA.properties.kind.enum).toContain("recall");
+  });
+});
+
 describe("intentRules with a custom connection", () => {
   it("adds the connection's rules only when one is set up", () => {
     expect(intentRules([], "local")).not.toContain('kind="connector"');

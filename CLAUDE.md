@@ -10,7 +10,7 @@ Capacitor mobile shell and FastAPI backend were removed 2026-09-19. Core loop is
 on-device: wake word/hotkey → on-device STT → local LLM (Ollama) intent resolution →
 OS action dispatch (launch app / open URL / run registered script) → TTS reply.
 No chat log, no history persistence, zero network egress (Ollama is localhost) except the opt-in SignalForge inbox
-(`src-tauri/src/inbox.rs`, only with a user-supplied API key), the opt-in Claude reasoning core
+and notes search (`src-tauri/src/inbox.rs`, only with a user-supplied API key), the opt-in Claude reasoning core
 (`src-tauri/src/claude.rs`: the user's own Anthropic key, or the owner-only Claude Code path in the
 hidden developer options; no tools, every action still passes `decide()`), the custom connection in
 the developer options (`src-tauri/src/connector.rs`: the user's own service at a saved address,

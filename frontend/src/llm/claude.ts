@@ -31,7 +31,10 @@ const PARAMS = {
 export const CLAUDE_INTENT_SCHEMA = {
   type: "object",
   properties: {
-    kind: { type: "string", enum: ["skill", "adhoc", "plan", "note", "info", "answer", "connector", "clarify", "none"] },
+    kind: {
+      type: "string",
+      enum: ["skill", "adhoc", "plan", "note", "recall", "info", "answer", "connector", "clarify", "none"],
+    },
     skill_id: NULLABLE_STRING,
     action_type: ACTION_TYPE,
     target: NULLABLE_STRING,

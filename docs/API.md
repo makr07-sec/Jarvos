@@ -443,7 +443,7 @@ when running under the desktop shell (`platform.isTauri()`):
 | `hide_overlay` / `open_settings` / `register_hotkey` | same | `platform.hideOverlay` / `openSettingsWindow` / `applyHotkey` |
 | `register_rewrite_hotkey` | same (`src-tauri/src/rewrite.rs` runs the flow) | `platform.applyRewriteHotkey` |
 | `read_clipboard_text` | `rewrite::read_clipboard_text` (text only; none = `""`) | `platform.readClipboardText` (backs the `{clipboard}` placeholder) |
-| `inbox_status` / `inbox_set_key` / `inbox_clear_key` / `inbox_add` | `inbox::*` (`src-tauri/src/inbox.rs`) | `platform.inboxHasKey` / `inboxSetKey` / `inboxClearKey` / `saveInboxNote` |
+| `inbox_status` / `inbox_set_key` / `inbox_clear_key` / `inbox_add` / `inbox_search` | `inbox::*` (`src-tauri/src/inbox.rs`) | `platform.inboxHasKey` / `inboxSetKey` / `inboxClearKey` / `saveInboxNote` / `searchNotes` |
 | `claude_status` / `claude_set_key` / `claude_clear_key` / `claude_intent` | `claude::*` (`src-tauri/src/claude.rs`) | `platform.claudeStatus` / `claudeSetKey` / `claudeClearKey` / `claudeIntent` (backs `resolveIntentClaude`) |
 | `owner_unlock` / `owner_lock` | `claude::owner_unlock` / `owner_lock` (owner code for the developer options) | `platform.ownerUnlock` / `ownerLock` |
 | `connector_status` / `connector_set` / `connector_clear` / `connector_call` | `connector::*` (`src-tauri/src/connector.rs`, contract in `docs/CONNECTOR.md`) | `platform.connectorStatus` / `connectorSet` / `connectorClear` / `connectorCall` (Settings → Developer options; `useJarvos.runConnector`) |

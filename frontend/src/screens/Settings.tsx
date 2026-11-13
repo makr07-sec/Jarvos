@@ -1180,6 +1180,21 @@ export default function Settings() {
         <div id="inbox-status" className={inboxMessage && !inboxMessage.ok ? "settings-error" : "settings-note"}>
           {inboxMessage ? inboxMessage.text : inboxKeySet ? "A key is saved." : "No key saved yet."}
         </div>
+        <div className="settings-row">
+          <label htmlFor="notes-search">Search and read out my notes</label>
+          <input
+            id="notes-search"
+            type="checkbox"
+            checked={cfg.notes_search}
+            onChange={(e) => set("notes_search", e.target.checked)}
+            aria-describedby="notes-search-note"
+          />
+        </div>
+        <div id="notes-search-note" className="settings-note">
+          Off by default. When on, &quot;what do my notes say about ...&quot; sends the topic words to
+          SignalForge with the key above and reads the best matching notes aloud, so anyone nearby
+          hears them. Notes locked with a PIN are never read out or named.
+        </div>
       </fieldset>
 
       {/* -------- Audio & Voice -------- */}

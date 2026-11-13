@@ -43,6 +43,24 @@ describe("voice language", () => {
     expect(de.stepProgress("open", "Notepad", 1, 2)).toBe("Ich öffne Notepad… (1 von 2)");
   });
 
+  it("reads out the notes found, the best one with its excerpt", () => {
+    const en = voiceText("en");
+    const de = voiceText("de");
+    const best = { title: "Pricing 2027", excerpt: "Pro stays at 9 francs." };
+    const diary = { title: "Diary", excerpt: "" };
+    const team = { title: "Team", excerpt: "" };
+    expect(en.foundInNotes([best])).toBe("Your best match is “Pricing 2027”: Pro stays at 9 francs.");
+    expect(en.foundInNotes([diary, best, team])).toBe(
+      "Your best match is “Diary”. Also: “Pricing 2027” and “Team”.",
+    );
+    expect(en.foundInNotes([team])).toBe("Your best match is “Team”.");
+    expect(en.foundInNotes([{ ...team, title: " " }])).toBe("Your best match is “Untitled”.");
+    expect(de.foundInNotes([best, team])).toBe(
+      "Am besten passt „Pricing 2027“: Pro stays at 9 francs. Ausserdem: „Team“.",
+    );
+    expect(de.nothingInNotes("Preise")).toBe("Zu „Preise“ habe ich in deinen Notizen nichts gefunden.");
+  });
+
   it("tells the model which language to reply in", () => {
     expect(replyLanguageLine("de")).toMatch(/^The user spoke German\. Write speech and question in German/);
   });

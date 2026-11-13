@@ -52,8 +52,13 @@ copied like any other text.
 In SignalForge open Settings → API Keys, create a key, and paste it into JarvOS Settings →
 SignalForge inbox. Then say "jarvis, remember that the invoice is due on the 3rd" or
 "remind me to call Anna on Friday" and the note lands in your SignalForge inbox, tagged
-`jarvos`. Without a key JarvOS tells you where to create one. Nothing goes online unless you
-set up this or Claude (below).
+`jarvos`. With the same key, after switching on **Search and read out my notes** there, you can
+ask what your notes say: "what do my notes say about the
+pricing?", "search my notes for Anna", or in German "was steht in meinen Notizen zur Preisliste?".
+JarvOS reads out the best match with a short excerpt and names up to two more by title; a note
+locked with a PIN is never read out or named. Anyone nearby hears what is read out, so it is off
+by default. Without a key JarvOS tells you where to create one.
+Nothing goes online unless you set up this or Claude (below).
 
 ### Claude (optional)
 
