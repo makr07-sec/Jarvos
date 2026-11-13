@@ -1,3 +1,10 @@
+# [1.9.0](https://github.com/makr07-sec/Jarvos/compare/v1.8.0...v1.9.0) (2026-11-13)
+
+
+### Features
+
+* custom connection in the developer options ([#64](https://github.com/makr07-sec/Jarvos/issues/64)) ([0ed907e](https://github.com/makr07-sec/Jarvos/commit/0ed907e84b235d911b9351ec568171ecc9527479))
+
 # [1.8.0](https://github.com/makr07-sec/Jarvos/compare/v1.7.0...v1.8.0) (2026-11-12)
 
 
