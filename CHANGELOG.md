@@ -1,3 +1,10 @@
+# [1.10.0](https://github.com/makr07-sec/Jarvos/compare/v1.9.0...v1.10.0) (2026-11-13)
+
+
+### Features
+
+* ask what your SignalForge notes say, by voice ([#65](https://github.com/makr07-sec/Jarvos/issues/65)) ([1d09cf6](https://github.com/makr07-sec/Jarvos/commit/1d09cf62241852f8901321eb435e7d32ac42c9a9))
+
 # [1.9.0](https://github.com/makr07-sec/Jarvos/compare/v1.8.0...v1.9.0) (2026-11-13)
 
 
