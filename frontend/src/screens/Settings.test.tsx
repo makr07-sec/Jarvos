@@ -7,6 +7,8 @@ import {
   inboxClearKey,
   inboxHasKey,
   normalizeConfig,
+  ollamaListModels,
+  ollamaPull,
   setAutostart,
 } from "../platform/platform";
 
@@ -20,6 +22,7 @@ vi.mock("../platform/platform", async (importOriginal) => {
     claudeStatus: vi.fn(actual.claudeStatus),
     autostartStatus: vi.fn(actual.autostartStatus),
     setAutostart: vi.fn(actual.setAutostart),
+    ollamaPull: vi.fn(actual.ollamaPull),
   };
 });
 
@@ -65,6 +68,21 @@ describe("Settings — first-run onboarding", () => {
     expect(await screen.findByRole("dialog")).toBeDefined();
     expect(screen.getByText("Get started (1 of 3)")).toBeDefined();
     expect(screen.queryByRole("button", { name: "Got it, don't show this again" })).toBeNull();
+  });
+
+  it("downloads the recommended model from the first step and picks it", async () => {
+    vi.mocked(ollamaListModels).mockResolvedValueOnce([]).mockResolvedValueOnce(["llama3.2:latest"]);
+    vi.mocked(ollamaPull).mockImplementationOnce(async (_model, onProgress) => {
+      onProgress({ status: "pulling 6a07", completed: 7e8, total: 2e9 });
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    render(<Settings />);
+    fireEvent.click(await screen.findByRole("button", { name: "Download Llama 3.2 (about 2 GB)" }));
+    expect(ollamaPull).toHaveBeenCalledWith("llama3.2", expect.any(Function));
+    expect(await screen.findByLabelText("Onboarding model")).toBeDefined();
+    await waitFor(() =>
+      expect(JSON.parse(window.localStorage.getItem("jarvos.config") ?? "{}").model_id).toBe("llama3.2:latest"),
+    );
   });
 
   it("does not show the modal once onboarding_completed is already true", async () => {

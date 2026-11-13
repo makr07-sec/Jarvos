@@ -5,6 +5,20 @@ for updates at each start, which reveals your IP address to GitHub, and the opti
 inbox and Claude below, which you switch on with your own API key. This guide covers day-to-day use: how to summon it, what the orb is telling you, what the
 permission modes mean, and how to fix the common problems.
 
+## First start
+
+JarvOS understands you with an AI model that runs on your computer, in
+[Ollama](https://ollama.com), a free app. The guide that opens on the first start sets it up:
+
+1. **Get Ollama** opens the Ollama download page. Install Ollama and start it; the guide notices
+   within a few seconds (or click **Check again**).
+2. **Download Llama 3.2 (about 2 GB)** loads a model that works well for commands in English and
+   German. The guide shows how far the download is, and picks the model when it's done. If you
+   already have models in Ollama, pick one from the list instead.
+3. Allow the microphone, and add a first skill.
+
+Settings → Model has the same **Get Ollama** and **Download** buttons later.
+
 ## Summoning JarvOS
 
 Two ways to start a request. Both work anywhere — JarvOS lives in the system tray and
@@ -191,7 +205,8 @@ command might trigger. Settings will warn you when you relax either one.
 - Settings → Model shows: *"Can't reach Ollama at `http://127.0.0.1:11434` — is it
   running? (ollama serve)"*
 - Start it: run `ollama serve`, or just open the Ollama app if it's installed as a
-  background service.
+  background service. Not installed yet? **Get Ollama** in Settings → Model opens the download
+  page.
 - Click **Refresh** in Settings → Model once it's up; the model list should populate.
 - Every voice request needs Ollama reachable — without it, requests will fail at the
   Thinking step and land in **Error**.
@@ -200,7 +215,8 @@ command might trigger. Settings will warn you when you relax either one.
 - Settings → Model shows: *"`<model>` isn't present locally — pull it first (`ollama
   pull <model>`)."*
 - Run that exact command in a terminal, e.g. `ollama pull llama3.2`. Wait for the
-  download to finish.
+  download to finish. With no model at all, **Download Llama 3.2** in Settings → Model does
+  the same without a terminal.
 - Back in Settings → Model, click **Refresh** and select it from the dropdown.
 - JarvOS won't silently substitute a different model — pick one that's actually pulled.
 

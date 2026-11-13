@@ -257,6 +257,45 @@ export async function ollamaListModels(): Promise<string[]> {
   return models.map((m) => m.name ?? "").filter((n) => n.length > 0);
 }
 
+/** Where to get Ollama, for the first-run guide and Settings → Model. */
+export const OLLAMA_DOWNLOAD_URL = "https://ollama.com/download";
+
+/** The model the first-run guide offers to download: small enough for most
+ *  computers, good enough for commands in English and German. */
+export const RECOMMENDED_MODEL = { name: "llama3.2", label: "Llama 3.2", size: "about 2 GB" } as const;
+
+export interface PullProgress {
+  status: string;
+  completed: number;
+  total: number;
+}
+
+/** Downloads `model` into the local Ollama (src-tauri/src/pull.rs); `onProgress`
+ *  gets Ollama's status lines while it runs. Resolves when the model is ready. */
+export async function ollamaPull(model: string, onProgress: (p: PullProgress) => void): Promise<void> {
+  if (!isTauri()) throw new Error(`Run "ollama pull ${model}" in a terminal, then check again.`);
+  const { listen } = await import("@tauri-apps/api/event");
+  const unlisten = await listen<PullProgress>("jarvos://ollama-pull", (e) => onProgress(e.payload));
+  try {
+    await invoke("ollama_pull", { baseUrl: OLLAMA_BASE_URL, model });
+  } finally {
+    unlisten();
+  }
+}
+
+/** "Downloading Llama 3.2: 37% (0.7 of 2.0 GB)" from Ollama's progress lines. */
+export function pullProgressText(label: string, p: PullProgress | null): string {
+  if (!p) return `Starting the download of ${label}…`;
+  if (p.total > 0 && p.completed > 0) {
+    const gb = (n: number) => (n / 1e9).toFixed(1);
+    const pct = Math.min(100, Math.floor((p.completed / p.total) * 100));
+    return `Downloading ${label}: ${pct}% (${gb(p.completed)} of ${gb(p.total)} GB)`;
+  }
+  if (p.status.startsWith("verifying")) return `Checking ${label}…`;
+  if (p.status.startsWith("writing") || p.status.startsWith("removing")) return `Finishing ${label}…`;
+  return `Downloading ${label}…`;
+}
+
 // ---------- overlay / window control ----------
 
 export async function hideOverlay(): Promise<void> {

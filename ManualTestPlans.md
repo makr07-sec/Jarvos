@@ -16,7 +16,7 @@ runs locally and nothing is kept as history. Most cases need a **real microphone
    `frontend/src/screens` and the tray menu in `src-tauri/src/main.rs`.
 2. **Update the plan in the same change that changes the UI.** A UI change without a plan change is
    incomplete.
-3. **IDs are stable.** New cases take the next free number (currently **TC-118**) and go in their
+3. **IDs are stable.** New cases take the next free number (currently **TC-120**) and go in their
    topical section. Numbers are never reused. A case retired while its code still exists is marked
    `**RETIRED —** reason`; a case whose code is deleted is removed.
 4. **Tauri commands with no UI caller** are marked `[IPC only]`.
@@ -39,7 +39,7 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | File | Cases |
 | --- | --- |
 | Installer, tray menu (`src-tauri/src/main.rs`), updater, bundled speech models and Visual C++ runtime (`scripts/fetch-speech-models.mjs`, `src-tauri/tauri.windows.conf.json`) | TC-001 – TC-006, TC-075, TC-077 |
-| `screens/OnboardingStepper.tsx` | TC-007 – TC-012 |
+| `screens/OnboardingStepper.tsx`, `src-tauri/src/pull.rs` | TC-007 – TC-012, TC-118 – TC-119 |
 | `screens/Orb.tsx`, `orb/*`, `state/orbMachine.ts`, `state/useReducedMotion.ts` | TC-013 – TC-026 |
 | `audio/*`, `llm/*`, `state/useJarvos.ts`, `src-tauri/src/stt.rs`, `src-tauri/src/tts.rs`, `src-tauri/src/wakeword.rs` (voice loop, several steps, time and date) | TC-027 – TC-035, TC-076, TC-092 – TC-095 |
 | `dispatch/dispatch.ts`, `src-tauri/src/os.rs`, `src-tauri/src/rewrite.rs` (clipboard), `screens/Settings.tsx` (Skills, Permissions & Safety), `skills/draft.ts`, `skills/packs.ts` | TC-036 – TC-049, TC-088 – TC-091, TC-096, TC-114 – TC-116 |
@@ -71,11 +71,13 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | ID | Case | Expected |
 | --- | --- | --- |
 | TC-007 | First start | The orb shows "FIRST TIME? TRAY ICON → SETTINGS TO PICK A MODEL & ADD A SKILL"; the onboarding stepper opens |
-| TC-008 | Model step with models pulled | "Pick a local Ollama model to power intent resolution." with the list |
-| TC-009 | Model step with none pulled | "No models found — run "ollama pull *model*", then reopen this step." |
+| TC-008 | Model step with models pulled | "Pick the local Ollama model JarvOS should use." with the list |
+| TC-009 | Model step with Ollama running and no model pulled | "Ollama is running. Download a model so JarvOS can understand you." and a **Download Llama 3.2 (about 2 GB)** button |
 | TC-010 | Microphone step | "Grant microphone access so JarvOS can hear you."; Windows asks for access |
 | TC-011 | Skill step | "Create or enable one starter skill so JarvOS has something to do." |
 | TC-012 | **Back** / **Next** / **Finish** | Step through; Finish closes the stepper with the choices saved |
+| TC-118 | First start with Ollama not installed or not running: click **Get Ollama**, install Ollama and start it, wait without clicking; once more with Ollama quit, click **Check again** after starting it. Also at a narrow window width | The model step explains that JarvOS needs Ollama and lists three steps. **Get Ollama** opens ollama.com/download in the browser. Within about five seconds of Ollama starting, the step changes by itself to the download button (or the model list if a model is already there); **Check again** does it at once. The steps wrap, nothing is cut off |
+| TC-119 | Model step: click **Download Llama 3.2 (about 2 GB)** and wait. Once more with the network unplugged in the middle of the download. Then with the onboarding finished and no model left (`ollama rm llama3.2`), click the same button in Settings → Model | A progress line reads "Downloading Llama 3.2: 37% (0.7 of 2.0 GB)" with a bar that fills, then "Checking Llama 3.2…" and "Finishing Llama 3.2…". When it is done the model list shows llama3.2 and it is selected, and Settings → Model shows it after a restart. Without network an error says the download stopped or Ollama couldn't download the model, and the button works again. In Settings → Model the progress line and errors show under the button |
 
 ## 3. The orb
 

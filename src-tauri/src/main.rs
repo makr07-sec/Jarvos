@@ -10,6 +10,7 @@ mod claude;
 mod connector;
 mod inbox;
 mod os;
+mod pull;
 mod rewrite;
 mod storage;
 mod wakeword;
@@ -519,6 +520,7 @@ fn main() {
             dispatch_action,
             ollama_get,
             ollama_post,
+            pull::ollama_pull,
             show_overlay,
             hide_overlay,
             open_settings,

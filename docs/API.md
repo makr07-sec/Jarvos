@@ -440,6 +440,7 @@ when running under the desktop shell (`platform.isTauri()`):
 | `get_skills` / `set_skills` | `get_skills` / `set_skills` | `platform.loadSkills` / `saveSkills` |
 | `dispatch_action` | `dispatch_action` | `platform.dispatchAction` (backs `executeAction`) |
 | `ollama_get` / `ollama_post` | `ollama_get` / `ollama_post` | `platform.ollamaListModels` / `ollamaChat` (backs `resolveIntent`) |
+| `ollama_pull` | `pull::ollama_pull` (`src-tauri/src/pull.rs`: streams Ollama's `/api/pull`, emits `jarvos://ollama-pull` progress events at most every 250 ms) | `platform.ollamaPull` (first-start guide and Settings → Model) |
 | `hide_overlay` / `open_settings` / `register_hotkey` | same | `platform.hideOverlay` / `openSettingsWindow` / `applyHotkey` |
 | `register_rewrite_hotkey` | same (`src-tauri/src/rewrite.rs` runs the flow) | `platform.applyRewriteHotkey` |
 | `autostart_status` / `autostart_set` | `autostart::*` (`src-tauri/src/autostart.rs`: the user's HKCU Run value; `null` / error off Windows) | `platform.autostartStatus` / `setAutostart` |
@@ -453,7 +454,7 @@ when running under the desktop shell (`platform.isTauri()`):
 
 `get_config`/`get_skills`/`set_config`/`set_skills` persist to `config.json`/`skills.json` via
 `storage::read_json`/`write_json`; `dispatch_action` fans out to `os::adapter()`'s
-`launch_app`/`open_url`/`run_script`; `ollama_get`/`ollama_post` reject any `base_url` that
+`launch_app`/`open_url`/`run_script`; `ollama_get`/`ollama_post`/`ollama_pull` reject any `base_url` that
 isn't `127.0.0.1`/`localhost`/`::1` (`ensure_local`) — the enforcement point for spec §1's
 zero-network-egress claim (among the app's commands the opt-in SignalForge inbox and the
 opt-in `claude_intent` are the exceptions, and neither takes a URL from the caller; the updater

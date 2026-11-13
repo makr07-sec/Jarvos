@@ -42,7 +42,8 @@ Apart from the update check (see [Update check](#update-check)), the opt-in Sign
 and notes search, the opt-in Claude connection and the custom connection described below, the only outbound connection
 JarvOS's Rust backend will make is to a **local** Ollama
 instance for LLM intent resolution. This is enforced in code, not just policy: every
-Ollama request (`ollama_get` / `ollama_post` in `src-tauri/src/main.rs`) is routed
+Ollama request (`ollama_get` / `ollama_post` in `src-tauri/src/main.rs`, `ollama_pull` in
+`src-tauri/src/pull.rs`) is routed
 through `ensure_local`, which rejects any base URL that doesn't start with
 `http://127.0.0.1`, `http://localhost`, or `http://[::1]` — the request is never sent
 if the check fails.
@@ -56,6 +57,12 @@ fn ensure_local(base_url: &str) -> Result<(), String> {
     if ok { Ok(()) } else { Err("JarvOS only talks to a local model (localhost).".into()) }
 }
 ```
+
+**Downloading a model.** **Download Llama 3.2** in the first-start guide and in Settings → Model
+asks your local Ollama to download that model; JarvOS sends it only the model name. Ollama then
+fetches the model from its own model library on the internet, as `ollama pull` does; that
+connection is Ollama's, under [Ollama's terms](https://ollama.com). **Get Ollama** opens
+`https://ollama.com/download` in your browser.
 
 Two things here are opt-in and local-first. The **rewrite-selection hotkey** copies
 the text you selected, sends it to the same local Ollama model, pastes the result back and

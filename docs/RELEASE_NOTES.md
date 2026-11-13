@@ -2,6 +2,17 @@
 
 What changed in each version of JarvOS, newest first. Each download on the public download page carries its entry.
 
+## 1.13.0 (2026-11-14)
+
+### New
+
+- The first start sets up Ollama with you: **Get Ollama** opens the download page, JarvOS notices when Ollama is running, and **Download Llama 3.2** loads a model with one click and shows how far it is. Settings → Model has the same buttons.
+
+### Fixed
+
+- Uninstalling JarvOS also removes its start at sign-in; updates keep it.
+- A skill alias with a comma in it is now split the same way when you import a skill pack as in the skill form.
+
 ## 1.12.0 (2026-11-13)
 
 ### New

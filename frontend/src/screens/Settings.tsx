@@ -49,6 +49,11 @@ import {
   saveConfig,
   saveSkills,
   setFileLogging,
+  OLLAMA_DOWNLOAD_URL,
+  ollamaPull,
+  pullProgressText,
+  type PullProgress,
+  RECOMMENDED_MODEL,
   autostartStatus,
   setAutostart,
 } from "../platform/platform";
@@ -284,6 +289,12 @@ export default function Settings() {
   >({ kind: "idle" });
   const [diagStatus, setDiagStatus] = useState("");
   const [ollamaStatus, setOllamaStatus] = useState<"checking" | "ok" | "unreachable">("checking");
+  // One-click model download (first-run guide and Settings → Model).
+  const [pull, setPull] = useState<{ busy: boolean; progress: PullProgress | null; error: string }>({
+    busy: false,
+    progress: null,
+    error: "",
+  });
   const [resetConfirming, setResetConfirming] = useState(false);
   const [resetStatus, setResetStatus] = useState("");
   const [auditLogStatus, setAuditLogStatus] = useState("");
@@ -369,6 +380,35 @@ export default function Settings() {
         setOllamaStatus("unreachable");
       });
   };
+
+  const getOllama = async () => {
+    setModelError("");
+    const res = await dispatchAction("open_url", OLLAMA_DOWNLOAD_URL);
+    if (!res.ok) setModelError(`Couldn't open ${OLLAMA_DOWNLOAD_URL}: ${res.error ?? ""}`.trim());
+  };
+
+  const pullRecommendedModel = async () => {
+    setPull({ busy: true, progress: null, error: "" });
+    try {
+      await ollamaPull(RECOMMENDED_MODEL.name, (p) => setPull((prev) => ({ ...prev, progress: p })));
+      const m = await ollamaListModels();
+      setModels(m);
+      setOllamaStatus("ok");
+      setModelError("");
+      const pulled = m.find((n) => n === RECOMMENDED_MODEL.name || n.startsWith(`${RECOMMENDED_MODEL.name}:`));
+      // The download takes minutes and settings may have changed meanwhile: build on the saved config.
+      const latest = await loadConfig();
+      if (pulled && !latest.model_id) await persist({ ...latest, model_id: pulled });
+      setPull({ busy: false, progress: null, error: "" });
+    } catch (e) {
+      setPull({ busy: false, progress: null, error: e instanceof Error ? e.message : String(e) });
+    }
+  };
+
+  const pullPercent =
+    pull.progress && pull.progress.total > 0
+      ? Math.min(100, Math.floor((pull.progress.completed / pull.progress.total) * 100))
+      : null;
 
   const refreshDiagnostics = () => {
     refreshModels();
@@ -913,6 +953,22 @@ export default function Settings() {
   const showOnboarding = !cfg.onboarding_completed;
   const viaClaudeCode = cfg.dev_options && cfg.claude_via === "claude_code";
 
+  // First-run guide: while Ollama isn't running yet, look again every 5 s, so starting it is enough.
+  useEffect(() => {
+    if (!showOnboarding || onboardingStep !== 0 || ollamaStatus !== "unreachable") return;
+    const timer = setInterval(() => {
+      ollamaListModels().then(
+        (m) => {
+          setModels(m);
+          setOllamaStatus("ok");
+          setModelError("");
+        },
+        () => undefined,
+      );
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [showOnboarding, onboardingStep, ollamaStatus]);
+
   const verifyOnboardingMic = async () => {
     setOnboardingMicError("");
     try {
@@ -1003,6 +1059,18 @@ export default function Settings() {
           models={models}
           modelId={cfg.model_id}
           onSelectModel={(id) => set("model_id", id)}
+          ollama={{
+            status: ollamaStatus,
+            onGetOllama: () => void getOllama(),
+            onCheckAgain: refreshModels,
+            modelLabel: RECOMMENDED_MODEL.label,
+            modelSize: RECOMMENDED_MODEL.size,
+            pulling: pull.busy,
+            pullText: pullProgressText(RECOMMENDED_MODEL.label, pull.progress),
+            pullPercent,
+            pullError: pull.error,
+            onPull: () => void pullRecommendedModel(),
+          }}
           micVerified={onboardingMicVerified}
           micError={onboardingMicError}
           onVerifyMic={() => void verifyOnboardingMic()}
@@ -1355,6 +1423,25 @@ export default function Settings() {
             “{cfg.model_id}” isn't present locally — pull it first (ollama pull {cfg.model_id}).
           </div>
         )}
+        {!showOnboarding && (ollamaStatus === "unreachable" || (ollamaStatus === "ok" && models.length === 0)) && (
+          <div className="settings-row">
+            {ollamaStatus === "unreachable" ? (
+              <button type="button" onClick={() => void getOllama()}>
+                Get Ollama
+              </button>
+            ) : (
+              <button type="button" onClick={() => void pullRecommendedModel()} disabled={pull.busy}>
+                Download {RECOMMENDED_MODEL.label} ({RECOMMENDED_MODEL.size})
+              </button>
+            )}
+          </div>
+        )}
+        {pull.busy && !showOnboarding && (
+          <div className="settings-note" role="status">
+            {pullProgressText(RECOMMENDED_MODEL.label, pull.progress)}
+          </div>
+        )}
+        {pull.error && !showOnboarding && <div className="settings-error">{pull.error}</div>}
         <div id="model-note" className="settings-note">
           Intent resolution runs against your local Ollama instance ({OLLAMA_BASE_URL}) using
           structured output. Nothing leaves this machine unless you switch on Claude below.

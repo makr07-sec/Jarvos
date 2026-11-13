@@ -419,6 +419,17 @@ body {
   display: none;
 }
 
+.settings-onboarding-list {
+  margin: 8px 0;
+  padding-left: 20px;
+  line-height: 1.8;
+}
+
+.settings-onboarding-progress {
+  width: 100%;
+  margin-top: 6px;
+}
+
 /* Skill packs: long web addresses wrap instead of being cut off. */
 .settings-pack-name {
   flex: 1 1 240px;

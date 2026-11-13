@@ -5,12 +5,27 @@
 
 export const ONBOARDING_STEP_TITLES = ["Pick a model", "Microphone access", "Add a skill"] as const;
 
+/** The model step's view of Ollama: is it running, and is a download going on. */
+export interface OllamaSetup {
+  status: "checking" | "ok" | "unreachable";
+  onGetOllama: () => void;
+  onCheckAgain: () => void;
+  modelLabel: string;
+  modelSize: string;
+  pulling: boolean;
+  pullText: string;
+  pullPercent: number | null;
+  pullError: string;
+  onPull: () => void;
+}
+
 export interface OnboardingStepperProps {
   step: number;
   onStepChange: (step: number) => void;
   models: string[];
   modelId: string;
   onSelectModel: (id: string) => void;
+  ollama: OllamaSetup;
   micVerified: boolean;
   micError: string;
   onVerifyMic: () => void;
@@ -26,6 +41,7 @@ export default function OnboardingStepper(props: OnboardingStepperProps) {
     models,
     modelId,
     onSelectModel,
+    ollama,
     micVerified,
     micError,
     onVerifyMic,
@@ -56,20 +72,60 @@ export default function OnboardingStepper(props: OnboardingStepperProps) {
 
         {step === 0 && (
           <div className="settings-onboarding-step">
-            <p>Pick a local Ollama model to power intent resolution.</p>
-            <select aria-label="Onboarding model" value={modelId} onChange={(e) => onSelectModel(e.target.value)}>
-              <option value="">— select a model —</option>
-              {models.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
-            {models.length === 0 && (
-              <p className="settings-note">
-                No models found — run "ollama pull &lt;model&gt;", then reopen this step.
-              </p>
+            {ollama.status === "checking" && <p>Looking for Ollama on this computer…</p>}
+            {ollama.status === "unreachable" && (
+              <>
+                <p>
+                  JarvOS understands you with an AI model that runs on this computer, in Ollama, a
+                  free app. Ollama isn&apos;t running yet.
+                </p>
+                <ol className="settings-onboarding-list">
+                  <li>
+                    <button type="button" onClick={ollama.onGetOllama}>
+                      Get Ollama
+                    </button>{" "}
+                    opens the download page in your browser.
+                  </li>
+                  <li>Install Ollama and start it.</li>
+                  <li>
+                    JarvOS looks again every few seconds, or{" "}
+                    <button type="button" onClick={ollama.onCheckAgain}>
+                      Check again
+                    </button>
+                  </li>
+                </ol>
+              </>
             )}
+            {ollama.status === "ok" && models.length === 0 && (
+              <>
+                <p>Ollama is running. Download a model so JarvOS can understand you.</p>
+                <button type="button" onClick={ollama.onPull} disabled={ollama.pulling}>
+                  Download {ollama.modelLabel} ({ollama.modelSize})
+                </button>
+              </>
+            )}
+            {ollama.status === "ok" && models.length > 0 && (
+              <>
+                <p>Pick the local Ollama model JarvOS should use.</p>
+                <select aria-label="Onboarding model" value={modelId} onChange={(e) => onSelectModel(e.target.value)}>
+                  <option value="">— select a model —</option>
+                  {models.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
+            {ollama.pulling && (
+              <div role="status">
+                <div>{ollama.pullText}</div>
+                {ollama.pullPercent !== null && (
+                  <progress className="settings-onboarding-progress" max={100} value={ollama.pullPercent} />
+                )}
+              </div>
+            )}
+            {ollama.pullError && <div className="settings-error">{ollama.pullError}</div>}
           </div>
         )}
 
