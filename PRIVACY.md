@@ -44,17 +44,19 @@ JarvOS's Rust backend will make is to a **local** Ollama
 instance for LLM intent resolution. This is enforced in code, not just policy: every
 Ollama request (`ollama_get` / `ollama_post` in `src-tauri/src/main.rs`, `ollama_pull` in
 `src-tauri/src/pull.rs`) is routed
-through `ensure_local`, which rejects any base URL that doesn't start with
-`http://127.0.0.1`, `http://localhost`, or `http://[::1]` — the request is never sent
+through `ensure_local`, which rejects any base URL whose host isn't
+`127.0.0.1`, `localhost` or `[::1]` over `http://` — the request is never sent
 if the check fails.
 
 ```rust
 // src-tauri/src/main.rs
 fn ensure_local(base_url: &str) -> Result<(), String> {
-    let ok = ["http://127.0.0.1", "http://localhost", "http://[::1]"]
-        .iter()
-        .any(|p| base_url.starts_with(p));
-    if ok { Ok(()) } else { Err("JarvOS only talks to a local model (localhost).".into()) }
+    // The host the request goes to, not a prefix of the text:
+    // "http://localhost@example.com" starts like a local address but is example.com.
+    let local = reqwest::Url::parse(base_url).is_ok_and(|u| {
+        u.scheme() == "http" && matches!(u.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))
+    });
+    if local { Ok(()) } else { Err("JarvOS only talks to a local model (localhost).".into()) }
 }
 ```
 

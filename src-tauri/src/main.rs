@@ -205,10 +205,12 @@ fn reveal_log_folder(app: AppHandle) -> Result<(), String> {
 // ---------- Ollama proxy (localhost only — zero network egress) ----------
 
 fn ensure_local(base_url: &str) -> Result<(), String> {
-    let ok = ["http://127.0.0.1", "http://localhost", "http://[::1]"]
-        .iter()
-        .any(|p| base_url.starts_with(p));
-    if ok {
+    // The host the request goes to, not a prefix of the text:
+    // "http://localhost@example.com" starts like a local address but is example.com.
+    let local = reqwest::Url::parse(base_url).is_ok_and(|u| {
+        u.scheme() == "http" && matches!(u.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))
+    });
+    if local {
         Ok(())
     } else {
         Err("JarvOS only talks to a local model (localhost).".into())
@@ -783,5 +785,29 @@ mod hotkey_tests {
     #[test]
     fn passes_through_unrecognized_tokens_unchanged() {
         assert_eq!(normalize_hotkey("Ctrl+Weird"), "ctrl+Weird");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ensure_local;
+
+    #[test]
+    fn only_loopback_hosts_count_as_local() {
+        for ok in ["http://127.0.0.1:11434", "http://localhost:11434/", "http://[::1]:11434", "http://localhost"] {
+            assert!(ensure_local(ok).is_ok(), "{ok}");
+        }
+        for bad in [
+            "http://localhost@example.com",
+            "http://localhost:11434@example.com",
+            "http://127.0.0.1.example.com",
+            "http://localhost.example.com:11434",
+            "https://localhost:11434",
+            "ftp://127.0.0.1",
+            "localhost:11434",
+            "",
+        ] {
+            assert!(ensure_local(bad).is_err(), "{bad}");
+        }
     }
 }

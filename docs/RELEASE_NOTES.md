@@ -14,6 +14,7 @@ What changed in each version of JarvOS, newest first. Each download on the publi
 
 - Uninstalling JarvOS also removes its start at sign-in; updates keep it.
 - A skill alias with a comma in it is now split the same way when you import a skill pack as in the skill form.
+- Security improvements.
 
 ## 1.12.0 (2026-11-13)
 
