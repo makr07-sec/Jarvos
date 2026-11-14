@@ -51,8 +51,6 @@ if the check fails.
 ```rust
 // src-tauri/src/main.rs
 fn ensure_local(base_url: &str) -> Result<(), String> {
-    // The host the request goes to, not a prefix of the text:
-    // "http://localhost@example.com" starts like a local address but is example.com.
     let local = reqwest::Url::parse(base_url).is_ok_and(|u| {
         u.scheme() == "http" && matches!(u.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))
     });
