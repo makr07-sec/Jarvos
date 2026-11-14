@@ -1,3 +1,10 @@
+# [1.13.0](https://github.com/makr07-sec/Jarvos/compare/v1.12.0...v1.13.0) (2026-11-14)
+
+
+### Features
+
+* Ollama setup, German UI, macOS/Linux speech recognition ([#69](https://github.com/makr07-sec/Jarvos/issues/69)) ([9f0d20b](https://github.com/makr07-sec/Jarvos/commit/9f0d20b8f9393fcb52a2666c76eccdba44029b7c))
+
 # [1.12.0](https://github.com/makr07-sec/Jarvos/compare/v1.11.0...v1.12.0) (2026-11-13)
 
 
