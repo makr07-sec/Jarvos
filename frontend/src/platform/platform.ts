@@ -4,6 +4,7 @@
 
 import type { ActionType, ClaudeVia, Config, ConnectorCall, DispatchResult, NotesFound, Skill } from "../types";
 import { DEFAULT_CONFIG } from "../types";
+import { english, type Tr } from "../i18n/ui";
 import type { Update } from "@tauri-apps/plugin-updater";
 
 export const OLLAMA_BASE_URL: string =
@@ -262,7 +263,7 @@ export const OLLAMA_DOWNLOAD_URL = "https://ollama.com/download";
 
 /** The model the first-run guide offers to download: small enough for most
  *  computers, good enough for commands in English and German. */
-export const RECOMMENDED_MODEL = { name: "llama3.2", label: "Llama 3.2", size: "about 2 GB" } as const;
+export const RECOMMENDED_MODEL = { name: "llama3.2", label: "Llama 3.2", size: "about 2 GB", sizeDe: "etwa 2 GB" } as const;
 
 export interface PullProgress {
   status: string;
@@ -284,16 +285,44 @@ export async function ollamaPull(model: string, onProgress: (p: PullProgress) =>
 }
 
 /** "Downloading Llama 3.2: 37% (0.7 of 2.0 GB)" from Ollama's progress lines. */
-export function pullProgressText(label: string, p: PullProgress | null): string {
-  if (!p) return `Starting the download of ${label}…`;
+export function pullProgressText(label: string, p: PullProgress | null, tr: Tr = english): string {
+  if (!p) return tr(`Starting the download of ${label}…`, `Der Download von ${label} startet…`);
   if (p.total > 0 && p.completed > 0) {
     const gb = (n: number) => (n / 1e9).toFixed(1);
     const pct = Math.min(100, Math.floor((p.completed / p.total) * 100));
-    return `Downloading ${label}: ${pct}% (${gb(p.completed)} of ${gb(p.total)} GB)`;
+    return tr(
+      `Downloading ${label}: ${pct}% (${gb(p.completed)} of ${gb(p.total)} GB)`,
+      `${label} wird geladen: ${pct} % (${gb(p.completed)} von ${gb(p.total)} GB)`,
+    );
   }
-  if (p.status.startsWith("verifying")) return `Checking ${label}…`;
-  if (p.status.startsWith("writing") || p.status.startsWith("removing")) return `Finishing ${label}…`;
-  return `Downloading ${label}…`;
+  if (p.status.startsWith("verifying")) return tr(`Checking ${label}…`, `${label} wird geprüft…`);
+  if (p.status.startsWith("writing") || p.status.startsWith("removing")) {
+    return tr(`Finishing ${label}…`, `${label} wird fertig eingerichtet…`);
+  }
+  return tr(`Downloading ${label}…`, `${label} wird geladen…`);
+}
+
+/** The download's errors come from src-tauri/src/pull.rs in English; the
+ *  usual ones read in German when Settings is German. */
+export function pullErrorText(message: string, tr: Tr = english): string {
+  const known: [string, string][] = [
+    ["Ollama couldn't download the model: ", "Ollama konnte das Modell nicht laden: "],
+    ["The download stopped: ", "Der Download ist abgebrochen: "],
+    ["Ollama unreachable: ", "Ollama ist nicht erreichbar: "],
+  ];
+  for (const [en, de] of known) {
+    if (message.startsWith(en)) return tr(message, de + message.slice(en.length));
+  }
+  if (message === "The download ended before it finished. Try again.") {
+    return tr(message, "Der Download hat vor dem Ende aufgehört. Versuch es noch einmal.");
+  }
+  return message;
+}
+
+/** The tray menu's texts follow the language of JarvOS's windows (i18n/ui.ts). */
+export async function setTrayLanguage(lang: "en" | "de"): Promise<void> {
+  if (!isTauri()) return;
+  await invoke("set_tray_language", { lang });
 }
 
 // ---------- overlay / window control ----------

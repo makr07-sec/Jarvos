@@ -100,8 +100,11 @@ Settings → Audio & Voice → **Language**: *English*, *Deutsch*, or *English +
 JarvOS hears which of the two you speak and answers in the same language, for every command
 anew. It speaks German replies with a German Windows voice if one is installed (Windows
 Settings → Time & language → Speech → add voices); without one you still see them. Yes and no
-work in both languages ("ja", "klar", "nein", "lieber nicht"). The Settings window itself
-stays English.
+work in both languages ("ja", "klar", "nein", "lieber nicht").
+
+Settings, the first-start guide, the orb's labels and the tray menu follow the same setting: German
+for *Deutsch*, and for *English + Deutsch* when your system language is German; English otherwise.
+This guide and the license texts are in English.
 
 ### What you can ask
 

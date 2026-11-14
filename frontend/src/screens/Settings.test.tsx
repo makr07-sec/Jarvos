@@ -402,3 +402,26 @@ describe("Settings — skills: autonomy and ready-made skills", () => {
     expect(storedSkills()).toEqual([]);
   });
 });
+
+describe("Settings — language of the window", () => {
+  it("shows Settings and the first-start guide in German when the language is Deutsch", async () => {
+    vi.mocked(ollamaListModels).mockResolvedValueOnce([]);
+    window.localStorage.setItem("jarvos.config", JSON.stringify({ language: "de" }));
+    render(<Settings />);
+    expect(await screen.findByRole("heading", { level: 1, name: "JarvOS-Einstellungen" })).toBeDefined();
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Los geht's (1 von 3)")).toBeDefined();
+    expect(await within(dialog).findByRole("button", { name: "Llama 3.2 laden (etwa 2 GB)" })).toBeDefined();
+  });
+
+  it("switches to German as soon as Deutsch is picked", async () => {
+    window.localStorage.setItem("jarvos.config", JSON.stringify({ onboarding_completed: true }));
+    render(<Settings />);
+    await screen.findByRole("heading", { level: 1, name: /JarvOS Settings/ });
+    fireEvent.change(screen.getByLabelText("Language"), { target: { value: "de" } });
+    expect(await screen.findByRole("heading", { level: 1, name: "JarvOS-Einstellungen" })).toBeDefined();
+    expect(screen.getByText("Aktivierung")).toBeDefined();
+    expect(screen.getByLabelText("Sprache")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Skill hinzufügen" })).toBeDefined();
+  });
+});

@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import OnboardingStepper, { type OllamaSetup, type OnboardingStepperProps } from "./OnboardingStepper";
+import { translator } from "../i18n/ui";
 
 afterEach(() => cleanup());
 
@@ -147,5 +148,17 @@ describe("OnboardingStepper — completion gate", () => {
     render(<OnboardingStepper {...baseProps({ step: 1, micError: "Microphone access is blocked" })} />);
     expect(screen.getByText("Microphone access is blocked")).toBeDefined();
     expect(screen.getByRole("button", { name: "Test microphone" })).toHaveProperty("disabled", false);
+  });
+});
+
+describe("OnboardingStepper in German", () => {
+  it("shows the steps and the Ollama guide in German", () => {
+    const de = translator("de");
+    render(<OnboardingStepper {...baseProps({ tr: de, ollama: ollamaProps({ status: "unreachable" }) })} />);
+    expect(screen.getByText("Los geht's (1 von 3)")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Ollama holen" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Nochmals prüfen" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Weiter" })).toBeDefined();
+    expect(screen.getByText(/Modell wählen/)).toBeDefined();
   });
 });

@@ -51,6 +51,7 @@ import {
   setFileLogging,
   OLLAMA_DOWNLOAD_URL,
   ollamaPull,
+  pullErrorText,
   pullProgressText,
   type PullProgress,
   RECOMMENDED_MODEL,
@@ -68,11 +69,12 @@ import {
 } from "../audio/wakeword";
 import { sttEngine, sttEngineLabel, sttEngineReady } from "../audio/stt";
 import { version as APP_VERSION } from "../../package.json";
-import { startLang, voiceText } from "../i18n/voice";
+import { translator, uiLang, type Tr } from "../i18n/ui";
+import { voiceText } from "../i18n/voice";
 import type { DocId } from "../docs/docs";
 import { type Autonomy, emptyDraft, type SkillDraft, skillToDraft, toDraft, validateDraft } from "../skills/draft";
 import {
-  ACTION_LABEL,
+  actionLabel,
   BUILTIN_PACKS,
   MAX_PACK_CHARS,
   packAdded,
@@ -116,13 +118,15 @@ function buildDiagnostics(cfg: Config, wakeSupport: WakeWordPhraseStatus | null)
     wakeLine,
   ].join("\n");
 }
-const LANGUAGES = [
-  { id: "en", label: "English" },
-  { id: "de", label: "Deutsch" },
-  { id: "auto", label: "English + Deutsch (detected for each command)" },
-  { id: "fr", label: "Français (speech only, replies in English)" },
-  { id: "it", label: "Italiano (speech only, replies in English)" },
-];
+function languages(tr: Tr) {
+  return [
+    { id: "en", label: "English" },
+    { id: "de", label: "Deutsch" },
+    { id: "auto", label: tr("English + Deutsch (detected for each command)", "English + Deutsch (für jeden Befehl erkannt)") },
+    { id: "fr", label: tr("Français (speech only, replies in English)", "Français (nur Spracheingabe, Antworten auf Englisch)") },
+    { id: "it", label: tr("Italiano (speech only, replies in English)", "Italiano (nur Spracheingabe, Antworten auf Englisch)") },
+  ];
+}
 
 function hotkeyFromEvent(e: React.KeyboardEvent): string | null {
   const mods: string[] = [];
@@ -167,50 +171,56 @@ const REDUCED_MOTION_MODES: ReducedMotionOverride[] = ["auto", "on", "off"];
 /** Strict — a backup with an unknown shape is rejected outright rather than
  *  silently merged over defaults, so a corrupt/foreign file can't produce a
  *  half-valid config. */
-function validateBackupConfig(raw: unknown): Config | { error: string } {
+function validateBackupConfig(raw: unknown, tr: Tr): Config | { error: string } {
   if (typeof raw !== "object" || raw === null) {
-    return { error: "Backup is missing its config section." };
+    return { error: tr("Backup is missing its config section.", "Dem Backup fehlen die Einstellungen (config).") };
   }
   const r = raw as Record<string, unknown>;
+  const oneOf = (key: string, values: string[]) =>
+    tr(`config.${key} must be one of ${values.join(", ")}.`, `config.${key} muss eins von ${values.join(", ")} sein.`);
   for (const key of CONFIG_STRING_KEYS) {
-    if (typeof r[key] !== "string") return { error: `config.${key} must be a string.` };
+    if (typeof r[key] !== "string") return { error: tr(`config.${key} must be a string.`, `config.${key} muss ein Text sein.`) };
   }
   for (const key of CONFIG_BOOL_KEYS) {
-    if (typeof r[key] !== "boolean") return { error: `config.${key} must be a boolean.` };
+    if (typeof r[key] !== "boolean") {
+      return { error: tr(`config.${key} must be a boolean.`, `config.${key} muss true oder false sein.`) };
+    }
   }
   if (!ALLOWLIST_MODES.includes(r.allowlist_mode as AllowlistMode)) {
-    return { error: `config.allowlist_mode must be one of ${ALLOWLIST_MODES.join(", ")}.` };
+    return { error: oneOf("allowlist_mode", ALLOWLIST_MODES) };
   }
   if (!SCRIPT_POLICIES.includes(r.script_policy as ScriptPolicy)) {
-    return { error: `config.script_policy must be one of ${SCRIPT_POLICIES.join(", ")}.` };
+    return { error: oneOf("script_policy", SCRIPT_POLICIES) };
   }
   if (!REDUCED_MOTION_MODES.includes(r.reduced_motion_override as ReducedMotionOverride)) {
-    return { error: `config.reduced_motion_override must be one of ${REDUCED_MOTION_MODES.join(", ")}.` };
+    return { error: oneOf("reduced_motion_override", REDUCED_MOTION_MODES) };
   }
   if (r.rewrite_hotkey !== undefined && typeof r.rewrite_hotkey !== "string") {
-    return { error: "config.rewrite_hotkey must be a string." };
+    return { error: tr("config.rewrite_hotkey must be a string.", "config.rewrite_hotkey muss ein Text sein.") };
   }
   // Backups from before the rewrite hotkey existed simply leave it off; an
   // unknown Claude setting reads as off (normalizeConfig).
   return normalizeConfig({ ...DEFAULT_CONFIG, ...r });
 }
 
-function parseBackup(raw: unknown): Backup | { error: string } {
+function parseBackup(raw: unknown, tr: Tr): Backup | { error: string } {
   if (typeof raw !== "object" || raw === null) {
-    return { error: "That file isn't a JarvOS backup." };
+    return { error: tr("That file isn't a JarvOS backup.", "Diese Datei ist kein JarvOS-Backup.") };
   }
   const obj = raw as Record<string, unknown>;
-  const config = validateBackupConfig(obj.config);
+  const config = validateBackupConfig(obj.config, tr);
   if ("error" in config) return config;
   if (!Array.isArray(obj.skills)) {
-    return { error: "Backup is missing its skills list." };
+    return { error: tr("Backup is missing its skills list.", "Dem Backup fehlt die Liste der Skills.") };
   }
   const skills: Skill[] = [];
   for (let i = 0; i < obj.skills.length; i++) {
-    const draft = skillToDraft(obj.skills[i], i);
+    const draft = skillToDraft(obj.skills[i], i, tr);
     if ("error" in draft) return draft;
-    const { skill, error } = validateDraft(draft, skills);
-    if (error || !skill) return { error: `Skill "${draft.name}": ${error ?? "invalid."}` };
+    const { skill, error } = validateDraft(draft, skills, tr);
+    if (error || !skill) {
+      return { error: tr(`Skill "${draft.name}": ${error ?? "invalid."}`, `Skill „${draft.name}“: ${error ?? "ungültig."}`) };
+    }
     skills.push(skill);
   }
   return { config, skills };
@@ -235,6 +245,23 @@ async function saveJsonFile(text: string, filename: string): Promise<void> {
   URL.revokeObjectURL(url);
 }
 
+/** "“Pack” adds 2 skills. They ask before they run; …" above a pack's list. */
+function packPreviewText(plan: PackPlan, tr: Tr): string {
+  const n = plan.add.length;
+  const off = plan.switchedOff;
+  const en =
+    `“${plan.name}” adds ${n} ${n === 1 ? "skill" : "skills"}. They ask before they run` +
+    (off > 0 ? `; ${off} that ${off === 1 ? "opens an app or runs a script arrives" : "open apps or run scripts arrive"} switched off` : "") +
+    ".";
+  const de =
+    `„${plan.name}“ fügt ${n} ${n === 1 ? "Skill" : "Skills"} hinzu. Sie fragen, bevor sie laufen` +
+    (off > 0
+      ? `; ${off} ${off === 1 ? "Skill, der eine App öffnet oder ein Skript ausführt, kommt" : "Skills, die Apps öffnen oder Skripte ausführen, kommen"} ausgeschaltet an`
+      : "") +
+    ".";
+  return tr(en, de);
+}
+
 /** "A (reason); B (reason)" for the skills a pack left out. */
 function skippedText(plan: PackPlan): string {
   return plan.skipped
@@ -247,6 +274,9 @@ function skippedText(plan: PackPlan): string {
 
 export default function Settings() {
   const [cfg, setCfg] = useState<Config>(DEFAULT_CONFIG);
+  // This window's language follows Settings → Audio & Voice → Language (i18n/ui.ts).
+  const lang = uiLang(cfg.language);
+  const tr = translator(lang);
   const [skills, setSkills] = useState<Skill[]>([]);
   const [models, setModels] = useState<string[]>([]);
   const [modelError, setModelError] = useState("");
@@ -285,7 +315,8 @@ export default function Settings() {
     | { kind: "up-to-date" }
     | { kind: "available"; version: string; notes?: string }
     | { kind: "installing" }
-    | { kind: "error"; message: string }
+    // message "" = no reason given: the text is picked when shown, in the language of then.
+    | { kind: "error"; message: string; install?: boolean }
   >({ kind: "idle" });
   const [diagStatus, setDiagStatus] = useState("");
   const [ollamaStatus, setOllamaStatus] = useState<"checking" | "ok" | "unreachable">("checking");
@@ -375,16 +406,18 @@ export default function Settings() {
         setModels(m);
         setOllamaStatus("ok");
       })
-      .catch(() => {
-        setModelError(`Can't reach Ollama at ${OLLAMA_BASE_URL} — is it running? (ollama serve)`);
-        setOllamaStatus("unreachable");
-      });
+      .catch(() => setOllamaStatus("unreachable"));
   };
 
   const getOllama = async () => {
     setModelError("");
     const res = await dispatchAction("open_url", OLLAMA_DOWNLOAD_URL);
-    if (!res.ok) setModelError(`Couldn't open ${OLLAMA_DOWNLOAD_URL}: ${res.error ?? ""}`.trim());
+    if (!res.ok) {
+      const why = res.error ?? "";
+      setModelError(
+        tr(`Couldn't open ${OLLAMA_DOWNLOAD_URL}: ${why}`, `${OLLAMA_DOWNLOAD_URL} liess sich nicht öffnen: ${why}`).trim(),
+      );
+    }
   };
 
   const pullRecommendedModel = async () => {
@@ -401,7 +434,7 @@ export default function Settings() {
       if (pulled && !latest.model_id) await persist({ ...latest, model_id: pulled });
       setPull({ busy: false, progress: null, error: "" });
     } catch (e) {
-      setPull({ busy: false, progress: null, error: e instanceof Error ? e.message : String(e) });
+      setPull({ busy: false, progress: null, error: pullErrorText(e instanceof Error ? e.message : String(e), tr) });
     }
   };
 
@@ -438,7 +471,7 @@ export default function Settings() {
 
   const set = <K extends keyof Config>(key: K, value: Config[K]) => {
     if (key === "wake_word" && String(value).trim().length > 0 && String(value).trim().length < 3) {
-      setWakeError("Wake word must be at least 3 characters.");
+      setWakeError(tr("Wake word must be at least 3 characters.", "Das Weckwort braucht mindestens 3 Zeichen."));
       setCfg({ ...cfg, [key]: value });
       return;
     }
@@ -460,7 +493,7 @@ export default function Settings() {
       .then(() => void persist({ ...cfg, hotkey: combo }))
       .catch((err: unknown) => {
         // e.g. already bound by the system — reject, keep the old binding.
-        setHotkeyError(`Couldn't bind ${combo}: ${String(err)}`);
+        setHotkeyError(tr(`Couldn't bind ${combo}: ${String(err)}`, `${combo} liess sich nicht belegen: ${String(err)}`));
       });
   };
 
@@ -469,7 +502,12 @@ export default function Settings() {
     applyRewriteHotkey(combo)
       .then(() => void persist({ ...cfg, rewrite_hotkey: combo }))
       .catch((err: unknown) => {
-        setRewriteHotkeyError(`Couldn't bind ${combo || "the rewrite hotkey"}: ${String(err)}`);
+        setRewriteHotkeyError(
+          tr(
+            `Couldn't bind ${combo || "the rewrite hotkey"}: ${String(err)}`,
+            `${combo || "Das Tastenkürzel zum Umschreiben"} liess sich nicht belegen: ${String(err)}`,
+          ),
+        );
       });
   };
 
@@ -491,7 +529,7 @@ export default function Settings() {
       await inboxSetKey(inboxKeyInput);
       setInboxKeyInput("");
       setInboxKeySet(true);
-      setInboxMessage({ ok: true, text: "API key saved on this computer." });
+      setInboxMessage({ ok: true, text: tr("API key saved on this computer.", "API-Schlüssel auf diesem Computer gespeichert.") });
     } catch (e) {
       setInboxMessage({ ok: false, text: e instanceof Error ? e.message : String(e) });
     }
@@ -502,7 +540,7 @@ export default function Settings() {
     try {
       await inboxClearKey();
       setInboxKeySet(false);
-      setInboxMessage({ ok: true, text: "API key removed." });
+      setInboxMessage({ ok: true, text: tr("API key removed.", "API-Schlüssel entfernt.") });
     } catch (e) {
       setInboxMessage({ ok: false, text: e instanceof Error ? e.message : String(e) });
     }
@@ -514,7 +552,7 @@ export default function Settings() {
       await claudeSetKey(claudeKeyInput);
       setClaudeKeyInput("");
       setClaude(await claudeStatus());
-      setClaudeMessage({ ok: true, text: "API key saved on this computer." });
+      setClaudeMessage({ ok: true, text: tr("API key saved on this computer.", "API-Schlüssel auf diesem Computer gespeichert.") });
     } catch (e) {
       setClaudeMessage({ ok: false, text: e instanceof Error ? e.message : String(e) });
     }
@@ -525,7 +563,7 @@ export default function Settings() {
     try {
       await claudeClearKey();
       setClaude(await claudeStatus());
-      setClaudeMessage({ ok: true, text: "API key removed." });
+      setClaudeMessage({ ok: true, text: tr("API key removed.", "API-Schlüssel entfernt.") });
     } catch (e) {
       setClaudeMessage({ ok: false, text: e instanceof Error ? e.message : String(e) });
     }
@@ -549,7 +587,7 @@ export default function Settings() {
       await ownerUnlock(ownerCodeInput);
       setOwnerCodeInput("");
       setClaude(await claudeStatus());
-      setDevMessage({ ok: true, text: "Owner code accepted." });
+      setDevMessage({ ok: true, text: tr("Owner code accepted.", "Besitzercode angenommen.") });
     } catch (e) {
       setDevMessage({ ok: false, text: e instanceof Error ? e.message : String(e) });
     }
@@ -561,7 +599,7 @@ export default function Settings() {
       await ownerLock();
       setClaude(await claudeStatus());
       if (cfg.claude_via === "claude_code") await persist({ ...cfg, claude_via: "api_key" });
-      setDevMessage({ ok: true, text: "Owner code removed from this computer." });
+      setDevMessage({ ok: true, text: tr("Owner code removed from this computer.", "Besitzercode von diesem Computer entfernt.") });
     } catch (e) {
       setDevMessage({ ok: false, text: e instanceof Error ? e.message : String(e) });
     }
@@ -569,13 +607,19 @@ export default function Settings() {
 
   const saveConnector = async () => {
     setConnectorMessage(null);
-    const name = connectorDraft.name.trim() || cfg.connector_name || "my service";
+    const name = connectorDraft.name.trim() || cfg.connector_name || tr("my service", "mein Dienst");
     try {
       await connectorSet(connectorDraft.base, connectorDraft.key);
       await persist({ ...cfg, connector_name: name.slice(0, 40) });
       setConnector(await connectorStatus());
       setConnectorDraft({ name: "", base: "", key: "" });
-      setConnectorMessage({ ok: true, text: `Saved. Say "briefing" or "what's waiting for me" to try it.` });
+      setConnectorMessage({
+        ok: true,
+        text: tr(
+          `Saved. Say "briefing" or "what's waiting for me" to try it.`,
+          "Gespeichert. Sag zum Ausprobieren „Briefing“ oder „was gibt's Neues“.",
+        ),
+      });
     } catch (e) {
       setConnectorMessage({ ok: false, text: e instanceof Error ? e.message : String(e) });
     }
@@ -587,7 +631,7 @@ export default function Settings() {
       await connectorClear();
       await persist({ ...cfg, connector_name: "" });
       setConnector(await connectorStatus());
-      setConnectorMessage({ ok: true, text: "Connection removed from this computer." });
+      setConnectorMessage({ ok: true, text: tr("Connection removed from this computer.", "Verbindung von diesem Computer entfernt.") });
     } catch (e) {
       setConnectorMessage({ ok: false, text: e instanceof Error ? e.message : String(e) });
     }
@@ -612,20 +656,19 @@ export default function Settings() {
         }
       }, 50);
     } catch (e) {
-      setMicError(e instanceof Error ? e.message : "Mic test failed.");
+      setMicError(e instanceof Error ? e.message : tr("Mic test failed.", "Der Mikrofontest ist fehlgeschlagen."));
     }
   };
 
   const testVoice = () => {
-    const lang = startLang(cfg.language, navigator.language);
     speak(lang === "de" ? "Hallo – hier ist JarvOS." : "Hello — this is JarvOS.", cfg.tts_voice, voiceText(lang).locale);
   };
 
   const testWakeWord = () => {
     if (!wakeWordAvailable() || !wakeSupport?.supported || !wakeSupport.modelInstalled) return;
-    setWakeTest("listening… say the wake word");
+    setWakeTest(tr("listening… say the wake word", "ich höre zu… sag das Weckwort"));
     const listener = startWakeWordListener(cfg.wake_word, cfg.language, () => {
-      setWakeTest("✓ heard it");
+      setWakeTest(tr("✓ heard it", "✓ gehört"));
       setTimeout(() => setWakeTest(""), 2000);
     });
     setTimeout(() => {
@@ -637,9 +680,9 @@ export default function Settings() {
   const saveDraft = () => {
     if (!draft) return;
     const others = skills.filter((s) => s.id !== draft.id);
-    const { skill, error } = validateDraft(draft, others);
+    const { skill, error } = validateDraft(draft, others, tr);
     if (error || !skill) {
-      setDraftError(error ?? "Invalid skill.");
+      setDraftError(error ?? tr("Invalid skill.", "Ungültiger Skill."));
       return;
     }
     setDraftError("");
@@ -671,30 +714,41 @@ export default function Settings() {
   const addPlanned = async (plan: PackPlan, from: string) => {
     const count = plan.add.length;
     const added = count
-      ? `Added ${count} ${count === 1 ? "skill" : "skills"} from ${from}.`
-      : `Nothing added from ${from}.`;
+      ? tr(
+          `Added ${count} ${count === 1 ? "skill" : "skills"} from ${from}.`,
+          `${count} ${count === 1 ? "Skill" : "Skills"} aus ${from} hinzugefügt.`,
+        )
+      : tr(`Nothing added from ${from}.`, `Aus ${from} wurde nichts hinzugefügt.`);
+    const left = plan.skipped.length ? ` ${tr("Left out:", "Weggelassen:")} ${skippedText(plan)}.` : "";
     try {
       if (count) await persistSkills([...skills, ...plan.add]);
-      setPackMessage({ ok: true, text: plan.skipped.length ? `${added} Left out: ${skippedText(plan)}.` : added });
+      setPackMessage({ ok: true, text: added + left });
     } catch (e) {
-      setPackMessage({ ok: false, text: `Couldn't save the skills: ${String(e)}` });
+      setPackMessage({
+        ok: false,
+        text: tr(`Couldn't save the skills: ${String(e)}`, `Die Skills liessen sich nicht speichern: ${String(e)}`),
+      });
     }
   };
 
-  const addBuiltinPack = (pack: SkillPack) => void addPlanned(planBuiltinPack(pack, skills), pack.name);
+  const addBuiltinPack = (pack: SkillPack) =>
+    void addPlanned(planBuiltinPack(pack, skills, tr), tr(pack.name, pack.de.name));
 
   const exportSkills = async () => {
     setPackMessage(null);
     try {
       await saveJsonFile(packFileText(skills), `jarvos-skills-${new Date().toISOString().slice(0, 10)}.json`);
     } catch (e) {
-      setPackMessage({ ok: false, text: `Couldn't save the file: ${String(e)}` });
+      setPackMessage({
+        ok: false,
+        text: tr(`Couldn't save the file: ${String(e)}`, `Die Datei liess sich nicht speichern: ${String(e)}`),
+      });
     }
   };
 
   const loadPackText = (text: string) => {
     setPackMessage(null);
-    const plan = planPackFile(text, skills);
+    const plan = planPackFile(text, skills, tr);
     if ("error" in plan) {
       setPackPlan(null);
       setPackMessage({ ok: false, text: plan.error });
@@ -705,7 +759,10 @@ export default function Settings() {
 
   const packReadFailed = (e: unknown) => {
     setPackPlan(null);
-    setPackMessage({ ok: false, text: `Couldn't read that file: ${String(e)}` });
+    setPackMessage({
+      ok: false,
+      text: tr(`Couldn't read that file: ${String(e)}`, `Diese Datei liess sich nicht lesen: ${String(e)}`),
+    });
   };
 
   const importPack = async () => {
@@ -728,7 +785,10 @@ export default function Settings() {
     if (file.size > MAX_PACK_CHARS * 4) {
       // Not read at all: far beyond any pack (planPackFile checks the exact size of a smaller one).
       setPackPlan(null);
-      setPackMessage({ ok: false, text: "That file is too big for a skill pack." });
+      setPackMessage({
+        ok: false,
+        text: tr("That file is too big for a skill pack.", "Diese Datei ist zu gross für ein Skill-Paket."),
+      });
       return;
     }
     try {
@@ -741,19 +801,21 @@ export default function Settings() {
   const confirmPack = () => {
     if (!packPlan) return;
     // The skills may have changed since the preview: plan the same file again against them.
-    const plan = planPackFile(packPlan.text, skills);
+    const plan = planPackFile(packPlan.text, skills, tr);
     setPackPlan(null);
     if ("error" in plan) {
       setPackMessage({ ok: false, text: plan.error });
       return;
     }
-    void addPlanned(plan, `“${plan.name}”`);
+    void addPlanned(plan, tr(`“${plan.name}”`, `„${plan.name}“`));
   };
 
   const openIssues = async () => {
     setIssuesError("");
     const res = await dispatchAction("open_url", ISSUES_URL);
-    if (!res.ok) setIssuesError(res.error ?? "Couldn't open the issues page.");
+    if (!res.ok) {
+      setIssuesError(res.error ?? tr("Couldn't open the issues page.", "Die Seite für Fehlermeldungen liess sich nicht öffnen."));
+    }
   };
 
   const [openDoc, setOpenDoc] = useState<DocId | null>(null);
@@ -763,7 +825,7 @@ export default function Settings() {
   const openEula = async () => {
     setEulaError("");
     const res = await dispatchAction("open_url", EULA_URL);
-    if (!res.ok) setEulaError(res.error ?? "Couldn't open the EULA.");
+    if (!res.ok) setEulaError(res.error ?? tr("Couldn't open the EULA.", "Die EULA liess sich nicht öffnen."));
   };
 
   const checkUpdates = async () => {
@@ -776,7 +838,7 @@ export default function Settings() {
           : { kind: "up-to-date" },
       );
     } catch (e) {
-      setUpdateStatus({ kind: "error", message: e instanceof Error ? e.message : "Update check failed." });
+      setUpdateStatus({ kind: "error", message: e instanceof Error ? e.message : "" });
     }
   };
 
@@ -786,16 +848,16 @@ export default function Settings() {
       await installUpdate();
       // installUpdate() relaunches the app on success — nothing left to do here.
     } catch (e) {
-      setUpdateStatus({ kind: "error", message: e instanceof Error ? e.message : "Update install failed." });
+      setUpdateStatus({ kind: "error", message: e instanceof Error ? e.message : "", install: true });
     }
   };
 
   const copyDiagnostics = async () => {
     try {
       await navigator.clipboard.writeText(buildDiagnostics(cfg, wakeSupport));
-      setDiagStatus("Copied.");
+      setDiagStatus(tr("Copied.", "Kopiert."));
     } catch (e) {
-      setDiagStatus(e instanceof Error ? e.message : "Couldn't copy diagnostics.");
+      setDiagStatus(e instanceof Error ? e.message : tr("Couldn't copy diagnostics.", "Die Diagnose liess sich nicht kopieren."));
     }
     clearTimeout(diagTimer.current);
     diagTimer.current = setTimeout(() => setDiagStatus(""), 2000);
@@ -804,9 +866,11 @@ export default function Settings() {
   const clearAuditLogNow = async () => {
     try {
       await clearAuditLog();
-      setAuditLogStatus("Cleared.");
+      setAuditLogStatus(tr("Cleared.", "Geleert."));
     } catch (e) {
-      setAuditLogStatus(e instanceof Error ? e.message : "Couldn't clear the audit log.");
+      setAuditLogStatus(
+        e instanceof Error ? e.message : tr("Couldn't clear the audit log.", "Das Aktionsprotokoll liess sich nicht leeren."),
+      );
     }
     clearTimeout(auditLogTimer.current);
     auditLogTimer.current = setTimeout(() => setAuditLogStatus(""), 2000);
@@ -844,7 +908,7 @@ export default function Settings() {
     try {
       await revealLogFolder();
     } catch (e) {
-      setLogFolderError(e instanceof Error ? e.message : "Couldn't open the log folder.");
+      setLogFolderError(e instanceof Error ? e.message : tr("Couldn't open the log folder.", "Der Log-Ordner liess sich nicht öffnen."));
     }
   };
 
@@ -870,7 +934,7 @@ export default function Settings() {
     }
     // Off is the default: a reset doesn't leave JarvOS starting at every sign-in.
     if (autostartOn) setAutostartOn(await setAutostart(false).catch(() => autostartOn));
-    setResetStatus("Reset to defaults.");
+    setResetStatus(tr("Reset to defaults.", "Auf Standard zurückgesetzt."));
     clearTimeout(resetTimer.current);
     resetTimer.current = setTimeout(() => setResetStatus(""), 2000);
   };
@@ -896,10 +960,10 @@ export default function Settings() {
     try {
       parsed = JSON.parse(text);
     } catch {
-      setImportError("That file isn't valid JSON.");
+      setImportError(tr("That file isn't valid JSON.", "Diese Datei ist kein gültiges JSON."));
       return;
     }
-    const result = parseBackup(parsed);
+    const result = parseBackup(parsed, tr);
     if ("error" in result) {
       setImportError(result.error);
       return;
@@ -938,11 +1002,14 @@ export default function Settings() {
       await applyRewriteHotkey("").catch(() => undefined);
       await persist({ ...importFile.config, rewrite_hotkey: "" });
       setRewriteHotkeyError(
-        `The rewrite hotkey from the backup couldn't be bound and was turned off: ${String(err)}`,
+        tr(
+          `The rewrite hotkey from the backup couldn't be bound and was turned off: ${String(err)}`,
+          `Das Tastenkürzel zum Umschreiben aus dem Backup liess sich nicht belegen und ist jetzt aus: ${String(err)}`,
+        ),
       );
     }
     setImportFile(null);
-    setImportStatus("Imported.");
+    setImportStatus(tr("Imported.", "Importiert."));
     clearTimeout(importTimer.current);
     importTimer.current = setTimeout(() => setImportStatus(""), 2000);
   };
@@ -951,6 +1018,15 @@ export default function Settings() {
     cfg.mic_device_id !== "" && inputs.length > 0 && !inputs.some((d) => d.deviceId === cfg.mic_device_id);
 
   const showOnboarding = !cfg.onboarding_completed;
+  // Unreachable is shown from the status, so the text is in the language of now, not of the first check.
+  const modelErrorText =
+    modelError ||
+    (ollamaStatus === "unreachable"
+      ? tr(
+          `Can't reach Ollama at ${OLLAMA_BASE_URL} — is it running? (ollama serve)`,
+          `Ollama ist unter ${OLLAMA_BASE_URL} nicht erreichbar – läuft es? (ollama serve)`,
+        )
+      : "");
   const viaClaudeCode = cfg.dev_options && cfg.claude_via === "claude_code";
 
   // First-run guide: while Ollama isn't running yet, look again every 5 s, so starting it is enough.
@@ -976,7 +1052,7 @@ export default function Settings() {
       mon.stop();
       setOnboardingMicVerified(true);
     } catch (e) {
-      setOnboardingMicError(e instanceof Error ? e.message : "Mic test failed.");
+      setOnboardingMicError(e instanceof Error ? e.message : tr("Mic test failed.", "Der Mikrofontest ist fehlgeschlagen."));
     }
   };
 
@@ -994,66 +1070,97 @@ export default function Settings() {
 
   const diagnostics: { label: string; ok: boolean; hint: string }[] = [
     {
-      label: "Ollama reachable",
+      label: tr("Ollama reachable", "Ollama erreichbar"),
       ok: ollamaStatus === "ok",
-      hint: `Can't reach Ollama at ${OLLAMA_BASE_URL} — start it with "ollama serve".`,
+      hint: tr(
+        `Can't reach Ollama at ${OLLAMA_BASE_URL} — start it with "ollama serve".`,
+        `Ollama ist unter ${OLLAMA_BASE_URL} nicht erreichbar – starte es mit „ollama serve“.`,
+      ),
     },
     {
-      label: "Selected model installed",
+      label: tr("Selected model installed", "Gewähltes Modell installiert"),
       ok: cfg.model_id !== "" && models.includes(cfg.model_id),
       hint:
         cfg.model_id === ""
-          ? "No model selected — pick one in the Model section above."
+          ? tr("No model selected — pick one in the Model section above.", "Kein Modell gewählt – wähle oben unter Modell eines.")
           : ollamaStatus !== "ok"
-            ? "Can't verify while Ollama is unreachable."
-            : `"${cfg.model_id}" isn't pulled locally — run "ollama pull ${cfg.model_id}".`,
+            ? tr("Can't verify while Ollama is unreachable.", "Lässt sich nicht prüfen, solange Ollama nicht erreichbar ist.")
+            : tr(
+                `"${cfg.model_id}" isn't pulled locally — run "ollama pull ${cfg.model_id}".`,
+                `„${cfg.model_id}“ ist nicht lokal geladen – führe „ollama pull ${cfg.model_id}“ aus.`,
+              ),
     },
     {
-      label: "Microphone device present",
+      label: tr("Microphone device present", "Mikrofon vorhanden"),
       ok: inputs.length > 0,
-      hint: "No input device detected — plug in a microphone and click Refresh (check OS privacy settings if one is connected).",
+      hint: tr(
+        "No input device detected — plug in a microphone and click Refresh (check OS privacy settings if one is connected).",
+        "Kein Eingabegerät gefunden – schliesse ein Mikrofon an und klicke auf Aktualisieren (ist eines angeschlossen, prüfe die Datenschutzeinstellungen des Systems).",
+      ),
     },
     {
-      label: `Speech-to-text engine (${sttEngineLabel()})`,
+      label: tr(`Speech-to-text engine (${sttEngineLabel()})`, `Spracherkennung (${sttEngineLabel()})`),
       ok: sttEngine.available,
-      hint: "No on-device or browser speech recognizer available — a typed command field is used instead of voice input.",
+      hint: tr(
+        "No on-device or browser speech recognizer available — a typed command field is used instead of voice input.",
+        "Keine Spracherkennung auf dem Gerät oder im Browser – statt der Spracheingabe gibt es ein Feld zum Tippen.",
+      ),
     },
     {
-      label: "Wake word",
+      label: tr("Wake word", "Weckwort"),
       ok: wakeWordAvailable() && !!wakeSupport?.supported && !!wakeSupport.modelInstalled,
       hint: !wakeWordAvailable()
-        ? "The on-device wake-word engine only runs in the desktop app — use the global hotkey to summon JarvOS here."
+        ? tr(
+            "The on-device wake-word engine only runs in the desktop app — use the global hotkey to summon JarvOS here.",
+            "Die Weckwort-Erkennung läuft nur in der Desktop-App – rufe JarvOS hier mit dem globalen Tastenkürzel.",
+          )
         : !wakeSupport?.supported
-          ? `"${cfg.wake_word}" isn't a phrase this engine supports — pick one of: ${(wakeSupport?.candidates ?? []).join(", ")}.`
-          : `Model for "${cfg.wake_word}" isn't installed — see docs/WAKEWORD.md, then use the global hotkey meanwhile.`,
+          ? tr(
+              `"${cfg.wake_word}" isn't a phrase this engine supports — pick one of: ${(wakeSupport?.candidates ?? []).join(", ")}.`,
+              `„${cfg.wake_word}“ kennt diese Erkennung nicht – wähle eins von: ${(wakeSupport?.candidates ?? []).join(", ")}.`,
+            )
+          : tr(
+              `Model for "${cfg.wake_word}" isn't installed — see docs/WAKEWORD.md, then use the global hotkey meanwhile.`,
+              `Das Modell für „${cfg.wake_word}“ ist nicht installiert – siehe docs/WAKEWORD.md; nutze bis dahin das globale Tastenkürzel.`,
+            ),
     },
     {
-      label: `Text-to-speech (${ttsEngineLabel()})`,
+      label: tr(`Text-to-speech (${ttsEngineLabel()})`, `Sprachausgabe (${ttsEngineLabel()})`),
       ok: ttsEngineKind() !== "none",
       hint: !ttsAvailable()
-        ? "speechSynthesis isn't available in this webview — spoken replies are silently skipped."
-        : "No offline OS voice and no local Piper fallback installed — see docs/TTS.md, or spoken replies stay off.",
+        ? tr(
+            "speechSynthesis isn't available in this webview — spoken replies are silently skipped.",
+            "speechSynthesis gibt es in dieser Webview nicht – gesprochene Antworten fallen still weg.",
+          )
+        : tr(
+            "No offline OS voice and no local Piper fallback installed — see docs/TTS.md, or spoken replies stay off.",
+            "Keine Offline-Systemstimme und kein lokales Piper installiert – siehe docs/TTS.md, sonst bleiben gesprochene Antworten aus.",
+          ),
     },
     {
-      label: "Desktop runtime (Tauri)",
+      label: tr("Desktop runtime (Tauri)", "Desktop-App (Tauri)"),
       ok: isTauri(),
-      hint: "Running in the browser preview — OS actions (launch app, run script) need the desktop app; open URL still works here.",
+      hint: tr(
+        "Running in the browser preview — OS actions (launch app, run script) need the desktop app; open URL still works here.",
+        "Läuft in der Browser-Vorschau – Apps starten und Skripte brauchen die Desktop-App; Adressen öffnen geht auch hier.",
+      ),
     },
   ];
 
   return (
     <div className="settings-root">
-      <h1>JarvOS Settings</h1>
+      <h1>{tr("JarvOS Settings", "JarvOS-Einstellungen")}</h1>
       <div className="settings-sub">
-        Everything runs on this machine.{" "}
+        {tr("Everything runs on this machine.", "Alles läuft auf diesem Computer.")}{" "}
         <span className="settings-ok" role="status" aria-live="polite">
-          {saved ? "Saved." : ""}
+          {saved ? tr("Saved.", "Gespeichert.") : ""}
         </span>
       </div>
 
       {/* -------- First-run guided setup (spec: single stepper flow, gates on completion) -------- */}
       {showOnboarding && (
         <OnboardingStepper
+          tr={tr}
           step={onboardingStep}
           onStepChange={setOnboardingStep}
           models={models}
@@ -1064,11 +1171,12 @@ export default function Settings() {
             onGetOllama: () => void getOllama(),
             onCheckAgain: refreshModels,
             modelLabel: RECOMMENDED_MODEL.label,
-            modelSize: RECOMMENDED_MODEL.size,
+            modelSize: tr(RECOMMENDED_MODEL.size, RECOMMENDED_MODEL.sizeDe),
             pulling: pull.busy,
-            pullText: pullProgressText(RECOMMENDED_MODEL.label, pull.progress),
+            pullText: pullProgressText(RECOMMENDED_MODEL.label, pull.progress, tr),
             pullPercent,
-            pullError: pull.error,
+            // modelError: "Get Ollama" couldn't open the download page.
+            pullError: pull.error || modelError,
             onPull: () => void pullRecommendedModel(),
           }}
           micVerified={onboardingMicVerified}
@@ -1082,9 +1190,9 @@ export default function Settings() {
 
       {/* -------- Activation -------- */}
       <fieldset className="settings-section">
-        <legend>Activation</legend>
+        <legend>{tr("Activation", "Aktivierung")}</legend>
         <div className="settings-row">
-          <label htmlFor="wake-word">Wake word</label>
+          <label htmlFor="wake-word">{tr("Wake word", "Weckwort")}</label>
           <input
             id="wake-word"
             type="text"
@@ -1099,7 +1207,7 @@ export default function Settings() {
               !wakeWordAvailable() || !cfg.wake_word_enabled || !wakeSupport?.supported || !wakeSupport.modelInstalled
             }
           >
-            Test wake word
+            {tr("Test wake word", "Weckwort testen")}
           </button>
           {wakeTest && <span className="settings-ok">{wakeTest}</span>}
         </div>
@@ -1110,25 +1218,37 @@ export default function Settings() {
         )}
         {!wakeWordAvailable() && (
           <div id="wake-word-unavailable-note" className="settings-note">
-            The on-device wake-word engine runs only in the desktop app — this preview has no
-            equivalent; use the global hotkey to summon JarvOS here.
+            {tr(
+              "The on-device wake-word engine runs only in the desktop app — this preview has no equivalent; use the global hotkey to summon JarvOS here.",
+              "Die Weckwort-Erkennung läuft nur in der Desktop-App – diese Vorschau hat nichts Vergleichbares; rufe JarvOS hier mit dem globalen Tastenkürzel.",
+            )}
           </div>
         )}
         {wakeWordAvailable() && wakeSupport && !wakeSupport.supported && (
           <div id="wake-word-unsupported-note" className="settings-error">
-            The on-device engine recognizes a fixed set of trained phrases, not arbitrary text —
-            “{cfg.wake_word}” isn't one of them. Supported: {wakeSupport.candidates.join(", ")}.
-            Use one of those, or rely on the global hotkey.
+            {tr(
+              `The on-device engine recognizes a fixed set of trained phrases, not arbitrary text — “${cfg.wake_word}” isn't one of them. Supported: ${wakeSupport.candidates.join(", ")}. Use one of those, or rely on the global hotkey.`,
+              `Die Erkennung auf dem Gerät kennt nur eine feste Auswahl trainierter Wörter, keinen beliebigen Text – „${cfg.wake_word}“ gehört nicht dazu. Möglich: ${wakeSupport.candidates.join(", ")}. Nimm eins davon oder nutze das globale Tastenkürzel.`,
+            )}
           </div>
         )}
         {wakeWordAvailable() && wakeSupport?.supported && !wakeSupport.modelInstalled && (
           <div id="wake-word-uninstalled-note" className="settings-warn">
-            The model for “{cfg.wake_word}” isn't installed yet — see <code>docs/WAKEWORD.md</code>.
-            The global hotkey works in the meantime.
+            {lang === "de" ? (
+              <>
+                Das Modell für „{cfg.wake_word}“ ist noch nicht installiert – siehe <code>docs/WAKEWORD.md</code>.
+                Bis dahin geht das globale Tastenkürzel.
+              </>
+            ) : (
+              <>
+                The model for “{cfg.wake_word}” isn't installed yet — see <code>docs/WAKEWORD.md</code>.
+                The global hotkey works in the meantime.
+              </>
+            )}
           </div>
         )}
         <div className="settings-row">
-          <label htmlFor="wake-enabled">Wake word enabled</label>
+          <label htmlFor="wake-enabled">{tr("Wake word enabled", "Weckwort an")}</label>
           <input
             id="wake-enabled"
             type="checkbox"
@@ -1138,23 +1258,28 @@ export default function Settings() {
           />
         </div>
         <div id="wake-licence-note" className="settings-note">
-          The wake-word models are licensed for non-commercial use only (CC BY-NC-SA 4.0). For
-          commercial use, switch the wake word off and summon JarvOS with the global hotkey.
+          {tr(
+            "The wake-word models are licensed for non-commercial use only (CC BY-NC-SA 4.0). For commercial use, switch the wake word off and summon JarvOS with the global hotkey.",
+            "Die Weckwort-Modelle sind nur für nicht kommerzielle Nutzung lizenziert (CC BY-NC-SA 4.0). Für kommerzielle Nutzung schalte das Weckwort aus und rufe JarvOS mit dem globalen Tastenkürzel.",
+          )}
         </div>
         <div className="settings-row">
-          <label htmlFor="hotkey">Global hotkey</label>
+          <label htmlFor="hotkey">{tr("Global hotkey", "Globales Tastenkürzel")}</label>
           <input
             id="hotkey"
             type="text"
             readOnly
-            value={capturingHotkey ? "press a key combination…" : cfg.hotkey}
+            value={capturingHotkey ? tr("press a key combination…", "drück eine Tastenkombination…") : cfg.hotkey}
             onFocus={() => setCapturingHotkey(true)}
             onBlur={() => setCapturingHotkey(false)}
             onKeyDown={onHotkeyCapture}
             aria-describedby="hotkey-note hotkey-error"
           />
           <span id="hotkey-note" className="settings-note">
-            click, then press the new combination (needs a modifier)
+            {tr(
+              "click, then press the new combination (needs a modifier)",
+              "klicken, dann die neue Kombination drücken (mit Ctrl, Alt, Shift oder Win)",
+            )}
           </span>
         </div>
         {hotkeyError && (
@@ -1163,7 +1288,7 @@ export default function Settings() {
           </div>
         )}
         <div className="settings-row">
-          <label htmlFor="ptt">Push-to-talk (hold hotkey)</label>
+          <label htmlFor="ptt">{tr("Push-to-talk (hold hotkey)", "Push-to-Talk (Tastenkürzel halten)")}</label>
           <input
             id="ptt"
             type="checkbox"
@@ -1172,12 +1297,14 @@ export default function Settings() {
           />
         </div>
         <div className="settings-row">
-          <label htmlFor="rewrite-hotkey">Rewrite-selection hotkey</label>
+          <label htmlFor="rewrite-hotkey">{tr("Rewrite-selection hotkey", "Tastenkürzel: Auswahl umschreiben")}</label>
           <input
             id="rewrite-hotkey"
             type="text"
             readOnly
-            value={capturingRewrite ? "press a key combination…" : cfg.rewrite_hotkey || "off"}
+            value={
+              capturingRewrite ? tr("press a key combination…", "drück eine Tastenkombination…") : cfg.rewrite_hotkey || tr("off", "aus")
+            }
             onFocus={() => setCapturingRewrite(true)}
             onBlur={() => setCapturingRewrite(false)}
             onKeyDown={onRewriteHotkeyCapture}
@@ -1188,16 +1315,14 @@ export default function Settings() {
             onClick={() => bindRewriteHotkey("")}
             disabled={!cfg.rewrite_hotkey}
           >
-            Turn off
+            {tr("Turn off", "Ausschalten")}
           </button>
         </div>
         <div id="rewrite-hotkey-note" className="settings-note">
-          Off by default. Select text in any app, press this combination, and the local model
-          rewrites it in place; text and images on your clipboard are put back afterwards (other
-          formats, such as copied files, are not). JarvOS sends the text only to your local model. Do not
-          use it in a terminal: the copy step sends Ctrl+C, which stops the running program.
-          Stay in the same window until it finishes. On macOS, allow JarvOS under Privacy
-          &amp; Security, Accessibility.
+          {tr(
+            "Off by default. Select text in any app, press this combination, and the local model rewrites it in place; text and images on your clipboard are put back afterwards (other formats, such as copied files, are not). JarvOS sends the text only to your local model. Do not use it in a terminal: the copy step sends Ctrl+C, which stops the running program. Stay in the same window until it finishes. On macOS, allow JarvOS under Privacy & Security, Accessibility.",
+            "Standardmässig aus. Markiere Text in einer beliebigen App, drück diese Kombination, und das lokale Modell schreibt ihn an Ort und Stelle um; Text und Bilder in deiner Zwischenablage kommen danach zurück (andere Formate wie kopierte Dateien nicht). JarvOS schickt den Text nur an dein lokales Modell. Nicht in einem Terminal verwenden: Der Kopierschritt sendet Ctrl+C, und das stoppt das laufende Programm. Bleib im selben Fenster, bis es fertig ist. Unter macOS erlaube JarvOS unter Datenschutz & Sicherheit, Bedienungshilfen.",
+          )}
         </div>
         {rewriteHotkeyError && (
           <div id="rewrite-hotkey-error" className="settings-error">
@@ -1207,7 +1332,9 @@ export default function Settings() {
         {autostartOn !== null && (
           <>
             <div className="settings-row">
-              <label htmlFor="autostart">Start JarvOS when I sign in to Windows</label>
+              <label htmlFor="autostart">
+                {tr("Start JarvOS when I sign in to Windows", "JarvOS beim Anmelden bei Windows starten")}
+              </label>
               <input
                 id="autostart"
                 type="checkbox"
@@ -1218,9 +1345,10 @@ export default function Settings() {
               />
             </div>
             <div id="autostart-note" className="settings-note">
-              Off by default. When on, JarvOS starts in the tray as you sign in, without opening a
-              window, so the wake word and hotkey work right away. Only your Windows account is
-              affected; Task Manager → Startup apps can switch it off too.
+              {tr(
+                "Off by default. When on, JarvOS starts in the tray as you sign in, without opening a window, so the wake word and hotkey work right away. Only your Windows account is affected; Task Manager → Startup apps can switch it off too.",
+                "Standardmässig aus. Wenn an, startet JarvOS beim Anmelden im Infobereich, ohne ein Fenster zu öffnen, damit Weckwort und Tastenkürzel gleich funktionieren. Das betrifft nur dein Windows-Konto; im Task-Manager unter Autostart-Apps lässt es sich auch ausschalten.",
+              )}
             </div>
             {autostartError && <div className="settings-error">{autostartError}</div>}
           </>
@@ -1229,38 +1357,41 @@ export default function Settings() {
 
       {/* -------- SignalForge inbox -------- */}
       <fieldset className="settings-section">
-        <legend>SignalForge inbox</legend>
+        <legend>{tr("SignalForge inbox", "SignalForge-Inbox")}</legend>
         <div className="settings-note">
-          Say &quot;remember that ...&quot; or &quot;remind me to ...&quot; and JarvOS adds the
-          note to your SignalForge inbox. It goes online only once you give it a key (like Claude
-          below, and the update check). In SignalForge open Settings, then API Keys,
-          create a key and paste it here. The key stays on this computer in a file only you can
-          read; it is not part of settings backups.
+          {tr(
+            'Say "remember that ..." or "remind me to ..." and JarvOS adds the note to your SignalForge inbox. It goes online only once you give it a key (like Claude below, and the update check). In SignalForge open Settings, then API Keys, create a key and paste it here. The key stays on this computer in a file only you can read; it is not part of settings backups.',
+            "Sag „merk dir, dass …“ oder „erinnere mich, …“, und JarvOS legt die Notiz in deiner SignalForge-Inbox ab. Online geht es erst, wenn du einen Schlüssel einträgst (wie bei Claude unten und der Update-Suche). Öffne in SignalForge die Einstellungen, dann API Keys, erstelle einen Schlüssel und füge ihn hier ein. Der Schlüssel bleibt auf diesem Computer in einer Datei, die nur du lesen kannst; er gehört nicht zu den Backups der Einstellungen.",
+          )}
         </div>
         <div className="settings-row">
-          <label htmlFor="inbox-key">SignalForge API key</label>
+          <label htmlFor="inbox-key">{tr("SignalForge API key", "SignalForge-API-Schlüssel")}</label>
           <input
             id="inbox-key"
             type="password"
             autoComplete="off"
             spellCheck={false}
-            placeholder={inboxKeySet ? "a key is saved" : "sf_live_..."}
+            placeholder={inboxKeySet ? tr("a key is saved", "ein Schlüssel ist gespeichert") : "sf_live_..."}
             value={inboxKeyInput}
             onChange={(e) => setInboxKeyInput(e.target.value)}
             aria-describedby="inbox-status"
           />
           <button type="button" onClick={() => void saveInboxKey()} disabled={!inboxKeyInput.trim()}>
-            Save key
+            {tr("Save key", "Schlüssel speichern")}
           </button>
           <button type="button" onClick={() => void removeInboxKey()} disabled={!inboxKeySet}>
-            Remove key
+            {tr("Remove key", "Schlüssel entfernen")}
           </button>
         </div>
         <div id="inbox-status" className={inboxMessage && !inboxMessage.ok ? "settings-error" : "settings-note"}>
-          {inboxMessage ? inboxMessage.text : inboxKeySet ? "A key is saved." : "No key saved yet."}
+          {inboxMessage
+            ? inboxMessage.text
+            : inboxKeySet
+              ? tr("A key is saved.", "Ein Schlüssel ist gespeichert.")
+              : tr("No key saved yet.", "Noch kein Schlüssel gespeichert.")}
         </div>
         <div className="settings-row">
-          <label htmlFor="notes-search">Search and read out my notes</label>
+          <label htmlFor="notes-search">{tr("Search and read out my notes", "Meine Notizen durchsuchen und vorlesen")}</label>
           <input
             id="notes-search"
             type="checkbox"
@@ -1270,32 +1401,33 @@ export default function Settings() {
           />
         </div>
         <div id="notes-search-note" className="settings-note">
-          Off by default. When on, &quot;what do my notes say about ...&quot; sends the topic words to
-          SignalForge with the key above and reads the best matching notes aloud, so anyone nearby
-          hears them. Notes locked with a PIN are never read out or named.
+          {tr(
+            'Off by default. When on, "what do my notes say about ..." sends the topic words to SignalForge with the key above and reads the best matching notes aloud, so anyone nearby hears them. Notes locked with a PIN are never read out or named.',
+            "Standardmässig aus. Wenn an, schickt „was steht in meinen Notizen zu …“ die Themenwörter mit dem Schlüssel oben an SignalForge und liest die passendsten Notizen laut vor; wer in der Nähe ist, hört sie mit. Mit PIN gesperrte Notizen werden nie vorgelesen oder genannt.",
+          )}
         </div>
       </fieldset>
 
       {/* -------- Audio & Voice -------- */}
       <fieldset className="settings-section">
-        <legend>Audio &amp; Voice</legend>
+        <legend>{tr("Audio & Voice", "Audio & Stimme")}</legend>
         <div className="settings-row">
-          <label htmlFor="mic">Microphone</label>
+          <label htmlFor="mic">{tr("Microphone", "Mikrofon")}</label>
           <select
             id="mic"
             value={cfg.mic_device_id}
             onChange={(e) => set("mic_device_id", e.target.value)}
             aria-describedby="mic-missing-warn mic-error"
           >
-            <option value="">System default</option>
+            <option value="">{tr("System default", "Systemstandard")}</option>
             {inputs.map((d) => (
               <option key={d.deviceId} value={d.deviceId}>
-                {d.label || `Microphone ${d.deviceId.slice(0, 6)}`}
+                {d.label || `${tr("Microphone", "Mikrofon")} ${d.deviceId.slice(0, 6)}`}
               </option>
             ))}
           </select>
           <button type="button" onClick={() => void testMic()}>
-            Test mic
+            {tr("Test mic", "Mikrofon testen")}
           </button>
           {micLevel >= 0 && (
             <div className="settings-level-bar">
@@ -1305,7 +1437,10 @@ export default function Settings() {
         </div>
         {missingMic && (
           <div id="mic-missing-warn" className="settings-warn">
-            The saved microphone is unplugged — using the system default until it returns.
+            {tr(
+              "The saved microphone is unplugged — using the system default until it returns.",
+              "Das gespeicherte Mikrofon ist nicht angeschlossen – bis es zurück ist, gilt der Systemstandard.",
+            )}
           </div>
         )}
         {micError && (
@@ -1314,25 +1449,25 @@ export default function Settings() {
           </div>
         )}
         <div className="settings-row">
-          <label htmlFor="output">Output device</label>
+          <label htmlFor="output">{tr("Output device", "Ausgabegerät")}</label>
           <select id="output" value={cfg.output_device_id} onChange={(e) => set("output_device_id", e.target.value)}>
-            <option value="">System default</option>
+            <option value="">{tr("System default", "Systemstandard")}</option>
             {outputs.map((d) => (
               <option key={d.deviceId} value={d.deviceId}>
-                {d.label || `Output ${d.deviceId.slice(0, 6)}`}
+                {d.label || `${tr("Output", "Ausgabe")} ${d.deviceId.slice(0, 6)}`}
               </option>
             ))}
           </select>
         </div>
         <div className="settings-row">
-          <label htmlFor="language">Language</label>
+          <label htmlFor="language">{tr("Language", "Sprache")}</label>
           <select
             id="language"
             value={cfg.language}
             onChange={(e) => set("language", e.target.value)}
             aria-describedby="language-note"
           >
-            {LANGUAGES.map((l) => (
+            {languages(tr).map((l) => (
               <option key={l.id} value={l.id}>
                 {l.label}
               </option>
@@ -1341,13 +1476,22 @@ export default function Settings() {
           <span id="language-note" className="settings-note">
             {cfg.language === "auto"
               ? sttEngine.kind === "local"
-                ? "JarvOS hears whether you speak English or German and answers in the same language, with a German system voice when one is installed (without one, German replies are shown, not spoken)."
-                : "JarvOS answers in the language of each command. This speech recognizer can't tell the languages apart: it listens in your system language, and JarvOS guesses from the words."
-              : "The language JarvOS listens in and answers in. With English + Deutsch it detects the language of each command."}
+                ? tr(
+                    "JarvOS hears whether you speak English or German and answers in the same language, with a German system voice when one is installed (without one, German replies are shown, not spoken). Its windows follow your system language.",
+                    "JarvOS hört, ob du Englisch oder Deutsch sprichst, und antwortet in derselben Sprache, mit einer deutschen Systemstimme, wenn eine installiert ist (ohne sie werden deutsche Antworten angezeigt, nicht gesprochen). Die Fenster folgen deiner Systemsprache.",
+                  )
+                : tr(
+                    "JarvOS answers in the language of each command. This speech recognizer can't tell the languages apart: it listens in your system language, and JarvOS guesses from the words. Its windows follow your system language.",
+                    "JarvOS antwortet in der Sprache jedes Befehls. Diese Spracherkennung kann die Sprachen nicht unterscheiden: Sie hört in deiner Systemsprache, und JarvOS errät die Sprache aus den Wörtern. Die Fenster folgen deiner Systemsprache.",
+                  )
+              : tr(
+                  "The language JarvOS listens in, answers in and shows its windows in. With English + Deutsch it detects the language of each command.",
+                  "Die Sprache, in der JarvOS zuhört, antwortet und seine Fenster zeigt. Mit English + Deutsch erkennt es die Sprache jedes Befehls.",
+                )}
           </span>
         </div>
         <div className="settings-row">
-          <label htmlFor="tts-on">Spoken replies (TTS)</label>
+          <label htmlFor="tts-on">{tr("Spoken replies (TTS)", "Gesprochene Antworten (TTS)")}</label>
           <input
             id="tts-on"
             type="checkbox"
@@ -1356,9 +1500,9 @@ export default function Settings() {
           />
         </div>
         <div className="settings-row">
-          <label htmlFor="voice">Voice</label>
+          <label htmlFor="voice">{tr("Voice", "Stimme")}</label>
           <select id="voice" value={cfg.tts_voice} onChange={(e) => set("tts_voice", e.target.value)}>
-            <option value="">System default</option>
+            <option value="">{tr("System default", "Systemstandard")}</option>
             {voices.map((v) => (
               <option key={v} value={v}>
                 {v}
@@ -1370,81 +1514,94 @@ export default function Settings() {
             onClick={testVoice}
             disabled={ttsEngineKind() === "none" || !cfg.tts_enabled}
           >
-            Test voice
+            {tr("Test voice", "Stimme testen")}
           </button>
         </div>
         {ttsAvailable() && !hasOfflineVoice() && ttsEngineKind() === "local" && (
           <p className="settings-note">
-            No offline OS voice is installed — using the bundled Piper fallback instead.
-            JarvOS never uses a cloud voice.
+            {tr(
+              "No offline OS voice is installed — using the bundled Piper fallback instead. JarvOS never uses a cloud voice.",
+              "Keine Offline-Systemstimme installiert – JarvOS nimmt stattdessen das mitgelieferte Piper. JarvOS nutzt nie eine Cloud-Stimme.",
+            )}
           </p>
         )}
         {ttsAvailable() && !hasOfflineVoice() && ttsEngineKind() === "none" && (
           <p className="settings-note">
-            No offline voice is installed — spoken replies are disabled. JarvOS never
-            uses a cloud voice; install a Windows voice pack (Settings → Time &amp; Language
-            → Speech) to enable TTS, or see docs/TTS.md for the optional local fallback.
+            {tr(
+              "No offline voice is installed — spoken replies are disabled. JarvOS never uses a cloud voice; install a Windows voice pack (Settings → Time & Language → Speech) to enable TTS, or see docs/TTS.md for the optional local fallback.",
+              "Keine Offline-Stimme installiert – gesprochene Antworten sind aus. JarvOS nutzt nie eine Cloud-Stimme; installiere ein Windows-Sprachpaket (Einstellungen → Zeit und Sprache → Sprache), oder siehe docs/TTS.md für die optionale lokale Alternative.",
+            )}
           </p>
         )}
       </fieldset>
 
       {/* -------- Model -------- */}
       <fieldset className="settings-section">
-        <legend>Model</legend>
+        <legend>{tr("Model", "Modell")}</legend>
         <div className="settings-row">
-          <label htmlFor="model">Local model (Ollama)</label>
+          <label htmlFor="model">{tr("Local model (Ollama)", "Lokales Modell (Ollama)")}</label>
           <select
             id="model"
             value={cfg.model_id}
             onChange={(e) => set("model_id", e.target.value)}
             aria-describedby="model-error model-not-installed model-note"
           >
-            <option value="">— select a model —</option>
+            <option value="">{tr("— select a model —", "— Modell wählen —")}</option>
             {models.map((m) => (
               <option key={m} value={m}>
                 {m}
               </option>
             ))}
             {cfg.model_id && !models.includes(cfg.model_id) && (
-              <option value={cfg.model_id}>{cfg.model_id} (not installed)</option>
+              <option value={cfg.model_id}>
+                {cfg.model_id} {tr("(not installed)", "(nicht installiert)")}
+              </option>
             )}
           </select>
           <button type="button" onClick={refreshModels}>
-            Refresh
+            {tr("Refresh", "Aktualisieren")}
           </button>
         </div>
-        {modelError && (
+        {modelErrorText && (
           <div id="model-error" className="settings-error">
-            {modelError}
+            {modelErrorText}
           </div>
         )}
-        {!modelError && cfg.model_id && !models.includes(cfg.model_id) && (
+        {!modelErrorText && cfg.model_id && !models.includes(cfg.model_id) && (
           <div id="model-not-installed" className="settings-error">
-            “{cfg.model_id}” isn't present locally — pull it first (ollama pull {cfg.model_id}).
+            {tr(
+              `“${cfg.model_id}” isn't present locally — pull it first (ollama pull ${cfg.model_id}).`,
+              `„${cfg.model_id}“ ist nicht lokal vorhanden – lade es zuerst (ollama pull ${cfg.model_id}).`,
+            )}
           </div>
         )}
         {!showOnboarding && (ollamaStatus === "unreachable" || (ollamaStatus === "ok" && models.length === 0)) && (
           <div className="settings-row">
             {ollamaStatus === "unreachable" ? (
               <button type="button" onClick={() => void getOllama()}>
-                Get Ollama
+                {tr("Get Ollama", "Ollama holen")}
               </button>
             ) : (
               <button type="button" onClick={() => void pullRecommendedModel()} disabled={pull.busy}>
-                Download {RECOMMENDED_MODEL.label} ({RECOMMENDED_MODEL.size})
+                {tr(
+                  `Download ${RECOMMENDED_MODEL.label} (${RECOMMENDED_MODEL.size})`,
+                  `${RECOMMENDED_MODEL.label} laden (${RECOMMENDED_MODEL.sizeDe})`,
+                )}
               </button>
             )}
           </div>
         )}
         {pull.busy && !showOnboarding && (
           <div className="settings-note" role="status">
-            {pullProgressText(RECOMMENDED_MODEL.label, pull.progress)}
+            {pullProgressText(RECOMMENDED_MODEL.label, pull.progress, tr)}
           </div>
         )}
         {pull.error && !showOnboarding && <div className="settings-error">{pull.error}</div>}
         <div id="model-note" className="settings-note">
-          Intent resolution runs against your local Ollama instance ({OLLAMA_BASE_URL}) using
-          structured output. Nothing leaves this machine unless you switch on Claude below.
+          {tr(
+            `Intent resolution runs against your local Ollama instance (${OLLAMA_BASE_URL}) using structured output. Nothing leaves this machine unless you switch on Claude below.`,
+            `JarvOS versteht deine Befehle mit deinem lokalen Ollama (${OLLAMA_BASE_URL}). Nichts verlässt diesen Computer, ausser du schaltest unten Claude ein.`,
+          )}
         </div>
       </fieldset>
 
@@ -1452,54 +1609,60 @@ export default function Settings() {
       <fieldset className="settings-section">
         <legend>Claude</legend>
         <div className="settings-note">
-          Optional. Claude can take requests the local model can&apos;t handle and answer questions
-          (&quot;how far away is the moon?&quot;). It never runs anything itself: every action still goes
-          through your skills and the permission rules below. While Claude is on, what you said
-          and your skill list go to Anthropic, and Anthropic bills your own API key for it.
+          {tr(
+            'Optional. Claude can take requests the local model can\'t handle and answer questions ("how far away is the moon?"). It never runs anything itself: every action still goes through your skills and the permission rules below. While Claude is on, what you said and your skill list go to Anthropic, and Anthropic bills your own API key for it.',
+            "Optional. Claude kann Anfragen übernehmen, mit denen das lokale Modell nicht klarkommt, und Fragen beantworten („wie weit ist der Mond weg?“). Claude führt nie selbst etwas aus: Jede Aktion läuft weiter über deine Skills und die Berechtigungen unten. Solange Claude an ist, gehen das Gesagte und deine Skill-Liste an Anthropic, und Anthropic rechnet über deinen eigenen API-Schlüssel ab.",
+          )}
         </div>
         <div className="settings-row">
-          <label htmlFor="claude-mode">Use Claude</label>
+          <label htmlFor="claude-mode">{tr("Use Claude", "Claude nutzen")}</label>
           <select
             id="claude-mode"
             value={cfg.claude_mode}
             onChange={(e) => set("claude_mode", e.target.value as ClaudeMode)}
             aria-describedby="claude-mode-note"
           >
-            <option value="off">Off</option>
-            <option value="fallback">When the local model can&apos;t help</option>
-            <option value="always">For every request</option>
+            <option value="off">{tr("Off", "Aus")}</option>
+            <option value="fallback">{tr("When the local model can't help", "Wenn das lokale Modell nicht weiterkommt")}</option>
+            <option value="always">{tr("For every request", "Für jede Anfrage")}</option>
           </select>
         </div>
         <div id="claude-mode-note" className="settings-note">
-          {cfg.claude_mode === "off" && "Off: everything stays on this computer."}
+          {cfg.claude_mode === "off" && tr("Off: everything stays on this computer.", "Aus: Alles bleibt auf diesem Computer.")}
           {cfg.claude_mode === "fallback" &&
-            "The local model goes first. Claude gets the request only when the local model finds no match, has to ask back, or isn't running."}
-          {cfg.claude_mode === "always" && "Claude handles every request. The local model isn't needed."}
+            tr(
+              "The local model goes first. Claude gets the request only when the local model finds no match, has to ask back, or isn't running.",
+              "Das lokale Modell kommt zuerst. Claude bekommt die Anfrage nur, wenn das lokale Modell nichts Passendes findet, nachfragen müsste oder nicht läuft.",
+            )}
+          {cfg.claude_mode === "always" &&
+            tr("Claude handles every request. The local model isn't needed.", "Claude übernimmt jede Anfrage. Das lokale Modell braucht es nicht.")}
         </div>
         {viaClaudeCode ? (
           <div className="settings-note">
-            Claude runs through Claude Code on this computer, signed in to your own Claude
-            account. No API key is used.
+            {tr(
+              "Claude runs through Claude Code on this computer, signed in to your own Claude account. No API key is used.",
+              "Claude läuft über Claude Code auf diesem Computer, angemeldet mit deinem eigenen Claude-Konto. Es wird kein API-Schlüssel verwendet.",
+            )}
           </div>
         ) : (
           <>
             <div className="settings-row">
-              <label htmlFor="claude-key">Anthropic API key</label>
+              <label htmlFor="claude-key">{tr("Anthropic API key", "Anthropic-API-Schlüssel")}</label>
               <input
                 id="claude-key"
                 type="password"
                 autoComplete="off"
                 spellCheck={false}
-                placeholder={claude.key_set ? "a key is saved" : "sk-ant-..."}
+                placeholder={claude.key_set ? tr("a key is saved", "ein Schlüssel ist gespeichert") : "sk-ant-..."}
                 value={claudeKeyInput}
                 onChange={(e) => setClaudeKeyInput(e.target.value)}
                 aria-describedby="claude-key-status"
               />
               <button type="button" onClick={() => void saveClaudeKey()} disabled={!claudeKeyInput.trim()}>
-                Save Anthropic key
+                {tr("Save Anthropic key", "Anthropic-Schlüssel speichern")}
               </button>
               <button type="button" onClick={() => void removeClaudeKey()} disabled={!claude.key_set}>
-                Remove Anthropic key
+                {tr("Remove Anthropic key", "Anthropic-Schlüssel entfernen")}
               </button>
             </div>
             <div
@@ -1513,29 +1676,34 @@ export default function Settings() {
               {claudeMessage
                 ? claudeMessage.text
                 : claude.key_set
-                  ? "A key is saved."
+                  ? tr("A key is saved.", "Ein Schlüssel ist gespeichert.")
                   : cfg.claude_mode !== "off"
-                    ? "Claude is on, but no Anthropic key is saved yet, so requests for Claude will fail."
-                    : "No Anthropic key saved yet."}
+                    ? tr(
+                        "Claude is on, but no Anthropic key is saved yet, so requests for Claude will fail.",
+                        "Claude ist an, aber es ist noch kein Anthropic-Schlüssel gespeichert; Anfragen an Claude schlagen deshalb fehl.",
+                      )
+                    : tr("No Anthropic key saved yet.", "Noch kein Anthropic-Schlüssel gespeichert.")}
             </div>
             <div className="settings-note">
-              Create a key in the Anthropic Console under API keys. It stays on this computer in a
-              file only you can read; it is not part of settings backups.
+              {tr(
+                "Create a key in the Anthropic Console under API keys. It stays on this computer in a file only you can read; it is not part of settings backups.",
+                "Erstelle einen Schlüssel in der Anthropic Console unter API keys. Er bleibt auf diesem Computer in einer Datei, die nur du lesen kannst; er gehört nicht zu den Backups der Einstellungen.",
+              )}
             </div>
           </>
         )}
         {cfg.dev_options && (
           <div className="settings-row">
-            <label htmlFor="claude-via">Connect through</label>
+            <label htmlFor="claude-via">{tr("Connect through", "Verbinden über")}</label>
             <select
               id="claude-via"
               value={cfg.claude_via}
               onChange={(e) => set("claude_via", e.target.value as ClaudeVia)}
               aria-describedby="claude-via-note"
             >
-              <option value="api_key">My Anthropic API key</option>
+              <option value="api_key">{tr("My Anthropic API key", "Mein Anthropic-API-Schlüssel")}</option>
               <option value="claude_code" disabled={!claude.owner}>
-                Claude Code on this computer (owner only)
+                {tr("Claude Code on this computer (owner only)", "Claude Code auf diesem Computer (nur Besitzer)")}
               </option>
             </select>
           </div>
@@ -1543,54 +1711,66 @@ export default function Settings() {
         {cfg.dev_options && (
           <div id="claude-via-note" className="settings-note">
             {claude.owner
-              ? "Claude Code uses the owner's own Claude sign-in on this computer."
-              : "The Claude Code option needs the owner code under Developer options."}
+              ? tr(
+                  "Claude Code uses the owner's own Claude sign-in on this computer.",
+                  "Claude Code nutzt die eigene Claude-Anmeldung des Besitzers auf diesem Computer.",
+                )
+              : tr(
+                  "The Claude Code option needs the owner code under Developer options.",
+                  "Für Claude Code braucht es den Besitzercode unter Entwickleroptionen.",
+                )}
           </div>
         )}
       </fieldset>
 
       {/* -------- Permissions & Safety -------- */}
       <fieldset className="settings-section">
-        <legend>Permissions &amp; Safety</legend>
+        <legend>{tr("Permissions & Safety", "Berechtigungen & Sicherheit")}</legend>
         <div className="settings-row">
-          <label htmlFor="allowlist">Allowlist mode</label>
+          <label htmlFor="allowlist">{tr("Allowlist mode", "Freigabemodus")}</label>
           <select
             id="allowlist"
             value={cfg.allowlist_mode}
             onChange={(e) => set("allowlist_mode", e.target.value as Config["allowlist_mode"])}
             aria-describedby="allowlist-warn"
           >
-            <option value="strict">strict — only registered skills run</option>
-            <option value="prompt">prompt — unknown actions ask first</option>
+            <option value="strict">{tr("strict — only registered skills run", "strict – nur eingetragene Skills laufen")}</option>
+            <option value="prompt">{tr("prompt — unknown actions ask first", "prompt – Unbekanntes fragt zuerst nach")}</option>
           </select>
         </div>
         {cfg.allowlist_mode === "prompt" && (
           <div id="allowlist-warn" className="settings-warn">
-            Prompt mode lets unregistered apps and URLs run after a voice confirmation. Keep strict
-            if in doubt.
+            {tr(
+              "Prompt mode lets unregistered apps and URLs run after a voice confirmation. Keep strict if in doubt.",
+              "Im Modus prompt laufen nicht eingetragene Apps und Adressen nach einer Bestätigung per Stimme. Im Zweifel bleib bei strict.",
+            )}
           </div>
         )}
         <div className="settings-row">
-          <label htmlFor="script-policy">Script policy</label>
+          <label htmlFor="script-policy">{tr("Script policy", "Skript-Regel")}</label>
           <select
             id="script-policy"
             value={cfg.script_policy}
             onChange={(e) => set("script_policy", e.target.value as Config["script_policy"])}
             aria-describedby="script-policy-warn"
           >
-            <option value="registered_only">registered only — no free-form shell from voice</option>
-            <option value="prompt">prompt — unknown scripts confirm first</option>
-            <option value="off">off — scripts disabled</option>
+            <option value="registered_only">
+              {tr("registered only — no free-form shell from voice", "registered only – keine freien Shell-Befehle per Stimme")}
+            </option>
+            <option value="prompt">{tr("prompt — unknown scripts confirm first", "prompt – unbekannte Skripte fragen zuerst nach")}</option>
+            <option value="off">{tr("off — scripts disabled", "off – Skripte ausgeschaltet")}</option>
           </select>
         </div>
         {cfg.script_policy === "prompt" && (
           <div id="script-policy-warn" className="settings-warn">
-            Unregistered scripts spoken aloud will run after a voice “yes”. This is the highest-risk
-            surface — registered_only is the safe default.
+            {tr(
+              "Unregistered scripts spoken aloud will run after a voice “yes”. This is the highest-risk surface — registered_only is the safe default.",
+              "Nicht eingetragene, laut gesagte Skripte laufen nach einem „Ja“. Das ist das grösste Risiko – registered_only ist die sichere Standardeinstellung.",
+            )}
           </div>
         )}
         <div className="settings-row">
-          <label htmlFor="audit-log">Local audit log</label>
+          <label htmlFor="audit-log">{tr("Local audit log", "Lokales Aktionsprotokoll")}</label>
           <input
             id="audit-log"
             type="checkbox"
@@ -1599,14 +1779,24 @@ export default function Settings() {
             aria-describedby="audit-log-note"
           />
           <button type="button" onClick={() => void clearAuditLogNow()} disabled={!isTauri()}>
-            Clear log
+            {tr("Clear log", "Protokoll leeren")}
           </button>
           {auditLogStatus && <span className="settings-ok">{auditLogStatus}</span>}
         </div>
         <div id="audit-log-note" className="settings-note">
-          Off by default (spec §11 no-history promise). When on, every executed action
-          (timestamp, skill, action type, target, outcome) is appended to a local, rotating{" "}
-          <code>audit.log</code> in the app data folder — never sent anywhere.
+          {lang === "de" ? (
+            <>
+              Standardmässig aus (JarvOS führt keinen Verlauf). Wenn an, wird jede ausgeführte Aktion
+              (Zeit, Skill, Aktionstyp, Ziel, Ergebnis) an ein lokales, rotierendes <code>audit.log</code>{" "}
+              im App-Datenordner angehängt – nie irgendwohin gesendet.
+            </>
+          ) : (
+            <>
+              Off by default (spec §11 no-history promise). When on, every executed action
+              (timestamp, skill, action type, target, outcome) is appended to a local, rotating{" "}
+              <code>audit.log</code> in the app data folder — never sent anywhere.
+            </>
+          )}
         </div>
       </fieldset>
 
@@ -1615,10 +1805,13 @@ export default function Settings() {
         <legend>Skills</legend>
         <div className="settings-row">
           <span className="settings-note">
-            Field reference, parameter and target rules, aliases, confirmation and worked examples:
+            {tr(
+              "Field reference, parameter and target rules, aliases, confirmation and worked examples:",
+              "Felder, Regeln für Parameter und Ziele, Aliasse, Bestätigung und Beispiele (auf Englisch):",
+            )}
           </span>
           <button type="button" onClick={() => setOpenDoc("skills")}>
-            Skill reference
+            {tr("Skill reference", "Skill-Referenz")}
           </button>
         </div>
         <div className="settings-skill-list">
@@ -1629,15 +1822,15 @@ export default function Settings() {
               <span className="target" title={s.target}>
                 {s.target}
               </span>
-              {s.requires_confirmation && <span className="settings-warn">asks first</span>}
-              {!s.requires_confirmation && s.quiet && <span className="settings-note">quiet</span>}
+              {s.requires_confirmation && <span className="settings-warn">{tr("asks first", "fragt zuerst")}</span>}
+              {!s.requires_confirmation && s.quiet && <span className="settings-note">{tr("quiet", "leise")}</span>}
               <button
                 type="button"
                 onClick={() =>
                   void persistSkills(skills.map((x) => (x.id === s.id ? { ...x, enabled: !x.enabled } : x)))
                 }
               >
-                {s.enabled ? "Disable" : "Enable"}
+                {s.enabled ? tr("Disable", "Ausschalten") : tr("Enable", "Einschalten")}
               </button>
               <button
                 type="button"
@@ -1646,55 +1839,65 @@ export default function Settings() {
                   setDraftError("");
                 }}
               >
-                Edit
+                {tr("Edit", "Bearbeiten")}
               </button>
               <button
                 type="button"
                 className="danger"
                 onClick={() => void persistSkills(skills.filter((x) => x.id !== s.id))}
               >
-                Remove
+                {tr("Remove", "Entfernen")}
               </button>
             </div>
           ))}
           {skills.length === 0 && (
-            <div className="settings-note">No skills yet — add one so JarvOS has something to do.</div>
+            <div className="settings-note">
+              {tr(
+                "No skills yet — add one so JarvOS has something to do.",
+                "Noch keine Skills – füge einen hinzu, damit JarvOS etwas zu tun hat.",
+              )}
+            </div>
           )}
         </div>
         {missingReadyMade.length > 0 && (
           <div className="settings-row">
             <span className="settings-note">
-              Ready-made: {missingReadyMade.map((r) => r.name).join(", ")}.
+              {tr("Ready-made:", "Fertig dabei:")} {missingReadyMade.map((r) => r.name).join(", ")}.
             </span>
             <button type="button" onClick={addReadyMade}>
-              Add ready-made skills
+              {tr("Add ready-made skills", "Fertige Skills hinzufügen")}
             </button>
           </div>
         )}
 
-        <h3 className="settings-subhead">Skill packs</h3>
+        <h3 className="settings-subhead">{tr("Skill packs", "Skill-Pakete")}</h3>
         <div className="settings-note">
-          Ready-made sets of skills. A skill whose name or alias you already use is left out.
+          {tr(
+            "Ready-made sets of skills. A skill whose name or alias you already use is left out.",
+            "Fertige Sets von Skills. Ein Skill, dessen Name oder Alias du schon nutzt, wird weggelassen.",
+          )}
         </div>
         {BUILTIN_PACKS.filter((pack) => !pack.windowsOnly || /win/i.test(osLabel())).map((pack) => {
           const added = packAdded(pack, skills);
+          const packName = tr(pack.name, pack.de.name);
           return (
             <div className="settings-row" key={pack.id}>
               <span className="settings-pack-name">
-                <strong>{pack.name}</strong> — {pack.description}: {pack.skills.map((p) => p.name).join(", ")}.
+                <strong>{packName}</strong> — {tr(pack.description, pack.de.description)}:{" "}
+                {pack.skills.map((p) => p.name).join(", ")}.
               </span>
               <button type="button" onClick={() => addBuiltinPack(pack)} disabled={added}>
-                {added ? `${pack.name} added` : `Add ${pack.name}`}
+                {added ? tr(`${packName} added`, `${packName} hinzugefügt`) : tr(`Add ${packName}`, `${packName} hinzufügen`)}
               </button>
             </div>
           );
         })}
         <div className="settings-row">
           <button type="button" onClick={() => void exportSkills()} disabled={skills.length === 0}>
-            Export skills
+            {tr("Export skills", "Skills exportieren")}
           </button>
           <button type="button" onClick={() => void importPack()}>
-            Import skill pack
+            {tr("Import skill pack", "Skill-Paket importieren")}
           </button>
           <input
             ref={packInputRef}
@@ -1702,41 +1905,46 @@ export default function Settings() {
             type="file"
             accept="application/json,.json"
             onChange={(e) => void onPackFileSelected(e)}
-            aria-label="Import JarvOS skill pack file"
+            aria-label={tr("Import JarvOS skill pack file", "JarvOS-Skill-Paket-Datei importieren")}
           />
         </div>
         <div className="settings-note">
-          Export writes all your skills to a file you can import on another computer or share. A
-          shared file is someone else&apos;s: imported skills always ask before they run, and
-          apps and scripts arrive switched off until you check and switch them on.
+          {tr(
+            "Export writes all your skills to a file you can import on another computer or share. A shared file is someone else's: imported skills always ask before they run, and apps and scripts arrive switched off until you check and switch them on.",
+            "Exportieren schreibt alle deine Skills in eine Datei, die du auf einem anderen Computer importieren oder weitergeben kannst. Eine geteilte Datei stammt von jemand anderem: Importierte Skills fragen immer, bevor sie laufen, und Apps und Skripte kommen ausgeschaltet an, bis du sie geprüft und eingeschaltet hast.",
+          )}
         </div>
         {packPlan && (
-          <div className="settings-pack-preview" role="group" aria-label="Skill pack to import">
-            <div>
-              “{packPlan.plan.name}” adds {packPlan.plan.add.length} {packPlan.plan.add.length === 1 ? "skill" : "skills"}.
-              They ask before they run
-              {packPlan.plan.switchedOff > 0
-                ? `; ${packPlan.plan.switchedOff} that ${packPlan.plan.switchedOff === 1 ? "opens an app or runs a script arrives" : "open apps or run scripts arrive"} switched off`
-                : ""}
-              .
-            </div>
+          <div
+            className="settings-pack-preview"
+            role="group"
+            aria-label={tr("Skill pack to import", "Zu importierendes Skill-Paket")}
+          >
+            <div>{packPreviewText(packPlan.plan, tr)}</div>
             <ul className="settings-pack-list">
               {packPlan.plan.add.map((s) => (
                 <li key={s.id}>
-                  <strong>{s.name}</strong> {ACTION_LABEL[s.action_type]} <code>{s.target}</code>
-                  {s.target.includes("{clipboard}") ? " — sends your clipboard text to this address" : ""}
+                  <strong>{s.name}</strong> {actionLabel(s.action_type, tr)} <code>{s.target}</code>
+                  {s.target.includes("{clipboard}")
+                    ? tr(" — sends your clipboard text to this address", " – schickt den Text deiner Zwischenablage an diese Adresse")
+                    : ""}
                 </li>
               ))}
             </ul>
             {packPlan.plan.skipped.length > 0 && (
-              <div className="settings-note">Left out: {skippedText(packPlan.plan)}.</div>
+              <div className="settings-note">
+                {tr("Left out:", "Weggelassen:")} {skippedText(packPlan.plan)}.
+              </div>
             )}
             <div className="settings-row">
               <button type="button" onClick={confirmPack} disabled={packPlan.plan.add.length === 0}>
-                Add {packPlan.plan.add.length} {packPlan.plan.add.length === 1 ? "skill" : "skills"}
+                {tr(
+                  `Add ${packPlan.plan.add.length} ${packPlan.plan.add.length === 1 ? "skill" : "skills"}`,
+                  `${packPlan.plan.add.length} ${packPlan.plan.add.length === 1 ? "Skill" : "Skills"} hinzufügen`,
+                )}
               </button>
               <button type="button" onClick={() => setPackPlan(null)}>
-                Cancel
+                {tr("Cancel", "Abbrechen")}
               </button>
             </div>
           </div>
@@ -1755,7 +1963,7 @@ export default function Settings() {
               setDraftError("");
             }}
           >
-            Add skill
+            {tr("Add skill", "Skill hinzufügen")}
           </button>
         ) : (
           <div>
@@ -1770,17 +1978,17 @@ export default function Settings() {
               />
             </div>
             <div className="settings-row">
-              <label htmlFor="sk-desc">Trigger description (for the LLM)</label>
+              <label htmlFor="sk-desc">{tr("Trigger description (for the LLM)", "Beschreibung, wann er passt (für das Modell)")}</label>
               <input
                 id="sk-desc"
                 type="text"
                 value={draft.description}
-                placeholder="e.g. Open my monitoring dashboard"
+                placeholder={tr("e.g. Open my monitoring dashboard", "z. B. Öffne mein Monitoring-Dashboard")}
                 onChange={(e) => setDraft({ ...draft, description: e.target.value })}
               />
             </div>
             <div className="settings-row">
-              <label htmlFor="sk-aliases">Aliases (comma-separated)</label>
+              <label htmlFor="sk-aliases">{tr("Aliases (comma-separated)", "Aliasse (durch Kommas getrennt)")}</label>
               <input
                 id="sk-aliases"
                 type="text"
@@ -1790,19 +1998,21 @@ export default function Settings() {
               />
             </div>
             <div className="settings-row">
-              <label htmlFor="sk-type">Action type</label>
+              <label htmlFor="sk-type">{tr("Action type", "Aktionstyp")}</label>
               <select
                 id="sk-type"
                 value={draft.action_type}
                 onChange={(e) => setDraft({ ...draft, action_type: e.target.value as ActionType })}
               >
-                <option value="launch_app">launch_app — start a program</option>
-                <option value="open_url">open_url — open a dashboard / URL</option>
-                <option value="run_script">run_script — run a registered script</option>
+                <option value="launch_app">{tr("launch_app — start a program", "launch_app – ein Programm starten")}</option>
+                <option value="open_url">{tr("open_url — open a dashboard / URL", "open_url – ein Dashboard / eine Adresse öffnen")}</option>
+                <option value="run_script">
+                  {tr("run_script — run a registered script", "run_script – ein eingetragenes Skript ausführen")}
+                </option>
               </select>
             </div>
             <div className="settings-row">
-              <label htmlFor="sk-target">Target</label>
+              <label htmlFor="sk-target">{tr("Target", "Ziel")}</label>
               <input
                 id="sk-target"
                 type="text"
@@ -1811,15 +2021,17 @@ export default function Settings() {
                   draft.action_type === "open_url"
                     ? "https://…"
                     : draft.action_type === "run_script"
-                      ? "powershell command or script path"
-                      : "app executable, e.g. notepad or C:\\…\\app.exe"
+                      ? tr("powershell command or script path", "PowerShell-Befehl oder Pfad zum Skript")
+                      : tr("app executable, e.g. notepad or C:\\…\\app.exe", "Programmdatei, z. B. notepad oder C:\\…\\app.exe")
                 }
                 onChange={(e) => setDraft({ ...draft, target: e.target.value })}
                 aria-describedby="skill-draft-error"
               />
             </div>
             <div className="settings-row">
-              <label htmlFor="sk-params">Parameters (one per line: name,type,required)</label>
+              <label htmlFor="sk-params">
+                {tr("Parameters (one per line: name,type,required)", "Parameter (einer pro Zeile: name,type,required)")}
+              </label>
               <textarea
                 id="sk-params"
                 rows={2}
@@ -1830,19 +2042,19 @@ export default function Settings() {
               />
             </div>
             <div className="settings-row">
-              <label htmlFor="sk-autonomy">When asked</label>
+              <label htmlFor="sk-autonomy">{tr("When asked", "Auf Zuruf")}</label>
               <select
                 id="sk-autonomy"
                 value={draft.autonomy}
                 onChange={(e) => setDraft({ ...draft, autonomy: e.target.value as Autonomy })}
               >
-                <option value="ask">Ask me first (spoken yes or no)</option>
-                <option value="tell">Do it and say so</option>
-                <option value="quiet">Do it quietly (no spoken reply)</option>
+                <option value="ask">{tr("Ask me first (spoken yes or no)", "Zuerst fragen (Ja oder Nein sagen)")}</option>
+                <option value="tell">{tr("Do it and say so", "Machen und Bescheid sagen")}</option>
+                <option value="quiet">{tr("Do it quietly (no spoken reply)", "Still machen (keine gesprochene Antwort)")}</option>
               </select>
             </div>
             <div className="settings-row">
-              <label htmlFor="sk-enabled">Enabled</label>
+              <label htmlFor="sk-enabled">{tr("Enabled", "Eingeschaltet")}</label>
               <input
                 id="sk-enabled"
                 type="checkbox"
@@ -1857,10 +2069,10 @@ export default function Settings() {
             )}
             <div className="settings-row">
               <button type="button" onClick={saveDraft}>
-                Save skill
+                {tr("Save skill", "Skill speichern")}
               </button>
               <button type="button" onClick={() => setDraft(null)}>
-                Cancel
+                {tr("Cancel", "Abbrechen")}
               </button>
             </div>
           </div>
@@ -1869,30 +2081,32 @@ export default function Settings() {
 
       {/* -------- Accessibility -------- */}
       <fieldset className="settings-section">
-        <legend>Accessibility</legend>
+        <legend>{tr("Accessibility", "Barrierefreiheit")}</legend>
         <div className="settings-row">
-          <label htmlFor="reduced-motion">Reduced motion</label>
+          <label htmlFor="reduced-motion">{tr("Reduced motion", "Weniger Bewegung")}</label>
           <select
             id="reduced-motion"
             value={cfg.reduced_motion_override}
             onChange={(e) => set("reduced_motion_override", e.target.value as Config["reduced_motion_override"])}
           >
-            <option value="auto">auto — follow system setting</option>
-            <option value="on">on — always reduce motion</option>
-            <option value="off">off — full motion</option>
+            <option value="auto">{tr("auto — follow system setting", "auto – wie im System eingestellt")}</option>
+            <option value="on">{tr("on — always reduce motion", "an – immer weniger Bewegung")}</option>
+            <option value="off">{tr("off — full motion", "aus – volle Bewegung")}</option>
           </select>
         </div>
         <div className="settings-note">
-          State is never carried by color alone — each orb state pairs a motion signature with a
-          text caption.
+          {tr(
+            "State is never carried by color alone — each orb state pairs a motion signature with a text caption.",
+            "Der Zustand hängt nie nur an der Farbe – jeder Zustand des Orbs hat eine eigene Bewegung und eine Beschriftung.",
+          )}
         </div>
       </fieldset>
 
       {/* -------- Notifications -------- */}
       <fieldset className="settings-section">
-        <legend>Notifications</legend>
+        <legend>{tr("Notifications", "Benachrichtigungen")}</legend>
         <div className="settings-row">
-          <label htmlFor="os-notifications">Notify on background errors</label>
+          <label htmlFor="os-notifications">{tr("Notify on background errors", "Bei Fehlern im Hintergrund benachrichtigen")}</label>
           <input
             id="os-notifications"
             type="checkbox"
@@ -1902,16 +2116,18 @@ export default function Settings() {
           />
         </div>
         <div id="os-notifications-note" className="settings-note">
-          A tray notification fires only when an action or the local model fails while the orb
-          overlay isn't visible — e.g. a wake-word command that couldn't run.
+          {tr(
+            "A tray notification fires only when an action or the local model fails while the orb overlay isn't visible — e.g. a wake-word command that couldn't run.",
+            "Eine Benachrichtigung kommt nur, wenn eine Aktion oder das lokale Modell scheitert, während der Orb nicht zu sehen ist – z. B. ein Befehl nach dem Weckwort, der nicht laufen konnte.",
+          )}
         </div>
       </fieldset>
 
       {/* -------- Logging -------- */}
       <fieldset className="settings-section">
-        <legend>Logging</legend>
+        <legend>{tr("Logging", "Protokoll")}</legend>
         <div className="settings-row">
-          <label htmlFor="log-to-file">Write diagnostic log to file</label>
+          <label htmlFor="log-to-file">{tr("Write diagnostic log to file", "Diagnoseprotokoll in eine Datei schreiben")}</label>
           <input
             id="log-to-file"
             type="checkbox"
@@ -1920,14 +2136,15 @@ export default function Settings() {
             aria-describedby="log-to-file-note"
           />
           <button type="button" onClick={() => void revealLogFolderNow()} disabled={!isTauri()}>
-            Reveal log folder
+            {tr("Reveal log folder", "Log-Ordner zeigen")}
           </button>
         </div>
         {logFolderError && <div className="settings-error">{logFolderError}</div>}
         <div id="log-to-file-note" className="settings-note">
-          Off by default. When on, failed actions and local-model errors (warn/error level) are
-          appended to a local log file for troubleshooting — never sent anywhere. Distinct from
-          the audit log above: this is engine diagnostics, not a record of what JarvOS did.
+          {tr(
+            "Off by default. When on, failed actions and local-model errors (warn/error level) are appended to a local log file for troubleshooting — never sent anywhere. Distinct from the audit log above: this is engine diagnostics, not a record of what JarvOS did.",
+            "Standardmässig aus. Wenn an, kommen gescheiterte Aktionen und Fehler des lokalen Modells (Stufe warn/error) zur Fehlersuche in eine lokale Log-Datei – nie irgendwohin gesendet. Anders als das Aktionsprotokoll oben: Das ist Diagnose der Technik, keine Liste dessen, was JarvOS getan hat.",
+          )}
         </div>
       </fieldset>
 
@@ -1935,15 +2152,17 @@ export default function Settings() {
       <fieldset className="settings-section">
         <legend>Backup</legend>
         <div className="settings-note">
-          Export your config and skills to a JSON file you control — the only way to back up
-          JarvOS or move it to a new machine. Nothing leaves this device automatically.
+          {tr(
+            "Export your config and skills to a JSON file you control — the only way to back up JarvOS or move it to a new machine. Nothing leaves this device automatically.",
+            "Exportiere deine Einstellungen und Skills in eine JSON-Datei, über die du bestimmst – der einzige Weg, JarvOS zu sichern oder auf einen neuen Computer zu bringen. Nichts verlässt dieses Gerät von selbst.",
+          )}
         </div>
         <div className="settings-row">
           <button type="button" onClick={() => void exportBackup()}>
-            Export backup…
+            {tr("Export backup…", "Backup exportieren…")}
           </button>
           <button type="button" onClick={() => void importBackup()}>
-            Import backup…
+            {tr("Import backup…", "Backup importieren…")}
           </button>
           <input
             ref={fileInputRef}
@@ -1951,7 +2170,7 @@ export default function Settings() {
             type="file"
             accept="application/json,.json"
             onChange={(e) => void onImportFileSelected(e)}
-            aria-label="Import JarvOS backup file"
+            aria-label={tr("Import JarvOS backup file", "JarvOS-Backup-Datei importieren")}
           />
           {importStatus && <span className="settings-ok">{importStatus}</span>}
         </div>
@@ -1959,16 +2178,17 @@ export default function Settings() {
         {importFile && (
           <div>
             <div className="settings-warn">
-              This replaces your current config and {skills.length} skill
-              {skills.length === 1 ? "" : "s"} with {importFile.skills.length} from the file. This
-              can't be undone.
+              {tr(
+                `This replaces your current config and ${skills.length} skill${skills.length === 1 ? "" : "s"} with ${importFile.skills.length} from the file. This can't be undone.`,
+                `Das ersetzt deine jetzigen Einstellungen und ${skills.length} ${skills.length === 1 ? "Skill" : "Skills"} durch ${importFile.skills.length} aus der Datei. Das lässt sich nicht rückgängig machen.`,
+              )}
             </div>
             <div className="settings-row">
               <button type="button" className="danger" onClick={() => void confirmImport()}>
-                Confirm import
+                {tr("Confirm import", "Import bestätigen")}
               </button>
               <button type="button" onClick={() => setImportFile(null)}>
-                Cancel
+                {tr("Cancel", "Abbrechen")}
               </button>
             </div>
           </div>
@@ -1977,27 +2197,28 @@ export default function Settings() {
 
       {/* -------- Reset -------- */}
       <fieldset className="settings-section">
-        <legend>Reset</legend>
+        <legend>{tr("Reset", "Zurücksetzen")}</legend>
         {!resetConfirming ? (
           <div className="settings-row">
             <button type="button" className="danger" onClick={() => setResetConfirming(true)}>
-              Reset to defaults
+              {tr("Reset to defaults", "Auf Standard zurücksetzen")}
             </button>
             {resetStatus && <span className="settings-ok">{resetStatus}</span>}
           </div>
         ) : (
           <div>
             <div className="settings-warn">
-              This restores every setting above to its factory default (JarvOS no longer starts
-              when you sign in), removes a saved SignalForge API key, and replaces your skills with the three starter skills (Notepad, Calculator, File Explorer). Custom skills
-              and any settings changes are lost — this can't be undone.
+              {tr(
+                "This restores every setting above to its factory default (JarvOS no longer starts when you sign in), removes a saved SignalForge API key, and replaces your skills with the three starter skills (Notepad, Calculator, File Explorer). Custom skills and any settings changes are lost — this can't be undone.",
+                "Das setzt alle Einstellungen oben auf den Auslieferungszustand zurück (JarvOS startet nicht mehr beim Anmelden), entfernt einen gespeicherten SignalForge-API-Schlüssel und ersetzt deine Skills durch die drei Start-Skills (Notepad, Rechner, Explorer). Eigene Skills und alle geänderten Einstellungen gehen verloren – das lässt sich nicht rückgängig machen.",
+              )}
             </div>
             <div className="settings-row">
               <button type="button" className="danger" onClick={() => void resetToDefaults()}>
-                Confirm reset
+                {tr("Confirm reset", "Zurücksetzen bestätigen")}
               </button>
               <button type="button" onClick={() => setResetConfirming(false)}>
-                Cancel
+                {tr("Cancel", "Abbrechen")}
               </button>
             </div>
           </div>
@@ -2006,86 +2227,133 @@ export default function Settings() {
 
       {/* -------- Diagnostics -------- */}
       <fieldset className="settings-section">
-        <legend>Diagnostics</legend>
+        <legend>{tr("Diagnostics", "Diagnose")}</legend>
         <div className="settings-note">
-          Live checks for what JarvOS needs to run — Ollama, the selected model, microphone, and
-          the speech/wake/TTS engines available in this runtime.
+          {tr(
+            "Live checks for what JarvOS needs to run — Ollama, the selected model, microphone, and the speech/wake/TTS engines available in this runtime.",
+            "Laufende Prüfung dessen, was JarvOS braucht – Ollama, das gewählte Modell, das Mikrofon und die Erkennung von Sprache und Weckwort sowie die Sprachausgabe.",
+          )}
         </div>
         <ul className="settings-diag-list">
           {diagnostics.map((d) => (
             <li key={d.label} className="settings-diag-row">
               <span className={`settings-diag-dot ${d.ok ? "ok" : "bad"}`} aria-hidden="true" />
               <span className="settings-diag-label">{d.label}</span>
-              <span className={d.ok ? "settings-ok" : "settings-error"}>{d.ok ? "OK" : "Issue"}</span>
+              <span className={d.ok ? "settings-ok" : "settings-error"}>{d.ok ? "OK" : tr("Issue", "Problem")}</span>
               {!d.ok && <span className="settings-diag-hint">{d.hint}</span>}
             </li>
           ))}
         </ul>
         <div className="settings-row">
           <button type="button" onClick={refreshDiagnostics}>
-            Refresh
+            {tr("Refresh", "Aktualisieren")}
           </button>
         </div>
       </fieldset>
 
       {/* -------- About -------- */}
       <fieldset className="settings-section">
-        <legend>About</legend>
+        <legend>{tr("About", "Über JarvOS")}</legend>
         <div>
           <button type="button" className="settings-version" onClick={tapVersion}>
             JarvOS v{APP_VERSION}
           </button>
         </div>
         {cfg.dev_options && (
-          <div className="settings-note">Developer options are on. They are at the bottom of this page.</div>
+          <div className="settings-note">
+            {tr(
+              "Developer options are on. They are at the bottom of this page.",
+              "Die Entwickleroptionen sind an. Sie stehen ganz unten auf dieser Seite.",
+            )}
+          </div>
         )}
         <div className="settings-note">
-          Local-first: speech recognition, reasoning and actions run on this machine, unless you
-          switch on Claude. No telemetry, no chat log, no history. The only transcript ever shown is the transient
-          command echo.
-          {!isTauri() && " You are viewing the browser preview; OS actions need the desktop app."}
+          {tr(
+            "Local-first: speech recognition, reasoning and actions run on this machine, unless you switch on Claude. No telemetry, no chat log, no history. The only transcript ever shown is the transient command echo.",
+            "Lokal zuerst: Spracherkennung, Verstehen und Aktionen laufen auf diesem Computer, ausser du schaltest Claude ein. Keine Telemetrie, kein Chatprotokoll, kein Verlauf. Das Gesagte erscheint nur kurz als Echo im Orb.",
+          )}
+          {!isTauri() &&
+            tr(
+              " You are viewing the browser preview; OS actions need the desktop app.",
+              " Das ist die Browser-Vorschau; Aktionen auf dem Computer brauchen die Desktop-App.",
+            )}
         </div>
         <div className="settings-note">
-          Speech recognition engine: <strong>{sttEngineLabel()}</strong>.{" "}
+          {tr("Speech recognition engine:", "Spracherkennung:")} <strong>{sttEngineLabel()}</strong>.{" "}
           {sttEngine.kind === "local" &&
-            "Audio never leaves this machine — whisper.cpp runs entirely on-device (docs/STT.md)."}
+            tr(
+              "Audio never leaves this machine — whisper.cpp runs entirely on-device (docs/STT.md).",
+              "Der Ton verlässt diesen Computer nie – whisper.cpp läuft ganz auf dem Gerät (docs/STT.md).",
+            )}
           {sttEngine.kind === "web-speech" &&
-            "Using this webview's built-in recognizer because no on-device engine is installed — see docs/STT.md to close that gap."}
+            tr(
+              "Using this webview's built-in recognizer because no on-device engine is installed — see docs/STT.md to close that gap.",
+              "JarvOS nutzt die eingebaute Erkennung dieser Webview, weil keine Erkennung auf dem Gerät installiert ist – siehe docs/STT.md, um das zu ändern.",
+            )}
           {sttEngine.kind === "none" &&
-            "No speech recognizer is available in this webview — a typed command field appears instead of voice input."}
+            tr(
+              "No speech recognizer is available in this webview — a typed command field appears instead of voice input.",
+              "In dieser Webview gibt es keine Spracherkennung – statt der Spracheingabe erscheint ein Feld zum Tippen.",
+            )}
         </div>
         <div className="settings-note">
-          Spoken replies: <strong>{ttsEngineLabel()}</strong>.{" "}
+          {tr("Spoken replies:", "Gesprochene Antworten:")} <strong>{ttsEngineLabel()}</strong>.{" "}
           {ttsEngineKind() === "os" &&
-            "Restricted to on-device voices only — networked voices are never selectable (docs/PRIVACY.md)."}
+            tr(
+              "Restricted to on-device voices only — networked voices are never selectable (docs/PRIVACY.md).",
+              "Nur Stimmen auf dem Gerät – Stimmen aus dem Netz lassen sich nie wählen (docs/PRIVACY.md).",
+            )}
           {ttsEngineKind() === "local" &&
-            "No offline OS voice is installed; using the bundled Piper fallback instead — still fully on-device (docs/TTS.md)."}
+            tr(
+              "No offline OS voice is installed; using the bundled Piper fallback instead — still fully on-device (docs/TTS.md).",
+              "Keine Offline-Systemstimme installiert; JarvOS nimmt das mitgelieferte Piper – auch das läuft ganz auf dem Gerät (docs/TTS.md).",
+            )}
           {ttsEngineKind() === "none" &&
-            "No offline voice is available — spoken replies stay off rather than use a cloud voice."}
+            tr(
+              "No offline voice is available — spoken replies stay off rather than use a cloud voice.",
+              "Keine Offline-Stimme vorhanden – gesprochene Antworten bleiben aus, statt eine Cloud-Stimme zu nutzen.",
+            )}
         </div>
-        <div className="settings-note">The privacy policy, linked at the bottom of jarvos.app, says exactly what data JarvOS touches.</div>
         <div className="settings-note">
-          JarvOS is MIT-licensed. Third-party licenses (npm and Rust components, and the speech
-          models the installer bundles) are under <strong>Third-party licenses</strong> below; the
-          wake-word models are for non-commercial use only. The local model you select above is
-          pulled by Ollama and carries its own license from its publisher, not listed there: review
-          it before use, e.g.{" "}
-          <code>ollama show {cfg.model_id || "<model>"} --license</code>.
+          {tr(
+            "The privacy policy, linked at the bottom of jarvos.app, says exactly what data JarvOS touches.",
+            "Die Datenschutzerklärung, unten auf jarvos.app verlinkt, sagt genau, welche Daten JarvOS berührt.",
+          )}
+        </div>
+        <div className="settings-note">
+          {lang === "de" ? (
+            <>
+              JarvOS steht unter der MIT-Lizenz. Lizenzen von Drittanbietern (npm- und Rust-Komponenten und die
+              Sprachmodelle im Installer) stehen unten unter <strong>Lizenzen von Drittanbietern</strong>; die
+              Weckwort-Modelle sind nur für nicht kommerzielle Nutzung. Das lokale Modell, das du oben wählst, lädt
+              Ollama, und es hat eine eigene Lizenz seines Herausgebers, die dort nicht steht: Lies sie vor der
+              Nutzung, z. B. mit <code>ollama show {cfg.model_id || "<model>"} --license</code>.
+            </>
+          ) : (
+            <>
+              JarvOS is MIT-licensed. Third-party licenses (npm and Rust components, and the speech
+              models the installer bundles) are under <strong>Third-party licenses</strong> below; the
+              wake-word models are for non-commercial use only. The local model you select above is
+              pulled by Ollama and carries its own license from its publisher, not listed there: review
+              it before use, e.g.{" "}
+              <code>ollama show {cfg.model_id || "<model>"} --license</code>.
+            </>
+          )}
         </div>
         <div className="settings-row">
           <button type="button" onClick={() => setOpenDoc("guide")}>
-            User guide
+            {tr("User guide", "Anleitung (Englisch)")}
           </button>
           <button type="button" onClick={() => setOpenDoc("notice")}>
-            Third-party licenses
+            {tr("Third-party licenses", "Lizenzen von Drittanbietern")}
           </button>
         </div>
         <div className="settings-row">
           <button type="button" onClick={() => void openIssues()} aria-describedby="issues-error">
-            Report an issue (GitHub)
+            {tr("Report an issue (GitHub)", "Problem melden (GitHub)")}
           </button>
           <button type="button" onClick={() => void copyDiagnostics()}>
-            Copy diagnostics
+            {tr("Copy diagnostics", "Diagnose kopieren")}
           </button>
           <button type="button" onClick={() => void openEula()} aria-describedby="eula-error">
             EULA
@@ -2108,8 +2376,10 @@ export default function Settings() {
           </div>
         )}
         <div className="settings-note">
-          Diagnostics copy version, OS, selected model and engine availability to your clipboard —
-          nothing is sent automatically; paste it into the issue yourself.
+          {tr(
+            "Diagnostics copy version, OS, selected model and engine availability to your clipboard — nothing is sent automatically; paste it into the issue yourself.",
+            "Die Diagnose kopiert Version, Betriebssystem, gewähltes Modell und die verfügbaren Erkennungen in deine Zwischenablage – nichts wird von selbst gesendet; füge sie selbst in die Meldung ein.",
+          )}
         </div>
 
         <div className="settings-row">
@@ -2119,86 +2389,106 @@ export default function Settings() {
             disabled={!isTauri() || updateStatus.kind === "checking" || updateStatus.kind === "installing"}
             aria-describedby="update-status"
           >
-            Check for updates
+            {tr("Check for updates", "Nach Updates suchen")}
           </button>
           <span id="update-status">
-            {updateStatus.kind === "checking" && <span className="settings-note">Checking…</span>}
-            {updateStatus.kind === "up-to-date" && <span className="settings-ok">You're up to date.</span>}
-            {updateStatus.kind === "installing" && (
-              <span className="settings-note">Downloading and installing — JarvOS will relaunch…</span>
+            {updateStatus.kind === "checking" && <span className="settings-note">{tr("Checking…", "Suche…")}</span>}
+            {updateStatus.kind === "up-to-date" && (
+              <span className="settings-ok">{tr("You're up to date.", "Du hast die neuste Version.")}</span>
             )}
-            {updateStatus.kind === "error" && <span className="settings-error">{updateStatus.message}</span>}
+            {updateStatus.kind === "installing" && (
+              <span className="settings-note">
+                {tr("Downloading and installing — JarvOS will relaunch…", "Wird geladen und installiert – JarvOS startet neu…")}
+              </span>
+            )}
+            {updateStatus.kind === "error" && (
+              <span className="settings-error">
+                {updateStatus.message ||
+                  (updateStatus.install
+                    ? tr("Update install failed.", "Das Update liess sich nicht installieren.")
+                    : tr("Update check failed.", "Die Suche nach Updates ist fehlgeschlagen."))}
+              </span>
+            )}
           </span>
         </div>
         {updateStatus.kind === "available" && (
           <div>
             <div className="settings-warn">
-              Version {updateStatus.version} is available (you have v{APP_VERSION}).
-              {updateStatus.notes ? ` ${updateStatus.notes}` : ""} Installing relaunches JarvOS.
+              {tr(
+                `Version ${updateStatus.version} is available (you have v${APP_VERSION}).`,
+                `Version ${updateStatus.version} ist da (du hast v${APP_VERSION}).`,
+              )}
+              {updateStatus.notes ? ` ${updateStatus.notes}` : ""}{" "}
+              {tr("Installing relaunches JarvOS.", "Beim Installieren startet JarvOS neu.")}
             </div>
             <div className="settings-row">
               <button type="button" onClick={() => void installUpdateNow()}>
-                Download &amp; install
+                {tr("Download & install", "Laden und installieren")}
               </button>
             </div>
           </div>
         )}
-        {!isTauri() && <div className="settings-note">Update checks need the desktop app.</div>}
+        {!isTauri() && (
+          <div className="settings-note">{tr("Update checks need the desktop app.", "Die Suche nach Updates braucht die Desktop-App.")}</div>
+        )}
       </fieldset>
 
       {/* -------- Developer options (hidden: tap the version 7 times) -------- */}
       {cfg.dev_options && (
         <fieldset className="settings-section">
-          <legend>Developer options</legend>
+          <legend>{tr("Developer options", "Entwickleroptionen")}</legend>
           <div className="settings-note">
-            For the owner of this JarvOS install. With the owner code, Claude can run through
-            Claude Code on this computer, signed in to the owner&apos;s own Claude account, instead of
-            an API key (Settings → Claude → Connect through).
+            {tr(
+              "For the owner of this JarvOS install. With the owner code, Claude can run through Claude Code on this computer, signed in to the owner's own Claude account, instead of an API key (Settings → Claude → Connect through).",
+              "Für den Besitzer dieser JarvOS-Installation. Mit dem Besitzercode kann Claude statt über einen API-Schlüssel über Claude Code auf diesem Computer laufen, angemeldet mit dem eigenen Claude-Konto des Besitzers (Einstellungen → Claude → Verbinden über).",
+            )}
           </div>
           <div className="settings-row">
-            <label htmlFor="owner-code">Owner code</label>
+            <label htmlFor="owner-code">{tr("Owner code", "Besitzercode")}</label>
             <input
               id="owner-code"
               type="password"
               autoComplete="off"
               spellCheck={false}
-              placeholder={claude.owner ? "unlocked" : ""}
+              placeholder={claude.owner ? tr("unlocked", "entsperrt") : ""}
               value={ownerCodeInput}
               onChange={(e) => setOwnerCodeInput(e.target.value)}
               aria-describedby="owner-status"
             />
             <button type="button" onClick={() => void unlockOwner()} disabled={!ownerCodeInput.trim()}>
-              Unlock
+              {tr("Unlock", "Entsperren")}
             </button>
             <button type="button" onClick={() => void lockOwner()} disabled={!claude.owner}>
-              Lock
+              {tr("Lock", "Sperren")}
             </button>
           </div>
           <div id="owner-status" className={devMessage && !devMessage.ok ? "settings-error" : "settings-note"}>
-            {devMessage ? devMessage.text : claude.owner ? "The owner code is set on this computer." : "Locked."}
+            {devMessage
+              ? devMessage.text
+              : claude.owner
+                ? tr("The owner code is set on this computer.", "Der Besitzercode ist auf diesem Computer gesetzt.")
+                : tr("Locked.", "Gesperrt.")}
           </div>
-          <h3 className="settings-subhead">Custom connection</h3>
+          <h3 className="settings-subhead">{tr("Custom connection", "Eigene Verbindung")}</h3>
           <div className="settings-note">
-            Your own service, answering JarvOS&apos;s small connection format (docs/CONNECTOR.md).
-            Then say &quot;briefing&quot;, &quot;what&apos;s waiting for me&quot;, &quot;approve number one&quot; or
-            &quot;tell the team to …&quot;. JarvOS asks before it passes anything on or decides. What
-            you say for these goes to that address; the key goes nowhere else and is never shown
-            again. Hiding the developer options turns the connection off until you show them
-            again.
+            {tr(
+              'Your own service, answering JarvOS\'s small connection format (docs/CONNECTOR.md). Then say "briefing", "what\'s waiting for me", "approve number one" or "tell the team to …". JarvOS asks before it passes anything on or decides. What you say for these goes to that address; the key goes nowhere else and is never shown again. Hiding the developer options turns the connection off until you show them again.',
+              "Dein eigener Dienst, der das kleine Verbindungsformat von JarvOS beantwortet (docs/CONNECTOR.md). Sag dann „Briefing“, „was wartet auf mich“, „genehmige Nummer eins“ oder „sag dem Team, …“. JarvOS fragt, bevor es etwas weitergibt oder entscheidet. Was du dafür sagst, geht an diese Adresse; der Schlüssel geht nirgendwo sonst hin und wird nie wieder angezeigt. Blendest du die Entwickleroptionen aus, ist die Verbindung aus, bis du sie wieder einblendest.",
+            )}
           </div>
           <div className="settings-row">
-            <label htmlFor="connector-name">Name you say</label>
+            <label htmlFor="connector-name">{tr("Name you say", "Name, den du sagst")}</label>
             <input
               id="connector-name"
               type="text"
               maxLength={40}
-              placeholder={cfg.connector_name || "the company"}
+              placeholder={cfg.connector_name || tr("the company", "die Firma")}
               value={connectorDraft.name}
               onChange={(e) => setConnectorDraft({ ...connectorDraft, name: e.target.value })}
             />
           </div>
           <div className="settings-row">
-            <label htmlFor="connector-url">Address</label>
+            <label htmlFor="connector-url">{tr("Address", "Adresse")}</label>
             <input
               id="connector-url"
               type="url"
@@ -2210,13 +2500,13 @@ export default function Settings() {
             />
           </div>
           <div className="settings-row">
-            <label htmlFor="connector-key">Key</label>
+            <label htmlFor="connector-key">{tr("Key", "Schlüssel")}</label>
             <input
               id="connector-key"
               type="password"
               autoComplete="off"
               spellCheck={false}
-              placeholder={connector.base ? "a key is saved" : ""}
+              placeholder={connector.base ? tr("a key is saved", "ein Schlüssel ist gespeichert") : ""}
               value={connectorDraft.key}
               onChange={(e) => setConnectorDraft({ ...connectorDraft, key: e.target.value })}
               aria-describedby="connector-status"
@@ -2226,10 +2516,10 @@ export default function Settings() {
               onClick={() => void saveConnector()}
               disabled={!connectorDraft.base.trim() || !connectorDraft.key.trim()}
             >
-              Save connection
+              {tr("Save connection", "Verbindung speichern")}
             </button>
             <button type="button" onClick={() => void removeConnector()} disabled={!connector.base}>
-              Remove connection
+              {tr("Remove connection", "Verbindung entfernen")}
             </button>
           </div>
           <div
@@ -2239,12 +2529,15 @@ export default function Settings() {
             {connectorMessage
               ? connectorMessage.text
               : connector.base
-                ? `Connected to ${connector.base} as “${cfg.connector_name}”. A new address needs the key again.`
-                : "No connection saved."}
+                ? tr(
+                    `Connected to ${connector.base} as “${cfg.connector_name}”. A new address needs the key again.`,
+                    `Verbunden mit ${connector.base} als „${cfg.connector_name}“. Eine neue Adresse braucht den Schlüssel noch einmal.`,
+                  )
+                : tr("No connection saved.", "Keine Verbindung gespeichert.")}
           </div>
           <div className="settings-row">
             <button type="button" onClick={() => void hideDevOptions()}>
-              Hide developer options
+              {tr("Hide developer options", "Entwickleroptionen ausblenden")}
             </button>
           </div>
         </fieldset>

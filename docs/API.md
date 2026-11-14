@@ -443,6 +443,7 @@ when running under the desktop shell (`platform.isTauri()`):
 | `ollama_pull` | `pull::ollama_pull` (`src-tauri/src/pull.rs`: streams Ollama's `/api/pull`, emits `jarvos://ollama-pull` progress events at most every 250 ms) | `platform.ollamaPull` (first-start guide and Settings → Model) |
 | `hide_overlay` / `open_settings` / `register_hotkey` | same | `platform.hideOverlay` / `openSettingsWindow` / `applyHotkey` |
 | `register_rewrite_hotkey` | same (`src-tauri/src/rewrite.rs` runs the flow) | `platform.applyRewriteHotkey` |
+| `set_tray_language` | same (tray menu texts in English or German; starts from `config.json`'s `language`) | `platform.setTrayLanguage` (the orb window, `i18n/ui.ts`'s `uiLang`) |
 | `autostart_status` / `autostart_set` | `autostart::*` (`src-tauri/src/autostart.rs`: the user's HKCU Run value; `null` / error off Windows) | `platform.autostartStatus` / `setAutostart` |
 | `read_clipboard_text` | `rewrite::read_clipboard_text` (text only; none = `""`) | `platform.readClipboardText` (backs the `{clipboard}` placeholder) |
 | `inbox_status` / `inbox_set_key` / `inbox_clear_key` / `inbox_add` / `inbox_search` | `inbox::*` (`src-tauri/src/inbox.rs`) | `platform.inboxHasKey` / `inboxSetKey` / `inboxClearKey` / `saveInboxNote` / `searchNotes` |

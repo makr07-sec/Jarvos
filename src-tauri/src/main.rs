@@ -141,6 +141,38 @@ fn log_to_file_enabled(app: &AppHandle) -> bool {
         .unwrap_or(false)
 }
 
+/// The tray menu's items with their English and German texts, so they can
+/// follow Settings → Language (`set_tray_language`).
+struct TrayItems(Vec<(MenuItem<tauri::Wry>, &'static str, &'static str)>);
+
+const TRAY_TEXTS: [(&str, &str, &str); 3] = [
+    ("summon", "Summon JarvOS", "JarvOS rufen"),
+    ("settings", "Settings", "Einstellungen"),
+    ("quit", "Quit JarvOS", "JarvOS beenden"),
+];
+
+/// `config.json`'s `language` is "de": the tray starts in German. "auto"
+/// follows the system language, which the orb window knows and sends.
+fn stored_language_is_german(app: &AppHandle) -> bool {
+    storage::read_json(app, "config.json")
+        .ok()
+        .flatten()
+        .and_then(|v| v.get("language").and_then(|l| l.as_str()).map(|l| l == "de"))
+        .unwrap_or(false)
+}
+
+/// Called by the orb window with the language of JarvOS's windows (i18n/ui.ts).
+#[tauri::command]
+fn set_tray_language(app: AppHandle, lang: String) -> Result<(), String> {
+    let german = lang == "de";
+    if let Some(items) = app.try_state::<TrayItems>() {
+        for (item, en, de) in &items.0 {
+            item.set_text(if german { *de } else { *en }).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn set_file_logging(enabled: bool) -> Result<(), String> {
     log::set_max_level(if enabled {
@@ -547,6 +579,7 @@ fn main() {
             notify_failure,
             clear_audit_log,
             set_file_logging,
+            set_tray_language,
             log_frontend_error,
             reveal_log_folder,
             stt::stt_status,
@@ -563,10 +596,14 @@ fn main() {
             let handle = app.handle().clone();
 
             // Tray presence — the daemon face of JarvOS (spec §4).
-            let summon = MenuItem::with_id(app, "summon", "Summon JarvOS", true, None::<&str>)?;
-            let settings = MenuItem::with_id(app, "settings", "Settings", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Quit JarvOS", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&summon, &settings, &quit])?;
+            let german = stored_language_is_german(&handle);
+            let mut items = Vec::new();
+            for (id, en, de) in TRAY_TEXTS {
+                let text = if german { de } else { en };
+                items.push((MenuItem::with_id(app, id, text, true, None::<&str>)?, en, de));
+            }
+            let menu = Menu::with_items(app, &[&items[0].0, &items[1].0, &items[2].0])?;
+            app.manage(TrayItems(items));
             let icon = app
                 .default_window_icon()
                 .cloned()
