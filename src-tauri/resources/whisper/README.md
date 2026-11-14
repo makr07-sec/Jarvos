@@ -18,8 +18,9 @@ out. `desktop-release.yml` runs `node scripts/fetch-speech-models.mjs` before
 checks its SHA-256 and puts it here; run the same command for a local build.
 Nothing is downloaded at runtime. See [`docs/STT.md`](../../../docs/STT.md).
 
-The macOS and Linux preview bundles don't include the engine yet. Until the
-binary and a model are both present, `stt_status` reports
+The macOS and Linux preview bundles hold one static `whisper-cli` instead,
+built from the same whisper.cpp version's source by the release, and the same
+models. Until the binary and a model are both present, `stt_status` reports
 `available: false` and JarvOS falls back to the webview's Web Speech
 recognizer (or typed input, where neither exists).
 

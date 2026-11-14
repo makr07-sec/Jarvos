@@ -38,8 +38,9 @@ listens globally, no need to click into a window first.
 Use the hotkey in noisy rooms or open-plan spaces where the wake word might mis-trigger
 or get missed. Use the wake word when your hands are busy.
 
-Speech recognition runs on your machine: the Windows app comes with its own engine
-(whisper.cpp, English and German), so there's nothing to install or download — Settings →
+Speech recognition runs on your machine: JarvOS comes with its own engine (whisper.cpp,
+English and German; also in the macOS and Linux previews), so there's nothing to install or
+download — Settings →
 About shows "On-device (whisper.cpp)". It listens in the language set under Settings → Audio &
 Voice → **Language** (see [English and German](#english-and-german)). If no recognizer is
 available at all, a "type your request…" field appears instead.
@@ -197,10 +198,9 @@ command might trigger. Settings will warn you when you relax either one.
   application is holding the mic exclusively.
 
 ### JarvOS hears you but never gets the words
-- Settings → About names the speech recognition engine. On Windows it should read
+- Settings → About names the speech recognition engine. It should read
   "On-device (whisper.cpp)". If it says anything else, the install is incomplete —
-  reinstall JarvOS from the download page. (The macOS and Linux previews don't include
-  the engine yet; see `docs/STT.md` to add it by hand.)
+  reinstall JarvOS from the download page.
 - Recognition takes a few seconds on the processor after you stop speaking; the orb
   shows **Thinking** meanwhile.
 

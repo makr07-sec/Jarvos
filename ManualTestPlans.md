@@ -16,7 +16,7 @@ runs locally and nothing is kept as history. Most cases need a **real microphone
    `frontend/src/screens` and the tray menu in `src-tauri/src/main.rs`.
 2. **Update the plan in the same change that changes the UI.** A UI change without a plan change is
    incomplete.
-3. **IDs are stable.** New cases take the next free number (currently **TC-121**) and go in their
+3. **IDs are stable.** New cases take the next free number (currently **TC-122**) and go in their
    topical section. Numbers are never reused. A case retired while its code still exists is marked
    `**RETIRED —** reason`; a case whose code is deleted is removed.
 4. **Tauri commands with no UI caller** are marked `[IPC only]`.
@@ -44,7 +44,7 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | `audio/*`, `llm/*`, `state/useJarvos.ts`, `src-tauri/src/stt.rs`, `src-tauri/src/tts.rs`, `src-tauri/src/wakeword.rs` (voice loop, several steps, time and date) | TC-027 – TC-035, TC-076, TC-092 – TC-095 |
 | `dispatch/dispatch.ts`, `src-tauri/src/os.rs`, `src-tauri/src/rewrite.rs` (clipboard), `screens/Settings.tsx` (Skills, Permissions & Safety), `skills/draft.ts`, `skills/packs.ts` | TC-036 – TC-049, TC-088 – TC-091, TC-096, TC-114 – TC-116 |
 | `screens/Settings.tsx` (Activation, Audio & Voice, Model), `src-tauri/src/autostart.rs` | TC-050 – TC-061, TC-117 |
-| `i18n/voice.ts`, `i18n/ui.ts`, `audio/stt.ts`, `audio/tts.ts`, `src-tauri/src/stt.rs` (English and German) | TC-103 – TC-107, TC-120 |
+| `i18n/voice.ts`, `i18n/ui.ts`, `audio/stt.ts`, `audio/tts.ts`, `src-tauri/src/stt.rs`, `scripts/fetch-speech-models.mjs` (English and German) | TC-103 – TC-107, TC-120 – TC-121 |
 | `screens/Settings.tsx` (Rewrite-selection hotkey, SignalForge inbox), `src-tauri/src/rewrite.rs`, `src-tauri/src/inbox.rs`, `useJarvos.runRecall` | TC-078 – TC-084, TC-112 – TC-113 |
 | `screens/Settings.tsx` (Accessibility, Notifications, Logging, Backup, Reset, Diagnostics, About), `src-tauri/src/storage.rs` | TC-062 – TC-069 |
 | Privacy and failure handling | TC-070 – TC-074 |
@@ -215,6 +215,7 @@ add a German voice; without one, German replies are shown but not spoken).
 | TC-106 | English + Deutsch, a skill that asks first. Say its name in German, answer "nein"; ask again, answer "ja, mach das"; ask again, answer "mach das nicht" | The question is German ("Soll ich loslegen – …?"); "nein" cancels ("Abgebrochen."), "ja, mach das" runs it, "mach das nicht" cancels |
 | TC-107 | English + Deutsch with Allowlist **strict**: "öffne den Taschenrechner" without such a skill; then type "zeig mir Zürich auf der Karte" in the typed field (no microphone) | German refusal ("Das steht nicht auf deiner Liste …"); the typed German command also gets a German reply (the language is guessed from the words) |
 | TC-120 | Settings → Audio & Voice → Language → **Deutsch**. Go through every Settings section; then on a fresh install open the first-start guide; summon the orb (hint, state label, typed field) and open the tray menu. Then **English + Deutsch** on a Windows with German and with English display language, then **English**. Also at a narrow window width | With Deutsch every heading, label, button, note and message in Settings is German at once, without a restart. The guide too: "Los geht's (1 von 3)", **Ollama holen**, **Llama 3.2 laden (etwa 2 GB)**, **Weiter**, **Fertig**. The orb shows "Bereit", "Hört zu" and "LEERTASTE ODER KLICK AUF DEN ORB · ESC ZUM SCHLIESSEN"; the tray menu reads JarvOS rufen, Einstellungen, JarvOS beenden. English + Deutsch follows the Windows display language. English brings every text back in English. German texts wrap, nothing is cut off |
+| TC-121 | [REQUIRES: a Mac with Apple Silicon, or a Linux PC] Install the preview from the download page and open Settings → About; then say "open the calculator" with Language **English**, and "wie spät ist es" with **English + Deutsch** | About reads "On-device (whisper.cpp)"; Diagnostics shows the speech-to-text engine as OK. The echo shows the spoken words after a few seconds (Thinking meanwhile), and JarvOS answers the German question in German |
 
 ## 10. Claude (optional)
 

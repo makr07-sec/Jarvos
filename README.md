@@ -41,9 +41,9 @@ captures live in [`docs/media/`](docs/media/) (`orb-idle.png`, `orb-wake.png`, â
 
 ## Requirements
 
-- Windows for the full voice loop. macOS and Linux builds are previews: speech-to-text
-  isn't bundled there yet (install it by hand, see [docs/STT.md](docs/STT.md), or type
-  commands)
+- Windows for the full voice loop. macOS (Apple Silicon) and Linux builds are previews:
+  they bundle the same on-device speech-to-text ([docs/STT.md](docs/STT.md)) but are less
+  tested
 - [Ollama](https://ollama.com) running locally with at least one model pulled
   (e.g. `ollama pull llama3.2`), reachable at `http://127.0.0.1:11434`
 - Rust toolchain + Node 24 (`frontend/.nvmrc`) for building

@@ -6,13 +6,16 @@
 //
 //   every platform  openWakeWord v0.5.1 models -> resources/wakeword/
 //                   (docs/WAKEWORD.md; read by src-tauri/src/wakeword.rs)
-//   Windows only    whisper.cpp v1.9.4 CLI + DLLs, the ggml-base.en-q5_1
-//                   (English) and ggml-base-q5_1 (multilingual: German,
-//                   English + German) models and the Visual C++ runtime the CLI links against
-//                   -> resources/whisper/ (docs/STT.md; src-tauri/src/stt.rs).
-//                   The macOS/Linux bundles are previews whose OS adapters are
-//                   stubs, and upstream ships no macOS CLI, so they don't get
-//                   the speech-to-text engine yet.
+//   every platform  the ggml-base.en-q5_1 (English) and ggml-base-q5_1
+//                   (multilingual: German, English + German) models
+//                   -> resources/whisper/ (docs/STT.md; src-tauri/src/stt.rs)
+//   Windows         whisper.cpp v1.9.4 CLI + DLLs from upstream's release and
+//                   the Visual C++ runtime the CLI links against -> resources/whisper/
+//   macOS, Linux    whisper.cpp v1.9.4 built here from its pinned source (upstream
+//                   publishes no CLI for them): one static whisper-cli -> resources/whisper/.
+//                   Needs cmake and a C++ compiler. If the build or its test
+//                   fails, the bundle goes out without speech-to-text, as before,
+//                   with a warning: these bundles are previews.
 //   Windows only    the Visual C++ runtime jarvos.exe itself imports
 //                   -> resources/vcruntime/, which tauri.windows.conf.json
 //                   installs next to jarvos.exe (see VC_RUNTIME below).
@@ -25,16 +28,16 @@
 // Usage:
 //   node scripts/fetch-speech-models.mjs [--platform windows|macos|linux] [--smoke-test]
 //
-// --smoke-test (Windows) transcribes a second of silence with the bundled CLI
-// and model, proving the binary, its DLLs and the model all load.
+// --smoke-test transcribes a second of silence with the bundled CLI and both
+// models, proving the binary, its libraries and the models all load.
 //
 // To move a pin: change the URL, download the file once, and put its
 // `sha256sum` here. Keep docs/STT.md, docs/WAKEWORD.md and NOTICE.md in step.
 
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32, inflateRawSync } from "node:zlib";
@@ -54,6 +57,13 @@ const WHISPER_CPP_ZIP = {
   // every CPU backend variant (ggml picks the best one for the CPU at runtime).
   // The other tools and SDL2.dll are left out.
   keep: /^Release\/(whisper-cli\.exe|whisper\.dll|ggml\.dll|ggml-base\.dll|ggml-cpu-[a-z0-9]+\.dll)$/,
+};
+
+// The same commit's source, for the macOS and Linux bundles.
+const WHISPER_CPP_SOURCE = {
+  url: "https://github.com/ggml-org/whisper.cpp/archive/927cfce34f31707e17f2bff35c349632fb9e2c3a.tar.gz",
+  sha256: "41b664fee09e79176ac277b5237debec34f8d74af3c7d71f333f1ec67989ecde",
+  dir: "whisper.cpp-927cfce34f31707e17f2bff35c349632fb9e2c3a",
 };
 
 // Model files in ggerganov/whisper.cpp on Hugging Face, pinned to a commit.
@@ -259,8 +269,60 @@ function silentWav(seconds) {
   return Buffer.concat([h, data]);
 }
 
-/** Runs the bundled CLI the way src-tauri/src/stt.rs does. */
-function smokeTest() {
+/** Runs `cmd`, showing its output; throws, naming `stage`, when it fails. */
+function run(stage, cmd, cmdArgs) {
+  const res = spawnSync(cmd, cmdArgs, { stdio: "inherit" });
+  if (res.error) throw new Error(`${stage}: ${cmd} did not start (${res.error.message})`);
+  if (res.status !== 0) throw new Error(`${stage}: ${cmd} exited with ${res.status} (its output is above in the log)`);
+}
+
+/**
+ * Builds whisper-cli for macOS or Linux from the pinned source: static, so
+ * it is one file that needs nothing but the system's C and C++ libraries.
+ */
+async function buildWhisperCli(target) {
+  const tmp = mkdtempSync(join(tmpdir(), "jarvos-whisper-src-"));
+  try {
+    const tarball = join(tmp, "source.tar.gz");
+    writeFileSync(tarball, await download(WHISPER_CPP_SOURCE.url, WHISPER_CPP_SOURCE.sha256));
+    console.log("  whisper.cpp source (archive verified)");
+    run("unpacking the source", "tar", ["-xzf", tarball, "-C", tmp]);
+    const src = join(tmp, WHISPER_CPP_SOURCE.dir);
+    const build = join(tmp, "build");
+    const flags = [
+      "-DCMAKE_BUILD_TYPE=Release",
+      "-DBUILD_SHARED_LIBS=OFF",
+      // The runner's processor is not the user's: no -march=native.
+      "-DGGML_NATIVE=OFF",
+      // ggml's own thread pool, so there is no libgomp to depend on.
+      "-DGGML_OPENMP=OFF",
+      "-DWHISPER_BUILD_TESTS=OFF",
+      "-DWHISPER_BUILD_SERVER=OFF",
+      "-DWHISPER_SDL2=OFF",
+    ];
+    if (target === "macos") {
+      // Apple Silicon, like the app (desktop-release.yml); CPU with Accelerate.
+      flags.push("-DCMAKE_OSX_ARCHITECTURES=arm64", "-DCMAKE_OSX_DEPLOYMENT_TARGET=11.0", "-DGGML_METAL=OFF");
+    } else {
+      // x86-64 with AVX2 (every Intel since 2013, AMD since 2015), named
+      // explicitly: with SOURCE_DATE_EPOCH set, ggml would turn them all off.
+      flags.push("-DGGML_SSE42=ON", "-DGGML_AVX=ON", "-DGGML_AVX2=ON", "-DGGML_BMI2=ON", "-DGGML_FMA=ON", "-DGGML_F16C=ON");
+    }
+    run("configuring the build", "cmake", ["-S", src, "-B", build, ...flags]);
+    run("building whisper-cli", "cmake", ["--build", build, "--config", "Release", "--target", "whisper-cli", "-j", String(availableParallelism())]);
+    const bin = join(build, "bin", "whisper-cli");
+    if (!existsSync(bin)) throw new Error("the build wrote no bin/whisper-cli");
+    const dest = join(WHISPER_DIR, "whisper-cli");
+    copyFileSync(bin, dest);
+    chmodSync(dest, 0o755);
+    console.log(`  whisper-cli ${mib(statSync(dest).size)} (built from source)`);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+/** Runs the bundled CLI the way src-tauri/src/stt.rs does; throws when it fails. */
+function smokeTest(binaryName) {
   const tmp = mkdtempSync(join(tmpdir(), "jarvos-stt-smoke-"));
   try {
     const wav = join(tmp, "silence.wav");
@@ -270,13 +332,13 @@ function smokeTest() {
       [WHISPER_MULTILINGUAL_MODEL.name, "auto"],
     ]) {
       const out = join(tmp, model.replace(/\.bin$/, ""));
-      const res = spawnSync(join(WHISPER_DIR, "whisper-cli.exe"), ["-m", join(WHISPER_DIR, model), "-f", wav, "-l", lang, "-nt", "-np", "-oj", "-of", out], {
+      const res = spawnSync(join(WHISPER_DIR, binaryName), ["-m", join(WHISPER_DIR, model), "-f", wav, "-l", lang, "-nt", "-np", "-oj", "-of", out], {
         encoding: "utf8",
         timeout: 120_000,
       });
-      if (res.error) fail(`smoke test: whisper-cli did not start: ${res.error.message}`);
-      if (res.status !== 0) fail(`smoke test: whisper-cli exited with ${res.status} (${model})\n${res.stderr}`);
-      if (!existsSync(`${out}.json`)) fail(`smoke test: whisper-cli wrote no JSON transcript (${model})`);
+      if (res.error) throw new Error(`smoke test: whisper-cli did not start: ${res.error.message}`);
+      if (res.status !== 0) throw new Error(`smoke test: whisper-cli exited with ${res.status} (${model})\n${res.stderr}`);
+      if (!existsSync(`${out}.json`)) throw new Error(`smoke test: whisper-cli wrote no JSON transcript (${model})`);
       console.log(`  smoke test: whisper-cli transcribed a test clip with ${model}`);
     }
   } finally {
@@ -329,9 +391,42 @@ if (platform === "windows") {
   for (const name of VC_RUNTIME.appLocal) copyFileSync(join(vc.crt, name), join(VCRUNTIME_DIR, name));
   console.log(`  ${vc.label} (${VC_RUNTIME.appLocal.join(", ")})`);
 
-  if (args.includes("--smoke-test")) smokeTest();
+  if (args.includes("--smoke-test")) {
+    try {
+      smokeTest("whisper-cli.exe");
+    } catch (e) {
+      fail(e.message);
+    }
+  }
 } else {
-  console.log("Speech-to-text engine: not bundled on this platform (see docs/STT.md)");
+  // Built for the machine it runs on: a Linux binary in a macOS bundle would never start.
+  const host = { macos: "darwin", linux: "linux" }[platform];
+  if (process.platform !== host) fail(`the ${platform} speech-to-text engine has to be built on ${platform}`);
+  console.log(`Speech-to-text (whisper.cpp v1.9.4 from source, ${WHISPER_MODEL.name} + ${WHISPER_MULTILINGUAL_MODEL.name}) -> ${WHISPER_DIR}`);
+  let built = false;
+  try {
+    // Build first: if it fails, nothing here was written, and a whisper-cli
+    // someone put in by hand stays as it was.
+    await buildWhisperCli(platform);
+    built = true;
+    await fetchFile(WHISPER_DIR, WHISPER_MODEL.name, WHISPER_MODEL.url, WHISPER_MODEL.sha256);
+    await fetchFile(
+      WHISPER_DIR,
+      WHISPER_MULTILINGUAL_MODEL.name,
+      WHISPER_MULTILINGUAL_MODEL.url,
+      WHISPER_MULTILINGUAL_MODEL.sha256,
+    );
+    if (args.includes("--smoke-test")) smokeTest("whisper-cli");
+  } catch (e) {
+    // A preview bundle without the engine still works (typed commands); one
+    // with a broken engine would not. Hash mismatches and failed downloads
+    // never get here: fail() exits.
+    if (built) {
+      rmSync(join(WHISPER_DIR, "whisper-cli"), { force: true });
+      for (const m of [WHISPER_MODEL.name, WHISPER_MULTILINGUAL_MODEL.name]) rmSync(join(WHISPER_DIR, m), { force: true });
+    }
+    console.log(`::warning::Speech-to-text left out of the ${platform} bundle: ${e.message}`);
+  }
 }
 
 const total = [WHISPER_DIR, WAKEWORD_DIR, VCRUNTIME_DIR]

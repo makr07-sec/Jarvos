@@ -59,7 +59,7 @@ jobs:
         if: matrix.platform == 'ubuntu-latest'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libasound2-dev
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libasound2-dev rpm2cpio cpio
 
       - uses: actions/setup-node@v7
         with:
@@ -82,9 +82,12 @@ jobs:
       # wake word. The script downloads each file from its pinned upstream
       # release and fails on any SHA-256 mismatch; on Windows it also bundles
       # the whisper.cpp CLI with the Visual C++ runtime from this runner's
-      # Visual Studio and transcribes a test clip before the build starts, and
-      # stages the runtime jarvos.exe itself needs in resources/vcruntime/
-      # (tauri.windows.conf.json installs it next to jarvos.exe).
+      # Visual Studio, and stages the runtime jarvos.exe itself needs in
+      # resources/vcruntime/ (tauri.windows.conf.json installs it next to
+      # jarvos.exe). On macOS and Linux it builds whisper-cli from the same
+      # pinned whisper.cpp source with the runner's cmake (a warning, not a
+      # failure, if that build breaks: those bundles are previews). Every
+      # platform transcribes a test clip before the build starts.
       # docs/STT.md and docs/WAKEWORD.md list what goes where.
       - name: Fetch the bundled speech models
         run: node scripts/fetch-speech-models.mjs --smoke-test
@@ -159,6 +162,19 @@ jobs:
           echo "notarized=$notarize" >> "$GITHUB_OUTPUT"
           if [ "$notarize" != true ]; then
             echo "::warning::Signing without notarizing — APPLE_ID / APPLE_APP_PASSWORD / APPLE_TEAM_ID are not all set. Gatekeeper will still block downloaded copies."
+          fi
+
+      # Tauri signs the app's own binaries, not files under resources/, and
+      # notarization refuses an app holding an unsigned executable: sign the
+      # bundled whisper-cli with the same identity and the hardened runtime.
+      - name: Sign the bundled whisper-cli (macOS)
+        if: steps.macos_signing.outputs.signed == 'true'
+        run: |
+          set -euo pipefail
+          bin=src-tauri/resources/whisper/whisper-cli
+          if [ -f "$bin" ]; then
+            codesign --force --options runtime --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$bin"
+            codesign --verify --strict "$bin"
           fi
 
       # Tauri signs the .exe, the .msi and the NSIS installer itself once
@@ -244,12 +260,9 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: "JarvOS ${{ github.ref_name }}"
           releaseBody: |
-            macOS and Linux bundles are **preview** builds: they do not bundle
-            the on-device speech-to-text engine yet. Summon JarvOS and type the
-            command instead, or install a whisper.cpp CLI and a GGML model
-            (https://github.com/ggml-org/whisper.cpp) and point
-            `JARVOS_WHISPER_BIN` / `JARVOS_WHISPER_MODEL` at them. Only the
-            Windows bundle ships the full voice loop.
+            macOS and Linux bundles are **preview** builds: they carry the
+            on-device speech recognition too, but are less tested than the
+            Windows bundle.
           releaseDraft: true
           args: ${{ matrix.args }}
           releaseAssetNamePattern: ${{ matrix.assetPattern }}
@@ -277,6 +290,57 @@ jobs:
           $p = Start-Process msiexec.exe -ArgumentList '/a', "`"$($msi.FullName)`"", '/qn', "TARGETDIR=`"$out\msi`"" -Wait -PassThru
           if ($p.ExitCode -ne 0) { Write-Output "::error::msiexec /a exited with $($p.ExitCode)"; exit 1 }
           node scripts/check-windows-runtime.mjs "$out\nsis" "$out\msi"
+
+      # The fetch step tested resources/whisper/whisper-cli; this tests the copy
+      # inside each finished bundle: there, executable, next to its model, and
+      # able to transcribe a test clip (on macOS after signing with the hardened
+      # runtime). The release is still a draft here, so a failure blocks it.
+      - name: Check the macOS and Linux bundles carry a working whisper-cli
+        if: matrix.platform != 'windows-latest'
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          if [ ! -f src-tauri/resources/whisper/whisper-cli ]; then
+            echo "::warning::No whisper-cli was built for this bundle (see the fetch step); nothing to check."
+            exit 0
+          fi
+          root="$PWD"
+          out="$RUNNER_TEMP/bundle-check"
+          mkdir -p "$out"
+          dirs=()
+          if [ "${{ matrix.platform }}" = macos-latest ]; then
+            for app in src-tauri/target/*/release/bundle/macos/*.app; do dirs+=("$app"); done
+          else
+            for deb in src-tauri/target/release/bundle/deb/*.deb; do
+              dpkg-deb -x "$deb" "$out/deb"; dirs+=("$out/deb")
+            done
+            for rpm in src-tauri/target/release/bundle/rpm/*.rpm; do
+              mkdir -p "$out/rpm"; (cd "$out/rpm" && rpm2cpio "$root/$rpm" | cpio -idm --quiet); dirs+=("$out/rpm")
+            done
+            for img in src-tauri/target/release/bundle/appimage/*.AppImage; do
+              chmod +x "$img"; (cd "$out" && "$root/$img" --appimage-extract > /dev/null); dirs+=("$out/squashfs-root")
+            done
+          fi
+          if [ ${#dirs[@]} -eq 0 ]; then
+            echo "::error::no bundle found to check"
+            exit 1
+          fi
+          wav="$RUNNER_TEMP/silence.wav"
+          python3 -c "import wave; w = wave.open('$wav', 'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(bytes(32000)); w.close()"
+          for d in "${dirs[@]}"; do
+            bins=()
+            while IFS= read -r -d '' f; do bins+=("$f"); done < <(find "$d" -type f -name whisper-cli -print0)
+            if [ ${#bins[@]} -ne 1 ]; then
+              echo "::error::$d holds ${#bins[@]} whisper-cli files, expected 1"
+              exit 1
+            fi
+            bin="${bins[0]}"
+            model="$(dirname "$bin")/ggml-base.en-q5_1.bin"
+            [ -x "$bin" ] || { echo "::error::$bin is not executable"; exit 1; }
+            [ -f "$model" ] || { echo "::error::$model is missing"; exit 1; }
+            "$bin" -m "$model" -f "$wav" -l en -nt -np > /dev/null
+            echo "ok: $bin transcribes"
+          done
 
       # Tauri notarizes the .app, not the disk image wrapped around it, so the
       # .dmg ships without a ticket of its own and Gatekeeper assesses it as
