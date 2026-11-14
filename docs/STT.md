@@ -6,8 +6,8 @@ JarvOS's speech-to-text has three tiers, tried in order by
 1. **Local (`whisper.cpp`, on-device)** — [`src-tauri/src/stt.rs`](../src-tauri/src/stt.rs)
    shells out to a bundled `whisper-cli` binary against a 16kHz mono WAV recorded in
    the webview. Zero network egress; this is the tier the spec's "on-device
-   speech-to-text" requirement (§3 MVP) means. **The Windows installer includes
-   it** — nothing to install.
+   speech-to-text" requirement (§3 MVP) means. **Every installer includes it**
+   (Windows, and the macOS and Linux previews) — nothing to install.
 2. **Web Speech** — the webview's built-in `SpeechRecognition`, used only when the
    local engine isn't installed. Whether it stays on-device depends on the
    platform's speech stack, not on JarvOS's code — see `PRIVACY.md`. Treat it as a
@@ -18,14 +18,28 @@ JarvOS's speech-to-text has three tiers, tried in order by
    instead (spec: keyboard fallback).
 
 Settings → About and the Diagnostics panel report which tier is active
-(`sttEngineLabel()`). On a normal Windows install it reads "On-device (whisper.cpp)".
+(`sttEngineLabel()`). On a normal install it reads "On-device (whisper.cpp)".
 
 ## What the installer ships
 
 | Platform | Speech-to-text engine |
 | --- | --- |
-| Windows (x64) | Bundled: whisper.cpp v1.9.4 + `ggml-base.en-q5_1.bin` (English) + `ggml-base-q5_1.bin` (German, English + Deutsch) |
-| macOS, Linux (preview builds) | Not bundled yet — install by hand (below), or the Web Speech / typed fallback applies |
+| Windows (x64) | Bundled: whisper.cpp v1.9.4 (upstream's build) + `ggml-base.en-q5_1.bin` (English) + `ggml-base-q5_1.bin` (German, English + Deutsch) |
+| macOS (Apple Silicon), Linux (x64) (preview builds) | Bundled: whisper.cpp v1.9.4 built from source by the release + the same two models |
+
+On macOS and Linux the bundle holds one static `whisper-cli` (no libraries next to it)
+built by `fetch-speech-models.mjs` from the pinned source archive of the same commit
+(`927cfce`, SHA-256 checked): `-DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF`,
+so it neither depends on the build machine's processor nor on libgomp. Linux turns on
+AVX2, FMA, F16C and BMI2 by name, which most x86-64 processors since 2013 have; on one
+without them (some Pentium, Celeron and Atom models) `stt.rs` counts the bundled engine as
+missing, and JarvOS takes typed commands. macOS builds for arm64 with Accelerate and
+without Metal. `desktop-release.yml` then checks that the copy inside every finished
+bundle (.app, .deb, .rpm, .AppImage) transcribes a test clip. If that build or its test
+clip fails on the release runner, the preview bundle goes out without the engine and
+the run shows a warning; JarvOS then takes typed commands there. When the macOS
+bundle is signed, desktop-release.yml signs `whisper-cli` too, since notarization
+refuses an unsigned executable inside the app.
 
 On Windows the installer puts these into `whisper\` in the install folder (Tauri's
 resource directory):
@@ -115,7 +129,7 @@ Dürrezepten" for "Fondue-Rezepten", "Sportefie" for "Spotify"), which the inten
 still understands; in a noisy room German suffers much more than English. The one wrong
 language was a lone "ja", heard as English "Yeah", which still counts as yes.
 
-Without the on-device engine (the macOS/Linux previews), the browser recognizer can't detect
+Without the on-device engine (a damaged install, or a preview whose engine build failed), the browser recognizer can't detect
 the language: with *English + Deutsch* it listens in the system language, and the frontend
 guesses the reply language from the words.
 
@@ -141,10 +155,10 @@ If either is missing, `stt_status` reports `available: false` with a hint, and t
 fallback tiers above apply. On Windows that only happens when the install is damaged
 — reinstall.
 
-## Installing it by hand (macOS / Linux, or a different model)
+## Installing it by hand (another platform, or a different model)
 
 1. Build or download a `whisper.cpp` CLI for your platform (upstream project:
-   `ggml-org/whisper.cpp`; Linux binaries are on its releases, macOS needs a build).
+   `ggml-org/whisper.cpp`).
    Name it `whisper-cli` (`whisper-cli.exe` on Windows), or point
    `JARVOS_WHISPER_BIN` at whatever it's called.
 2. Download a GGML model, e.g. `ggml-base.en-q5_1.bin`, or a multilingual one if you
@@ -156,8 +170,9 @@ fallback tiers above apply. On Windows that only happens when the install is dam
    OK with "On-device (whisper.cpp)".
 
 For development, `node scripts/fetch-speech-models.mjs` fills
-`src-tauri/resources/whisper/` with exactly what the Windows installer ships;
-`tauri dev` and `tauri build` pick it up from there.
+`src-tauri/resources/whisper/` with exactly what this platform's installer ships (on
+macOS and Linux it needs `cmake` and a C++ compiler); `tauri dev` and `tauri build` pick
+it up from there.
 
 ## Verifying it actually stays local
 

@@ -11,6 +11,7 @@
 
 import type { ActionType, Skill } from "../types";
 import { skillToDraft, validateDraft } from "./draft";
+import { english, type Tr } from "../i18n/ui";
 
 export const PACK_FORMAT = "jarvos-skill-pack";
 export const PACK_VERSION = 1;
@@ -22,6 +23,8 @@ export interface SkillPack {
   id: string;
   name: string;
   description: string;
+  /** The name and description in German, for Settings in German. */
+  de: { name: string; description: string };
   skills: Skill[];
   /** Offered only on Windows. */
   windowsOnly?: boolean;
@@ -79,6 +82,7 @@ export const BUILTIN_PACKS: SkillPack[] = [
     id: "knowledge",
     name: "Knowledge",
     description: "look things up and translate",
+    de: { name: "Wissen", description: "nachschlagen und übersetzen" },
     skills: [
       web("wikipedia", "Wikipedia", "Look a topic up on Wikipedia", ["encyclopedia"], "https://en.wikipedia.org/w/index.php?search={topic}", ["topic"]),
       web(
@@ -111,6 +115,7 @@ export const BUILTIN_PACKS: SkillPack[] = [
     id: "music",
     name: "Music",
     description: "find a song, an artist or a playlist",
+    de: { name: "Musik", description: "einen Song, eine Band oder eine Playlist finden" },
     skills: [
       web("spotify", "Spotify", "Search Spotify for a song, an artist or a playlist", ["play on Spotify"], "https://open.spotify.com/search/{query}", ["query"]),
       web("youtube-music", "YouTube Music", "Search YouTube Music for a song or an artist", ["YT Music"], "https://music.youtube.com/search?q={query}", ["query"]),
@@ -120,6 +125,7 @@ export const BUILTIN_PACKS: SkillPack[] = [
     id: "google",
     name: "Mail, calendar and files",
     description: "your Google mail, calendar and Drive in the browser",
+    de: { name: "Mail, Kalender und Dateien", description: "dein Google-Mail, -Kalender und -Drive im Browser" },
     skills: [
       web("gmail", "Gmail", "Open Gmail, my email", ["my email", "E-Mails"], "https://mail.google.com/"),
       web("google-calendar", "Google Calendar", "Open Google Calendar, my calendar", ["my calendar", "Kalender"], "https://calendar.google.com/"),
@@ -130,6 +136,7 @@ export const BUILTIN_PACKS: SkillPack[] = [
     id: "windows",
     name: "Windows tools",
     description: "apps that come with Windows",
+    de: { name: "Windows-Werkzeuge", description: "Apps, die mit Windows kommen" },
     windowsOnly: true,
     skills: [
       app("task-manager", "Task Manager", "Open the Windows Task Manager", ["Task-Manager"], "taskmgr"),
@@ -141,11 +148,16 @@ export const BUILTIN_PACKS: SkillPack[] = [
 ];
 
 /** How the preview names what a skill does. */
-export const ACTION_LABEL: Record<ActionType, string> = {
-  launch_app: "opens the app",
-  open_url: "opens",
-  run_script: "runs the script",
-};
+export function actionLabel(action: ActionType, tr: Tr = english): string {
+  switch (action) {
+    case "launch_app":
+      return tr("opens the app", "öffnet die App");
+    case "open_url":
+      return tr("opens", "öffnet");
+    case "run_script":
+      return tr("runs the script", "führt das Skript aus");
+  }
+}
 
 const slug = (text: string) =>
   text
@@ -155,21 +167,21 @@ const slug = (text: string) =>
 
 /** The checks shared by a shipped pack and a file. `fromFile` makes every
  *  skill ask first and switches its scripts off. Ids stay unique. */
-function plan(rawSkills: unknown[], existing: Skill[], fromFile: boolean, name: string): PackPlan {
+function plan(rawSkills: unknown[], existing: Skill[], fromFile: boolean, name: string, tr: Tr): PackPlan {
   const add: Skill[] = [];
   const skipped: PackSkip[] = [];
   let switchedOff = 0;
   const taken = new Set(existing.map((s) => s.id));
   rawSkills.forEach((raw, i) => {
-    const draft = skillToDraft(raw, i);
+    const draft = skillToDraft(raw, i, tr);
     if ("error" in draft) {
       skipped.push({ name: "", reason: draft.error });
       return;
     }
     // An empty id: validateDraft makes one from the name; the pack's own id is kept below if free.
-    const { skill, error } = validateDraft({ ...draft, id: "" }, [...existing, ...add]);
+    const { skill, error } = validateDraft({ ...draft, id: "" }, [...existing, ...add], tr);
     if (error || !skill) {
-      skipped.push({ name: draft.name.trim(), reason: error ?? "invalid" });
+      skipped.push({ name: draft.name.trim(), reason: error ?? tr("invalid", "ungültig") });
       return;
     }
     const base = slug(draft.id) || skill.id || "skill";
@@ -205,9 +217,9 @@ export function packAdded(pack: SkillPack, existing: Skill[]): boolean {
 /** A shipped pack: the skills not added yet. One whose name or alias the
  *  user already uses is skipped, with the reason; one whose id is taken by
  *  another skill gets a new id. */
-export function planBuiltinPack(pack: SkillPack, existing: Skill[]): PackPlan {
+export function planBuiltinPack(pack: SkillPack, existing: Skill[], tr: Tr = english): PackPlan {
   const missing = pack.skills.filter((s) => !hasSkill(existing, s));
-  return plan(missing, existing, false, pack.name);
+  return plan(missing, existing, false, tr(pack.name, pack.de.name), tr);
 }
 
 /** The text of a skill pack file holding `skills`. */
@@ -215,26 +227,44 @@ export function packFileText(skills: Skill[], name = "My JarvOS skills"): string
   return JSON.stringify({ format: PACK_FORMAT, version: PACK_VERSION, name, skills }, null, 2);
 }
 
-const NOT_A_PACK = "That file isn't a JarvOS skill pack.";
-
 /** A pack file's text → what importing it would add, or why it can't. */
-export function planPackFile(text: string, existing: Skill[]): PackPlan | { error: string } {
-  if (text.length > MAX_PACK_CHARS) return { error: "That file is too big for a skill pack." };
+export function planPackFile(text: string, existing: Skill[], tr: Tr = english): PackPlan | { error: string } {
+  const notAPack = { error: tr("That file isn't a JarvOS skill pack.", "Diese Datei ist kein JarvOS-Skill-Paket.") };
+  if (text.length > MAX_PACK_CHARS) {
+    return { error: tr("That file is too big for a skill pack.", "Diese Datei ist zu gross für ein Skill-Paket.") };
+  }
   let raw: unknown;
   try {
     raw = JSON.parse(text);
   } catch {
-    return { error: NOT_A_PACK };
+    return notAPack;
   }
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return { error: NOT_A_PACK };
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return notAPack;
   const obj = raw as Record<string, unknown>;
-  if (obj.format !== PACK_FORMAT) return { error: NOT_A_PACK };
+  if (obj.format !== PACK_FORMAT) return notAPack;
   if (typeof obj.version === "number" && obj.version > PACK_VERSION) {
-    return { error: "This skill pack was made by a newer JarvOS. Update JarvOS, then import it again." };
+    return {
+      error: tr(
+        "This skill pack was made by a newer JarvOS. Update JarvOS, then import it again.",
+        "Dieses Skill-Paket stammt von einem neueren JarvOS. Aktualisiere JarvOS und importiere es dann noch einmal.",
+      ),
+    };
   }
-  if (obj.version !== PACK_VERSION) return { error: "This skill pack has no valid format version." };
-  if (!Array.isArray(obj.skills) || obj.skills.length === 0) return { error: "This skill pack has no skills." };
-  if (obj.skills.length > MAX_PACK_SKILLS) return { error: `A skill pack holds at most ${MAX_PACK_SKILLS} skills.` };
-  const name = typeof obj.name === "string" && obj.name.trim() ? obj.name.trim().slice(0, 60) : "Skill pack";
-  return plan(obj.skills, existing, true, name);
+  if (obj.version !== PACK_VERSION) {
+    return { error: tr("This skill pack has no valid format version.", "Dieses Skill-Paket hat keine gültige Formatversion.") };
+  }
+  if (!Array.isArray(obj.skills) || obj.skills.length === 0) {
+    return { error: tr("This skill pack has no skills.", "Dieses Skill-Paket enthält keine Skills.") };
+  }
+  if (obj.skills.length > MAX_PACK_SKILLS) {
+    return {
+      error: tr(
+        `A skill pack holds at most ${MAX_PACK_SKILLS} skills.`,
+        `Ein Skill-Paket enthält höchstens ${MAX_PACK_SKILLS} Skills.`,
+      ),
+    };
+  }
+  const name =
+    typeof obj.name === "string" && obj.name.trim() ? obj.name.trim().slice(0, 60) : tr("Skill pack", "Skill-Paket");
+  return plan(obj.skills, existing, true, name, tr);
 }

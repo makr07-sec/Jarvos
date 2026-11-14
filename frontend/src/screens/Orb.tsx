@@ -5,21 +5,28 @@ import { useEffect, useRef, useState } from "react";
 import OrbCanvas from "../orb/OrbCanvas";
 import { useJarvos } from "../state/useJarvos";
 import { useReducedMotion } from "../state/useReducedMotion";
+import { translator, uiLang } from "../i18n/ui";
+import { setTrayLanguage } from "../platform/platform";
 
-const STATE_LABEL: Record<string, string> = {
-  idle: "Idle",
-  wake: "Wake",
-  listening: "Listening",
-  thinking: "Thinking",
-  executing: "Executing",
-  speaking: "Speaking",
-  success: "Success",
-  error: "Error",
-  awaiting: "Awaiting",
+// The orb's own labels follow Settings → Language; what JarvOS says (the
+// captions) follows the language of each command (i18n/voice.ts).
+const STATE_LABEL: Record<string, [string, string]> = {
+  idle: ["Idle", "Bereit"],
+  wake: ["Wake", "Wach"],
+  listening: ["Listening", "Hört zu"],
+  thinking: ["Thinking", "Denkt nach"],
+  executing: ["Executing", "Führt aus"],
+  speaking: ["Speaking", "Spricht"],
+  success: ["Success", "Erledigt"],
+  error: ["Error", "Fehler"],
+  awaiting: ["Awaiting", "Wartet"],
 };
 
 export default function Orb() {
   const j = useJarvos();
+  const lang = uiLang(j.config.language);
+  const tr = translator(lang);
+  const stateLabel = tr(...STATE_LABEL[j.orb]);
   const reducedMotion = useReducedMotion(j.config.reduced_motion_override);
   const [typed, setTyped] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -42,6 +49,11 @@ export default function Orb() {
     if (j.awaitingTyped) inputRef.current?.focus();
   }, [j.awaitingTyped]);
 
+  // This window runs from the start, so it keeps the tray menu in the same language.
+  useEffect(() => {
+    setTrayLanguage(lang).catch(() => undefined);
+  }, [lang]);
+
   const dotOn = j.orb === "wake" || j.orb === "listening" || j.orb === "awaiting";
   // A missing microphone is a degraded mode, not a failure: the hotkey still
   // summons and the typed-command field still takes requests. Saying only
@@ -49,7 +61,7 @@ export default function Orb() {
   // so name the way in alongside it.
   const caption =
     j.micUnavailable && j.orb === "idle"
-      ? `${j.micUnavailable} Summon and type instead.`
+      ? `${j.micUnavailable} ${tr("Summon and type instead.", "Ruf JarvOS und tippe stattdessen.")}`
       : j.caption;
 
   return (
@@ -65,7 +77,7 @@ export default function Orb() {
         state={j.orb}
         levelSource={j.levelSource}
         reducedMotion={reducedMotion}
-        label={`Voice orb, currently ${STATE_LABEL[j.orb].toLowerCase()}`}
+        label={tr(`Voice orb, currently ${stateLabel.toLowerCase()}`, `Sprach-Orb, Zustand: ${stateLabel}`)}
       />
 
       <div className="orb-brand">
@@ -74,7 +86,7 @@ export default function Orb() {
       </div>
 
       <div className={`orb-state-label${j.orb === "idle" ? "" : " active"}`}>
-        {STATE_LABEL[j.orb]}
+        {stateLabel}
       </div>
 
       <div className="orb-caption-zone">
@@ -98,8 +110,8 @@ export default function Orb() {
               className="orb-typed-input"
               type="text"
               value={typed}
-              placeholder="type your request…"
-              aria-label="Type your request"
+              placeholder={tr("type your request…", "tippe deine Anfrage…")}
+              aria-label={tr("Type your request", "Tippe deine Anfrage")}
               onChange={(e) => setTyped(e.target.value)}
             />
           </form>
@@ -108,12 +120,18 @@ export default function Orb() {
 
       <div className={`orb-hint${j.hintVisible ? " visible" : ""}`}>
         {j.typedFallback
-          ? "PRESS SPACE OR CLICK THE ORB · TYPE WHEN PROMPTED · ESC TO DISMISS"
-          : "PRESS SPACE OR CLICK THE ORB · ESC TO DISMISS"}
+          ? tr(
+              "PRESS SPACE OR CLICK THE ORB · TYPE WHEN PROMPTED · ESC TO DISMISS",
+              "LEERTASTE ODER KLICK AUF DEN ORB · TIPPEN, WENN GEFRAGT · ESC ZUM SCHLIESSEN",
+            )
+          : tr("PRESS SPACE OR CLICK THE ORB · ESC TO DISMISS", "LEERTASTE ODER KLICK AUF DEN ORB · ESC ZUM SCHLIESSEN")}
       </div>
       {!j.config.onboarding_completed && (
         <div className={`orb-hint orb-hint-onboard${j.hintVisible ? " visible" : ""}`}>
-          FIRST TIME? TRAY ICON → SETTINGS TO PICK A MODEL & ADD A SKILL
+          {tr(
+            "FIRST TIME? TRAY ICON → SETTINGS TO PICK A MODEL & ADD A SKILL",
+            "ZUM ERSTEN MAL? SYMBOL IM INFOBEREICH → EINSTELLUNGEN: MODELL WÄHLEN & SKILL HINZUFÜGEN",
+          )}
         </div>
       )}
     </div>

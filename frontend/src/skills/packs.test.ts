@@ -13,6 +13,7 @@ import {
   planPackFile,
   type PackPlan,
 } from "./packs";
+import { translator } from "../i18n/ui";
 
 const skill = (over: Partial<Skill>): Skill => ({
   id: "s",
@@ -98,6 +99,12 @@ describe("skill pack files", () => {
     expect(plan.switchedOff).toBe(2);
   });
 
+  it("splits an alias with a comma in it, as the skill form does", () => {
+    const plan = planned(planPackFile(file([skill({ id: "rps", name: "Game", aliases: ["rock, paper", " scissors "] })]), []));
+    expect(plan.add[0].aliases).toEqual(["rock", "paper", "scissors"]);
+    expect(planned(planPackFile(packFileText(plan.add), [])).add[0].aliases).toEqual(["rock", "paper", "scissors"]);
+  });
+
   it("keeps ids unique and skips what clashes or is broken, with reasons", () => {
     const have = [skill({ id: "dash", name: "Dashboard" })];
     const plan = planned(
@@ -142,5 +149,22 @@ describe("skill pack files", () => {
   it("names an unnamed pack and keeps a long name short", () => {
     expect(planned(planPackFile(file([skill({})], { name: " " }), [])).name).toBe("Skill pack");
     expect(planned(planPackFile(file([skill({})], { name: "x".repeat(80) }), [])).name).toHaveLength(60);
+  });
+});
+
+describe("in German", () => {
+  const de = translator("de");
+
+  it("names a shipped pack and gives its reasons in German", () => {
+    const knowledge = BUILTIN_PACKS.find((p) => p.id === "knowledge")!;
+    const taken: Skill = { ...knowledge.skills[0], id: "mine", target: "https://example.com/{topic}" };
+    const plan = planBuiltinPack(knowledge, [taken], de);
+    expect(plan.name).toBe("Wissen");
+    expect(plan.skipped[0].reason).toBe("„wikipedia“ ist schon beim Skill „Wikipedia“ vergeben.");
+  });
+
+  it("says in German why a file isn't a pack", () => {
+    expect(planPackFile("not json", [], de)).toEqual({ error: "Diese Datei ist kein JarvOS-Skill-Paket." });
+    expect(validateDraft({ ...toDraft(DEFAULT_SKILLS[0]), name: " " }, [], de).error).toBe("Ein Name ist nötig.");
   });
 });

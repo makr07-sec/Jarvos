@@ -15,7 +15,7 @@ in `frontend/src/types.ts` (`Skill`, `SkillParameter`), validated in
 | `id`                    | string                                       | Auto-slugged from name on first save (lowercase, `[^a-z0-9]+` → `-`). Stable once set — editing name later doesn't change it. |
 | `name`                  | string                                       | Required. Must be unique (case-insensitive) across every other skill's name *and* aliases.                                    |
 | `description`           | string                                       | Natural-language trigger guidance fed to the local LLM for intent matching — not shown to the user at runtime.                |
-| `aliases`               | string[]                                     | Alternate names voice commands may use. Same uniqueness rule as `name`.                                                       |
+| `aliases`               | string[]                                     | Alternate names voice commands may use. Same uniqueness rule as `name`. No commas: the form separates aliases with commas, so a comma in an imported or restored alias splits it in two. |
 | `action_type`           | `"launch_app" \| "open_url" \| "run_script"` | See below.                                                                                                                    |
 | `target`                | string                                       | App id/path, URL, or script text/path — meaning depends on `action_type`. May contain `{param}` placeholders.                 |
 | `parameters`            | `SkillParameter[]`                           | `{ name, type: "string"\|"number"\|"boolean", required }`. Entered in Settings as one line each: `name,type,required`.        |

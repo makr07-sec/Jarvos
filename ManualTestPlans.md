@@ -16,7 +16,7 @@ runs locally and nothing is kept as history. Most cases need a **real microphone
    `frontend/src/screens` and the tray menu in `src-tauri/src/main.rs`.
 2. **Update the plan in the same change that changes the UI.** A UI change without a plan change is
    incomplete.
-3. **IDs are stable.** New cases take the next free number (currently **TC-118**) and go in their
+3. **IDs are stable.** New cases take the next free number (currently **TC-122**) and go in their
    topical section. Numbers are never reused. A case retired while its code still exists is marked
    `**RETIRED —** reason`; a case whose code is deleted is removed.
 4. **Tauri commands with no UI caller** are marked `[IPC only]`.
@@ -39,12 +39,12 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | File | Cases |
 | --- | --- |
 | Installer, tray menu (`src-tauri/src/main.rs`), updater, bundled speech models and Visual C++ runtime (`scripts/fetch-speech-models.mjs`, `src-tauri/tauri.windows.conf.json`) | TC-001 – TC-006, TC-075, TC-077 |
-| `screens/OnboardingStepper.tsx` | TC-007 – TC-012 |
+| `screens/OnboardingStepper.tsx`, `src-tauri/src/pull.rs` | TC-007 – TC-012, TC-118 – TC-119 |
 | `screens/Orb.tsx`, `orb/*`, `state/orbMachine.ts`, `state/useReducedMotion.ts` | TC-013 – TC-026 |
 | `audio/*`, `llm/*`, `state/useJarvos.ts`, `src-tauri/src/stt.rs`, `src-tauri/src/tts.rs`, `src-tauri/src/wakeword.rs` (voice loop, several steps, time and date) | TC-027 – TC-035, TC-076, TC-092 – TC-095 |
 | `dispatch/dispatch.ts`, `src-tauri/src/os.rs`, `src-tauri/src/rewrite.rs` (clipboard), `screens/Settings.tsx` (Skills, Permissions & Safety), `skills/draft.ts`, `skills/packs.ts` | TC-036 – TC-049, TC-088 – TC-091, TC-096, TC-114 – TC-116 |
 | `screens/Settings.tsx` (Activation, Audio & Voice, Model), `src-tauri/src/autostart.rs` | TC-050 – TC-061, TC-117 |
-| `i18n/voice.ts`, `audio/stt.ts`, `audio/tts.ts`, `src-tauri/src/stt.rs` (English and German) | TC-103 – TC-107 |
+| `i18n/voice.ts`, `i18n/ui.ts`, `audio/stt.ts`, `audio/tts.ts`, `src-tauri/src/stt.rs`, `scripts/fetch-speech-models.mjs` (English and German) | TC-103 – TC-107, TC-120 – TC-121 |
 | `screens/Settings.tsx` (Rewrite-selection hotkey, SignalForge inbox), `src-tauri/src/rewrite.rs`, `src-tauri/src/inbox.rs`, `useJarvos.runRecall` | TC-078 – TC-084, TC-112 – TC-113 |
 | `screens/Settings.tsx` (Accessibility, Notifications, Logging, Backup, Reset, Diagnostics, About), `src-tauri/src/storage.rs` | TC-062 – TC-069 |
 | Privacy and failure handling | TC-070 – TC-074 |
@@ -71,11 +71,13 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | ID | Case | Expected |
 | --- | --- | --- |
 | TC-007 | First start | The orb shows "FIRST TIME? TRAY ICON → SETTINGS TO PICK A MODEL & ADD A SKILL"; the onboarding stepper opens |
-| TC-008 | Model step with models pulled | "Pick a local Ollama model to power intent resolution." with the list |
-| TC-009 | Model step with none pulled | "No models found — run "ollama pull *model*", then reopen this step." |
+| TC-008 | Model step with models pulled | "Pick the local Ollama model JarvOS should use." with the list |
+| TC-009 | Model step with Ollama running and no model pulled | "Ollama is running. Download a model so JarvOS can understand you." and a **Download Llama 3.2 (about 2 GB)** button |
 | TC-010 | Microphone step | "Grant microphone access so JarvOS can hear you."; Windows asks for access |
 | TC-011 | Skill step | "Create or enable one starter skill so JarvOS has something to do." |
 | TC-012 | **Back** / **Next** / **Finish** | Step through; Finish closes the stepper with the choices saved |
+| TC-118 | First start with Ollama not installed or not running: click **Get Ollama**, install Ollama and start it, wait without clicking; once more with Ollama quit, click **Check again** after starting it. Also at a narrow window width | The model step explains that JarvOS needs Ollama and lists three steps. **Get Ollama** opens ollama.com/download in the browser. Within about five seconds of Ollama starting, the step changes by itself to the download button (or the model list if a model is already there); **Check again** does it at once. The steps wrap, nothing is cut off |
+| TC-119 | Model step: click **Download Llama 3.2 (about 2 GB)** and wait. Once more with the network unplugged in the middle of the download. Then with the onboarding finished and no model left (`ollama rm llama3.2`), click the same button in Settings → Model | A progress line reads "Downloading Llama 3.2: 37% (0.7 of 2.0 GB)" with a bar that fills, then "Checking Llama 3.2…" and "Finishing Llama 3.2…". When it is done the model list shows llama3.2 and it is selected, and Settings → Model shows it after a restart. Without network an error says the download stopped or Ollama couldn't download the model, and the button works again. In Settings → Model the progress line and errors show under the button |
 
 ## 3. The orb
 
@@ -158,7 +160,7 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | TC-059 | Model: pick a model, **Refresh** | The list matches `ollama list` |
 | TC-060 | Ollama stopped | "Can't reach Ollama at `http://127.0.0.1:11434` — is it running? (ollama serve)"; requests end in Error at Thinking |
 | TC-061 | A saved model that was removed | "*model* isn't present locally — pull it first (`ollama pull <model>`)."; no silent substitute |
-| TC-117 | Settings → Activation: tick **Start JarvOS when I sign in to Windows**. Sign out and in again. Then open Task Manager → Startup apps, set JarvOS to **Disabled**, reopen Settings; tick the box again; finally untick it. Also check the row at a narrow window width | Off after a fresh install. After signing in, the JarvOS tray icon is there, no window opens, and the wake word and hotkey work. Task Manager lists JarvOS as Enabled; once disabled there, Settings shows the box unticked; ticking it again shows Enabled in Task Manager. Unticked: JarvOS no longer starts at sign-in and is gone from Startup apps. The note wraps, nothing is cut off |
+| TC-117 | Settings → Activation: tick **Start JarvOS when I sign in to Windows**. Sign out and in again. Then open Task Manager → Startup apps, set JarvOS to **Disabled**, reopen Settings; tick the box again; untick it; tick it once more, update JarvOS to a newer version, then uninstall it (once with the `.exe`, once with the `.msi` installer). Also check the row at a narrow window width | Off after a fresh install. After signing in, the JarvOS tray icon is there, no window opens, and the wake word and hotkey work. Task Manager lists JarvOS as Enabled; once disabled there, Settings shows the box unticked; ticking it again shows Enabled in Task Manager. Unticked: JarvOS no longer starts at sign-in and is gone from Startup apps. After the update the box is still ticked; after the uninstall Startup apps has no JarvOS entry. The note wraps, nothing is cut off |
 
 ## 7. Accessibility, logging, backup, reset, about
 
@@ -212,6 +214,8 @@ add a German voice; without one, German replies are shown but not spoken).
 | TC-105 | English + Deutsch, an English voice chosen under Voice, a German Windows voice installed. Say "wie spät ist es". Then remove the German voice and ask again | The reply is spoken with the German voice, not the English one; an English command still uses the chosen English voice. Without a German voice the German reply is shown, not spoken |
 | TC-106 | English + Deutsch, a skill that asks first. Say its name in German, answer "nein"; ask again, answer "ja, mach das"; ask again, answer "mach das nicht" | The question is German ("Soll ich loslegen – …?"); "nein" cancels ("Abgebrochen."), "ja, mach das" runs it, "mach das nicht" cancels |
 | TC-107 | English + Deutsch with Allowlist **strict**: "öffne den Taschenrechner" without such a skill; then type "zeig mir Zürich auf der Karte" in the typed field (no microphone) | German refusal ("Das steht nicht auf deiner Liste …"); the typed German command also gets a German reply (the language is guessed from the words) |
+| TC-120 | Settings → Audio & Voice → Language → **Deutsch**. Go through every Settings section; then on a fresh install open the first-start guide; summon the orb (hint, state label, typed field) and open the tray menu. Then **English + Deutsch** on a Windows with German and with English display language, then **English**. Also at a narrow window width | With Deutsch every heading, label, button, note and message in Settings is German at once, without a restart. The guide too: "Los geht's (1 von 3)", **Ollama holen**, **Llama 3.2 laden (etwa 2 GB)**, **Weiter**, **Fertig**. The orb shows "Bereit", "Hört zu" and "LEERTASTE ODER KLICK AUF DEN ORB · ESC ZUM SCHLIESSEN"; the tray menu reads JarvOS rufen, Einstellungen, JarvOS beenden. English + Deutsch follows the Windows display language. English brings every text back in English. German texts wrap, nothing is cut off |
+| TC-121 | [REQUIRES: a Mac with Apple Silicon, or a Linux PC] Install the preview from the download page and open Settings → About; then say "open the calculator" with Language **English**, and "wie spät ist es" with **English + Deutsch** | About reads "On-device (whisper.cpp)"; Diagnostics shows the speech-to-text engine as OK. The echo shows the spoken words after a few seconds (Thinking meanwhile), and JarvOS answers the German question in German |
 
 ## 10. Claude (optional)
 

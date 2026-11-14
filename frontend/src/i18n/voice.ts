@@ -1,6 +1,6 @@
 // What JarvOS itself says and shows in the voice loop, in English and German.
 // The language follows each command (the speech recognizer detects it), so a
-// German request gets a German reply. Settings stay English.
+// German request gets a German reply. The windows' own texts are in i18n/ui.ts.
 
 import type { NoteHit } from "../types";
 

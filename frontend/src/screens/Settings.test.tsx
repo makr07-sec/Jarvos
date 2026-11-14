@@ -7,6 +7,8 @@ import {
   inboxClearKey,
   inboxHasKey,
   normalizeConfig,
+  ollamaListModels,
+  ollamaPull,
   setAutostart,
 } from "../platform/platform";
 
@@ -20,6 +22,7 @@ vi.mock("../platform/platform", async (importOriginal) => {
     claudeStatus: vi.fn(actual.claudeStatus),
     autostartStatus: vi.fn(actual.autostartStatus),
     setAutostart: vi.fn(actual.setAutostart),
+    ollamaPull: vi.fn(actual.ollamaPull),
   };
 });
 
@@ -65,6 +68,21 @@ describe("Settings — first-run onboarding", () => {
     expect(await screen.findByRole("dialog")).toBeDefined();
     expect(screen.getByText("Get started (1 of 3)")).toBeDefined();
     expect(screen.queryByRole("button", { name: "Got it, don't show this again" })).toBeNull();
+  });
+
+  it("downloads the recommended model from the first step and picks it", async () => {
+    vi.mocked(ollamaListModels).mockResolvedValueOnce([]).mockResolvedValueOnce(["llama3.2:latest"]);
+    vi.mocked(ollamaPull).mockImplementationOnce(async (_model, onProgress) => {
+      onProgress({ status: "pulling 6a07", completed: 7e8, total: 2e9 });
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    render(<Settings />);
+    fireEvent.click(await screen.findByRole("button", { name: "Download Llama 3.2 (about 2 GB)" }));
+    expect(ollamaPull).toHaveBeenCalledWith("llama3.2", expect.any(Function));
+    expect(await screen.findByLabelText("Onboarding model")).toBeDefined();
+    await waitFor(() =>
+      expect(JSON.parse(window.localStorage.getItem("jarvos.config") ?? "{}").model_id).toBe("llama3.2:latest"),
+    );
   });
 
   it("does not show the modal once onboarding_completed is already true", async () => {
@@ -382,5 +400,28 @@ describe("Settings — skills: autonomy and ready-made skills", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save skill" }));
     expect(await screen.findByText(/"date" is filled in by JarvOS itself/)).toBeDefined();
     expect(storedSkills()).toEqual([]);
+  });
+});
+
+describe("Settings — language of the window", () => {
+  it("shows Settings and the first-start guide in German when the language is Deutsch", async () => {
+    vi.mocked(ollamaListModels).mockResolvedValueOnce([]);
+    window.localStorage.setItem("jarvos.config", JSON.stringify({ language: "de" }));
+    render(<Settings />);
+    expect(await screen.findByRole("heading", { level: 1, name: "JarvOS-Einstellungen" })).toBeDefined();
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Los geht's (1 von 3)")).toBeDefined();
+    expect(await within(dialog).findByRole("button", { name: "Llama 3.2 laden (etwa 2 GB)" })).toBeDefined();
+  });
+
+  it("switches to German as soon as Deutsch is picked", async () => {
+    window.localStorage.setItem("jarvos.config", JSON.stringify({ onboarding_completed: true }));
+    render(<Settings />);
+    await screen.findByRole("heading", { level: 1, name: /JarvOS Settings/ });
+    fireEvent.change(screen.getByLabelText("Language"), { target: { value: "de" } });
+    expect(await screen.findByRole("heading", { level: 1, name: "JarvOS-Einstellungen" })).toBeDefined();
+    expect(screen.getByText("Aktivierung")).toBeDefined();
+    expect(screen.getByLabelText("Sprache")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Skill hinzufügen" })).toBeDefined();
   });
 });

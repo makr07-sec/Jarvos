@@ -96,8 +96,29 @@ fn resolve_path(env_override: Option<String>, resource_dir: Option<&Path>, filen
     filenames.iter().map(|name| dir.join(name)).find(|candidate| candidate.is_file())
 }
 
+/// The Linux bundle's whisper-cli is built for x86-64 with AVX2, FMA and F16C
+/// (scripts/fetch-speech-models.mjs). On a processor without them it would
+/// crash on every command, so there the bundled one counts as missing and
+/// JarvOS takes typed commands. Windows picks a CPU variant at runtime, and
+/// every Apple Silicon Mac runs the macOS build.
+fn cpu_runs_bundled_cli() -> bool {
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    {
+        std::arch::is_x86_feature_detected!("avx2")
+            && std::arch::is_x86_feature_detected!("fma")
+            && std::arch::is_x86_feature_detected!("f16c")
+            && std::arch::is_x86_feature_detected!("bmi2")
+    }
+    #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+    {
+        true
+    }
+}
+
 fn find_binary(app: &AppHandle) -> Option<PathBuf> {
-    resolve_path(env::var(BINARY_ENV).ok(), resource_whisper_dir(app).as_deref(), &[sidecar_name()])
+    // A CLI named in JARVOS_WHISPER_BIN is the user's own and always counts.
+    let bundled = if cpu_runs_bundled_cli() { resource_whisper_dir(app) } else { None };
+    resolve_path(env::var(BINARY_ENV).ok(), bundled.as_deref(), &[sidecar_name()])
 }
 
 /// The model for `lang` ("en", "de", "auto", ...): an English-only model can
@@ -132,8 +153,11 @@ fn status(app: &AppHandle) -> SttStatus {
         };
     }
     let detail = match (bin.is_some(), model.is_some()) {
-        // The Windows installer bundles both, so on Windows this means a
-        // damaged install; the macOS/Linux previews don't bundle them yet.
+        (false, _) if !cpu_runs_bundled_cli() => {
+            "This processor lacks AVX2, which the bundled speech recognizer needs — type your commands, or see docs/STT.md."
+        }
+        // Every installer bundles both, so this means a damaged install (or a
+        // preview whose engine build failed on the release runner).
         (false, false) => "No local speech recognizer installed — reinstall JarvOS, or see docs/STT.md.",
         (false, true) => "Local speech recognizer binary missing — reinstall JarvOS, or see docs/STT.md.",
         (true, false) => "Local speech recognizer model missing — reinstall JarvOS, or see docs/STT.md.",

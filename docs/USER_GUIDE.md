@@ -5,6 +5,20 @@ for updates at each start, which reveals your IP address to GitHub, and the opti
 inbox and Claude below, which you switch on with your own API key. This guide covers day-to-day use: how to summon it, what the orb is telling you, what the
 permission modes mean, and how to fix the common problems.
 
+## First start
+
+JarvOS understands you with an AI model that runs on your computer, in
+[Ollama](https://ollama.com), a free app. The guide that opens on the first start sets it up:
+
+1. **Get Ollama** opens the Ollama download page. Install Ollama and start it; the guide notices
+   within a few seconds (or click **Check again**).
+2. **Download Llama 3.2 (about 2 GB)** loads a model that works well for commands in English and
+   German. The guide shows how far the download is, and picks the model when it's done. If you
+   already have models in Ollama, pick one from the list instead.
+3. Allow the microphone, and add a first skill.
+
+Settings → Model has the same **Get Ollama** and **Download** buttons later.
+
 ## Summoning JarvOS
 
 Two ways to start a request. Both work anywhere — JarvOS lives in the system tray and
@@ -24,8 +38,9 @@ listens globally, no need to click into a window first.
 Use the hotkey in noisy rooms or open-plan spaces where the wake word might mis-trigger
 or get missed. Use the wake word when your hands are busy.
 
-Speech recognition runs on your machine: the Windows app comes with its own engine
-(whisper.cpp, English and German), so there's nothing to install or download — Settings →
+Speech recognition runs on your machine: JarvOS comes with its own engine (whisper.cpp,
+English and German; also in the macOS and Linux previews), so there's nothing to install or
+download — Settings →
 About shows "On-device (whisper.cpp)". It listens in the language set under Settings → Audio &
 Voice → **Language** (see [English and German](#english-and-german)). If no recognizer is
 available at all, a "type your request…" field appears instead.
@@ -35,8 +50,8 @@ available at all, a "type your request…" field appears instead.
 Settings → Activation → **Start JarvOS when I sign in to Windows** is off until you tick it.
 Then JarvOS starts in the tray each time you sign in, without opening a window, so the wake
 word and hotkey work right away. It only affects your own Windows account. Task Manager →
-Startup apps lists it as JarvOS; switching it off there shows as off in Settings too. Untick
-it before you uninstall JarvOS, so Windows doesn't keep an entry for a program that is gone.
+Startup apps lists it as JarvOS; switching it off there shows as off in Settings too.
+Uninstalling JarvOS removes the entry as well; updates keep it.
 
 ### Rewrite selected text (optional)
 
@@ -86,8 +101,11 @@ Settings → Audio & Voice → **Language**: *English*, *Deutsch*, or *English +
 JarvOS hears which of the two you speak and answers in the same language, for every command
 anew. It speaks German replies with a German Windows voice if one is installed (Windows
 Settings → Time & language → Speech → add voices); without one you still see them. Yes and no
-work in both languages ("ja", "klar", "nein", "lieber nicht"). The Settings window itself
-stays English.
+work in both languages ("ja", "klar", "nein", "lieber nicht").
+
+Settings, the first-start guide, the orb's labels and the tray menu follow the same setting: German
+for *Deutsch*, and for *English + Deutsch* when your system language is German; English otherwise.
+This guide and the license texts are in English.
 
 ### What you can ask
 
@@ -180,10 +198,9 @@ command might trigger. Settings will warn you when you relax either one.
   application is holding the mic exclusively.
 
 ### JarvOS hears you but never gets the words
-- Settings → About names the speech recognition engine. On Windows it should read
+- Settings → About names the speech recognition engine. It should read
   "On-device (whisper.cpp)". If it says anything else, the install is incomplete —
-  reinstall JarvOS from the download page. (The macOS and Linux previews don't include
-  the engine yet; see `docs/STT.md` to add it by hand.)
+  reinstall JarvOS from the download page.
 - Recognition takes a few seconds on the processor after you stop speaking; the orb
   shows **Thinking** meanwhile.
 
@@ -191,7 +208,8 @@ command might trigger. Settings will warn you when you relax either one.
 - Settings → Model shows: *"Can't reach Ollama at `http://127.0.0.1:11434` — is it
   running? (ollama serve)"*
 - Start it: run `ollama serve`, or just open the Ollama app if it's installed as a
-  background service.
+  background service. Not installed yet? **Get Ollama** in Settings → Model opens the download
+  page.
 - Click **Refresh** in Settings → Model once it's up; the model list should populate.
 - Every voice request needs Ollama reachable — without it, requests will fail at the
   Thinking step and land in **Error**.
@@ -200,7 +218,8 @@ command might trigger. Settings will warn you when you relax either one.
 - Settings → Model shows: *"`<model>` isn't present locally — pull it first (`ollama
   pull <model>`)."*
 - Run that exact command in a terminal, e.g. `ollama pull llama3.2`. Wait for the
-  download to finish.
+  download to finish. With no model at all, **Download Llama 3.2** in Settings → Model does
+  the same without a terminal.
 - Back in Settings → Model, click **Refresh** and select it from the dropdown.
 - JarvOS won't silently substitute a different model — pick one that's actually pulled.
 

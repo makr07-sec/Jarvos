@@ -10,6 +10,7 @@ mod claude;
 mod connector;
 mod inbox;
 mod os;
+mod pull;
 mod rewrite;
 mod storage;
 mod wakeword;
@@ -140,6 +141,38 @@ fn log_to_file_enabled(app: &AppHandle) -> bool {
         .unwrap_or(false)
 }
 
+/// The tray menu's items with their English and German texts, so they can
+/// follow Settings → Language (`set_tray_language`).
+struct TrayItems(Vec<(MenuItem<tauri::Wry>, &'static str, &'static str)>);
+
+const TRAY_TEXTS: [(&str, &str, &str); 3] = [
+    ("summon", "Summon JarvOS", "JarvOS rufen"),
+    ("settings", "Settings", "Einstellungen"),
+    ("quit", "Quit JarvOS", "JarvOS beenden"),
+];
+
+/// `config.json`'s `language` is "de": the tray starts in German. "auto"
+/// follows the system language, which the orb window knows and sends.
+fn stored_language_is_german(app: &AppHandle) -> bool {
+    storage::read_json(app, "config.json")
+        .ok()
+        .flatten()
+        .and_then(|v| v.get("language").and_then(|l| l.as_str()).map(|l| l == "de"))
+        .unwrap_or(false)
+}
+
+/// Called by the orb window with the language of JarvOS's windows (i18n/ui.ts).
+#[tauri::command]
+fn set_tray_language(app: AppHandle, lang: String) -> Result<(), String> {
+    let german = lang == "de";
+    if let Some(items) = app.try_state::<TrayItems>() {
+        for (item, en, de) in &items.0 {
+            item.set_text(if german { *de } else { *en }).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn set_file_logging(enabled: bool) -> Result<(), String> {
     log::set_max_level(if enabled {
@@ -172,10 +205,12 @@ fn reveal_log_folder(app: AppHandle) -> Result<(), String> {
 // ---------- Ollama proxy (localhost only — zero network egress) ----------
 
 fn ensure_local(base_url: &str) -> Result<(), String> {
-    let ok = ["http://127.0.0.1", "http://localhost", "http://[::1]"]
-        .iter()
-        .any(|p| base_url.starts_with(p));
-    if ok {
+    // The host the request goes to, not a prefix of the text:
+    // "http://localhost@example.com" starts like a local address but is example.com.
+    let local = reqwest::Url::parse(base_url).is_ok_and(|u| {
+        u.scheme() == "http" && matches!(u.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))
+    });
+    if local {
         Ok(())
     } else {
         Err("JarvOS only talks to a local model (localhost).".into())
@@ -519,6 +554,7 @@ fn main() {
             dispatch_action,
             ollama_get,
             ollama_post,
+            pull::ollama_pull,
             show_overlay,
             hide_overlay,
             open_settings,
@@ -545,6 +581,7 @@ fn main() {
             notify_failure,
             clear_audit_log,
             set_file_logging,
+            set_tray_language,
             log_frontend_error,
             reveal_log_folder,
             stt::stt_status,
@@ -561,10 +598,14 @@ fn main() {
             let handle = app.handle().clone();
 
             // Tray presence — the daemon face of JarvOS (spec §4).
-            let summon = MenuItem::with_id(app, "summon", "Summon JarvOS", true, None::<&str>)?;
-            let settings = MenuItem::with_id(app, "settings", "Settings", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Quit JarvOS", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&summon, &settings, &quit])?;
+            let german = stored_language_is_german(&handle);
+            let mut items = Vec::new();
+            for (id, en, de) in TRAY_TEXTS {
+                let text = if german { de } else { en };
+                items.push((MenuItem::with_id(app, id, text, true, None::<&str>)?, en, de));
+            }
+            let menu = Menu::with_items(app, &[&items[0].0, &items[1].0, &items[2].0])?;
+            app.manage(TrayItems(items));
             let icon = app
                 .default_window_icon()
                 .cloned()
@@ -744,5 +785,29 @@ mod hotkey_tests {
     #[test]
     fn passes_through_unrecognized_tokens_unchanged() {
         assert_eq!(normalize_hotkey("Ctrl+Weird"), "ctrl+Weird");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ensure_local;
+
+    #[test]
+    fn only_loopback_hosts_count_as_local() {
+        for ok in ["http://127.0.0.1:11434", "http://localhost:11434/", "http://[::1]:11434", "http://localhost"] {
+            assert!(ensure_local(ok).is_ok(), "{ok}");
+        }
+        for bad in [
+            "http://localhost@example.com",
+            "http://localhost:11434@example.com",
+            "http://127.0.0.1.example.com",
+            "http://localhost.example.com:11434",
+            "https://localhost:11434",
+            "ftp://127.0.0.1",
+            "localhost:11434",
+            "",
+        ] {
+            assert!(ensure_local(bad).is_err(), "{bad}");
+        }
     }
 }
