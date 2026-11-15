@@ -93,7 +93,11 @@ Found and fixed 2026-09-19. **8 pass, 0 fail**, stable across repeated runs, and
 - [x] **macOS signing + notarization** — done 2026-10-01: Developer ID certificate and the five
       `APPLE_*` secrets are set; every macOS bundle since v1.3.0 is signed and notarized.
       Walkthrough: [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).
-- [ ] **Windows code signing** — blocked on buying a certificate, and the old plan does not work.
+- [x] **Windows code signing: decided 2026-11-15, no certificate (too expensive for JarvOS).**
+      The installer ships unsigned. jarvos.app, the downloads README and the user guide explain
+      SmartScreen ("More info → Run anyway") and the published `SHA256SUMS`. The notes below stay
+      for the day this is reconsidered.
+      Background: signing is blocked on buying a certificate, and the old plan does not work.
       There is no `.pfx` to buy any more: since 1 June 2023 every CA keeps the key on an HSM, so
       the secret-based path in `desktop-release.yml` fits only a legacy or self-signed cert. A
       certificate bought today needs the Windows leg rewired onto `bundle.windows.signCommand`
@@ -103,8 +107,8 @@ Found and fixed 2026-09-19. **8 pass, 0 fail**, stable across repeated runs, and
       - [ ] Secrets are `WINDOWS_CERTIFICATE` / `WINDOWS_CERTIFICATE_PASSWORD` (renamed from
             `WINDOWS_CERT*` to match codescry — one doc covers both repos). Optional repo
             *variable* `WINDOWS_TIMESTAMP_URL`, defaulting to DigiCert's.
-      - [ ] Until then: ship unsigned, and say so on the download page — SmartScreen screenshot,
-            "More info → Run anyway", plus the published `SHA256SUMS` and a VirusTotal link.
+      - [x] Ship unsigned, and say so on the download page: "More info → Run anyway" and the
+            published `SHA256SUMS` (done 2026-11-15; no screenshot or VirusTotal link).
 
 ## 5. Nice-to-have (not blocking)
 

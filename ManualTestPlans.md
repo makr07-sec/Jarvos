@@ -57,7 +57,7 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 
 | ID | Case | Expected |
 | --- | --- | --- |
-| TC-001 | Install on Windows | Installs; JarvOS starts in the system tray |
+| TC-001 | Install on Windows from a browser download | SmartScreen may show "Windows protected your PC" (the installer is unsigned): **More info → Run anyway** installs; JarvOS starts in the system tray |
 | TC-002 | Tray menu | **Summon JarvOS**, **Settings**, **Quit JarvOS**, each working |
 | TC-003 | **Quit JarvOS** | The tray icon and the process are gone; the hotkey no longer reacts |
 | TC-004 | Settings → About → **Check for updates** on the latest version | "Checking…", then "You're up to date." |

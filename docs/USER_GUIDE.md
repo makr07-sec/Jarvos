@@ -5,6 +5,25 @@ for updates at each start, which reveals your IP address to GitHub, and the opti
 inbox and Claude below, which you switch on with your own API key. This guide covers day-to-day use: how to summon it, what the orb is telling you, what the
 permission modes mean, and how to fix the common problems.
 
+## Installing
+
+Download JarvOS from [jarvos.app](https://jarvos.app) or the
+[Releases page](https://github.com/makr07-sec/jarvos-downloads/releases/latest).
+
+- **Windows 10/11 (64-bit):** run `JarvOS-windows-x64-setup.exe` (or the `.msi`). The installer
+  isn't code-signed, so Windows SmartScreen may say "Windows protected your PC": click
+  **More info**, then **Run anyway**. Your browser may also warn that the file isn't commonly
+  downloaded; choose **Keep**.
+- **macOS, Apple silicon (M1 or newer), preview:** open the `.dmg` and drag JarvOS to
+  Applications. It is signed and notarized by Apple.
+- **Linux x86-64, preview:** the `.AppImage` runs anywhere once it is executable
+  (`chmod +x JarvOS-linux-x86_64.AppImage`); `.deb` for Debian and Ubuntu, `.rpm` for Fedora and
+  openSUSE.
+
+To make sure a download is the file the release built, compare its SHA-256 with the
+`SHA256SUMS` file on the Releases page: `Get-FileHash .\JarvOS-windows-x64-setup.exe` in
+PowerShell, `shasum -a 256 <file>` on macOS and Linux.
+
 ## First start
 
 JarvOS understands you with an AI model that runs on your computer, in
