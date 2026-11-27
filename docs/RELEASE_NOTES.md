@@ -2,6 +2,12 @@
 
 What changed in each version of JarvOS, newest first. Each download on the public download page carries its entry.
 
+## 1.14.0 (2026-11-27)
+
+### New
+
+- A gear at the top right of the orb opens **Settings** straight away, without going through the tray icon.
+
 ## 1.13.0 (2026-11-14)
 
 ### New
