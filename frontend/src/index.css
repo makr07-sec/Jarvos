@@ -119,6 +119,34 @@ body {
   pointer-events: none;
 }
 
+/* Settings gear, top right across from the brand. A real button: keyboard reachable,
+   visible focus, and it never passes its click to the orb. */
+.orb-settings {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--jv-text-dim);
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s, background 0.2s;
+}
+
+.orb-settings:hover,
+.orb-settings:focus-visible {
+  color: var(--jv-cyan);
+  border-color: rgba(95, 227, 240, 0.35);
+  background: rgba(95, 227, 240, 0.06);
+}
+
+.orb-settings:focus-visible {
+  outline: 2px solid var(--jv-cyan);
+  outline-offset: 2px;
+}
+
 .orb-brand-dot {
   width: 9px;
   height: 9px;
@@ -139,11 +167,18 @@ body {
   color: var(--jv-text-dim);
 }
 
-.orb-state-label {
+/* The state label and the Settings gear share the top-right corner. */
+.orb-corner {
   position: absolute;
-  top: 26px;
-  right: 30px;
+  top: 17px;
+  right: 22px;
   z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.orb-state-label {
   font-size: 11px;
   letter-spacing: 0.26em;
   color: var(--jv-cyan);

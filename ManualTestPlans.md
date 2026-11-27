@@ -16,7 +16,7 @@ runs locally and nothing is kept as history. Most cases need a **real microphone
    `frontend/src/screens` and the tray menu in `src-tauri/src/main.rs`.
 2. **Update the plan in the same change that changes the UI.** A UI change without a plan change is
    incomplete.
-3. **IDs are stable.** New cases take the next free number (currently **TC-122**) and go in their
+3. **IDs are stable.** New cases take the next free number (currently **TC-123**) and go in their
    topical section. Numbers are never reused. A case retired while its code still exists is marked
    `**RETIRED —** reason`; a case whose code is deleted is removed.
 4. **Tauri commands with no UI caller** are marked `[IPC only]`.
@@ -40,7 +40,7 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | --- | --- |
 | Installer, tray menu (`src-tauri/src/main.rs`), updater, bundled speech models and Visual C++ runtime (`scripts/fetch-speech-models.mjs`, `src-tauri/tauri.windows.conf.json`) | TC-001 – TC-006, TC-075, TC-077 |
 | `screens/OnboardingStepper.tsx`, `src-tauri/src/pull.rs` | TC-007 – TC-012, TC-118 – TC-119 |
-| `screens/Orb.tsx`, `orb/*`, `state/orbMachine.ts`, `state/useReducedMotion.ts` | TC-013 – TC-026 |
+| `screens/Orb.tsx`, `orb/*`, `state/orbMachine.ts`, `state/useReducedMotion.ts` | TC-013 – TC-026, TC-122 |
 | `audio/*`, `llm/*`, `state/useJarvos.ts`, `src-tauri/src/stt.rs`, `src-tauri/src/tts.rs`, `src-tauri/src/wakeword.rs` (voice loop, several steps, time and date) | TC-027 – TC-035, TC-076, TC-092 – TC-095 |
 | `dispatch/dispatch.ts`, `src-tauri/src/os.rs`, `src-tauri/src/rewrite.rs` (clipboard), `screens/Settings.tsx` (Skills, Permissions & Safety), `skills/draft.ts`, `skills/packs.ts` | TC-036 – TC-049, TC-088 – TC-091, TC-096, TC-114 – TC-116 |
 | `screens/Settings.tsx` (Activation, Audio & Voice, Model), `src-tauri/src/autostart.rs` | TC-050 – TC-061, TC-117 |
@@ -97,6 +97,7 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | TC-024 | Type into "type your request…" and Enter | Handled like a spoken request |
 | TC-025 | Reduced motion (system or Settings) | Spins, shakes and breathing become gentle fades; captions stay |
 | TC-026 | Screen reader on the orb | "Voice orb, currently *state*" |
+| TC-122 | Summon the orb; click the gear at the top right; then Tab to it and press Enter; in German | The Settings window opens (or comes to the front) and the orb neither wakes nor dismisses from that click. The gear lights up on hover and shows a focus ring from the keyboard; its tooltip reads "Settings" / "Einstellungen". Before setup, the hint at the bottom reads "FIRST TIME? ⚙ TOP RIGHT → SETTINGS …" |
 
 ## 4. Voice loop
 
