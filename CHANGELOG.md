@@ -1,3 +1,10 @@
+# [1.14.0](https://github.com/makr07-sec/Jarvos/compare/v1.13.0...v1.14.0) (2026-11-27)
+
+
+### Features
+
+* **orb:** settings gear on the orb ([#73](https://github.com/makr07-sec/Jarvos/issues/73)) ([c35efe4](https://github.com/makr07-sec/Jarvos/commit/c35efe452c3e49d879032d915539835f94ace752))
+
 # [1.13.0](https://github.com/makr07-sec/Jarvos/compare/v1.12.0...v1.13.0) (2026-11-14)
 
 
