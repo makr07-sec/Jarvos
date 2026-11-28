@@ -1,3 +1,10 @@
+## [1.14.1](https://github.com/makr07-sec/Jarvos/compare/v1.14.0...v1.14.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* **license:** PolyForm Noncommercial 1.0.0 with a commercial license ([#74](https://github.com/makr07-sec/Jarvos/issues/74)) ([155a365](https://github.com/makr07-sec/Jarvos/commit/155a365924e38b667e9276df6d44ef7fba3ba1d1))
+
 # [1.14.0](https://github.com/makr07-sec/Jarvos/compare/v1.13.0...v1.14.0) (2026-11-27)
 
 
