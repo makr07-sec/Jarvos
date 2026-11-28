@@ -6,7 +6,7 @@ What changed in each version of JarvOS, newest first. Each download on the publi
 
 ### Changed
 
-- New licence: JarvOS is free for personal use, study, research, hobby projects and noncommercial organisations (PolyForm Noncommercial License 1.0.0). Using it for a business needs a commercial licence: contact@helveticlabs.org. Settings → About shows it.
+- New licence: JarvOS is free for personal use, study, research, hobby projects and noncommercial organisations (PolyForm Noncommercial License 1.0.0). Using it for a business needs a commercial license: contact@helveticlabs.org. Settings → About shows it. The wake word stays for noncommercial use only, also with a commercial license.
 
 ## 1.14.0 (2026-11-27)
 

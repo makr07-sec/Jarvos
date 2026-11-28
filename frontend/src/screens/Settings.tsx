@@ -1259,8 +1259,8 @@ export default function Settings() {
         </div>
         <div id="wake-licence-note" className="settings-note">
           {tr(
-            "The wake-word models are licensed for non-commercial use only (CC BY-NC-SA 4.0). For commercial use, switch the wake word off and summon JarvOS with the global hotkey.",
-            "Die Weckwort-Modelle sind nur für nicht kommerzielle Nutzung lizenziert (CC BY-NC-SA 4.0). Für kommerzielle Nutzung schalte das Weckwort aus und rufe JarvOS mit dem globalen Tastenkürzel.",
+            "The wake-word models are licensed for non-commercial use only (CC BY-NC-SA 4.0), even with a commercial JarvOS license. If you use JarvOS for a business under a commercial license, switch the wake word off and summon JarvOS with the global hotkey.",
+            "Die Weckwort-Modelle sind nur für nicht kommerzielle Nutzung lizenziert (CC BY-NC-SA 4.0), auch mit einer kommerziellen JarvOS-Lizenz. Nutzt du JarvOS mit einer kommerziellen Lizenz geschäftlich, schalte das Weckwort aus und rufe JarvOS mit dem globalen Tastenkürzel.",
           )}
         </div>
         <div className="settings-row">
@@ -2324,8 +2324,9 @@ export default function Settings() {
           {lang === "de" ? (
             <>
               JarvOS steht unter der PolyForm Noncommercial License 1.0.0: kostenlos für private Nutzung,
-              Studium, Forschung, Hobbyprojekte und gemeinnützige Organisationen. Für die Nutzung in einem
-              Unternehmen braucht es eine kommerzielle Lizenz: contact@helveticlabs.org. Lizenzen von Drittanbietern (npm- und Rust-Komponenten und die
+              Studium, Forschung, Hobbyprojekte und nicht kommerzielle Organisationen (z. B. gemeinnützige
+              Vereine, Schulen, Behörden). Für die Nutzung in einem Unternehmen oder für bezahlte
+              Kundenarbeit braucht es eine kommerzielle Lizenz: contact@helveticlabs.org. Lizenzen von Drittanbietern (npm- und Rust-Komponenten und die
               Sprachmodelle im Installer) stehen unten unter <strong>Lizenzen von Drittanbietern</strong>; die
               Weckwort-Modelle sind nur für nicht kommerzielle Nutzung. Das lokale Modell, das du oben wählst, lädt
               Ollama, und es hat eine eigene Lizenz seines Herausgebers, die dort nicht steht: Lies sie vor der
@@ -2333,9 +2334,9 @@ export default function Settings() {
             </>
           ) : (
             <>
-              JarvOS is licensed under the PolyForm Noncommercial License 1.0.0: free for personal use, study,
-              research, hobby projects and noncommercial organisations. Using it for a business needs a commercial
-              licence: contact@helveticlabs.org. Third-party licenses (npm and Rust components, and the speech
+              JarvOS is licensed under the PolyForm Noncommercial License 1.0.0: free for personal use,
+              study, research, hobby projects and noncommercial organizations. Using it for a business
+              needs a commercial license: contact@helveticlabs.org. Third-party licenses (npm and Rust components, and the speech
               models the installer bundles) are under <strong>Third-party licenses</strong> below; the
               wake-word models are for non-commercial use only. The local model you select above is
               pulled by Ollama and carries its own license from its publisher, not listed there: review

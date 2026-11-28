@@ -1,7 +1,7 @@
 # NOTICE — Third-Party Licenses
 
 JarvOS itself is licensed under the PolyForm Noncommercial License 1.0.0, with commercial
-licences on request (contact@helveticlabs.org; see [LICENSE](LICENSE)). This file lists the
+licenses on request (contact@helveticlabs.org; see [LICENSE](LICENSE)). This file lists the
 licenses of production third-party components it bundles: npm packages
 shipped in the frontend build, the Rust crates statically linked into
 the Tauri desktop binary, and the speech models and binaries the installers
