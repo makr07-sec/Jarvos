@@ -12,8 +12,9 @@ By installing or running JarvOS, you agree to the following:
 You are granted a free, non-exclusive, non-transferable license to install and run
 JarvOS on devices you own or control for personal use, study, research, hobby projects
 and on behalf of noncommercial organisations (charities, schools, public bodies).
-Using JarvOS for a business — at work, inside a company, or for paid client work —
-needs a commercial licence: write to contact@helveticlabs.org.
+Using JarvOS for a business — at work in a company, or for paid client work — needs
+a commercial licence: write to contact@helveticlabs.org. A commercial licence you hold
+controls over this EULA where they differ.
 
 **Exception: third-party components.** The components included in the installer that
 are listed in [NOTICE.md](NOTICE.md) are licensed to you under their own licenses; for
