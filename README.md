@@ -89,6 +89,21 @@ site/        static landing page (jarvos.app)
 docs/        architecture, runbook, deployment, user guide, speech engines, code signing
 ```
 
+## License
+
+JarvOS, the app and its source, is free for personal use, study, research, hobby projects and
+noncommercial organisations (charities, schools, public bodies) under the
+[PolyForm Noncommercial License 1.0.0](LICENSE). The compiled app is covered by the
+[EULA](EULA.md); bundled third-party parts keep their own licenses ([NOTICE.md](NOTICE.md)).
+
+Using JarvOS **for a business** — at work in a company, or for paid client work — needs a
+commercial license. Write to [contact@helveticlabs.org](mailto:contact@helveticlabs.org).
+
+JarvOS 1.14.0 and earlier were distributed under the previous terms (MIT for the source, an
+EULA that allowed commercial use); copies of those versions keep them. Updating to 1.14.1 or
+later moves you to the new terms, so a business that has no commercial license yet stays on
+1.14.0 (turn off automatic updates) until it has one.
+
 ## Release model
 
 Push to `main` → `release.yml` (semantic-release) tags `vX.Y.Z` → the tag triggers

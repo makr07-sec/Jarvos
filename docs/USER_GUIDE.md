@@ -48,8 +48,8 @@ listens globally, no need to click into a window first.
   use. Only a fixed set of phrases is supported (`jarvis`, `hey jarvis`, `alexa`,
   `hey mycroft`, `hey rhasspy`); their models come with the app (see `docs/WAKEWORD.md`,
   and Troubleshooting if the option is greyed out). The wake-word models are licensed
-  for non-commercial use only — for commercial use, switch the wake word off and use the
-  hotkey (`NOTICE.md`).
+  for non-commercial use only, even with a commercial JarvOS license: a business using JarvOS
+  under a commercial license switches the wake word off and uses the hotkey (`NOTICE.md`).
 - **Global hotkey** (default `Ctrl+Shift+J`) — press it to summon the orb. If
   **push-to-talk** is on, hold the hotkey down while you speak and release when done;
   otherwise one press opens listening and it closes on silence, same as wake word.
