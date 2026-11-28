@@ -11,7 +11,8 @@ https://creativecommons.org/licenses/by-nc-sa/4.0/
 Full legal code: https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
 
 They are included unmodified. The licence permits non-commercial use only. It
-applies to these model files, not to JarvOS itself (MIT) — see NOTICE.md and
+applies to these model files, not to JarvOS itself (PolyForm Noncommercial
+1.0.0) — see NOTICE.md and
 EULA.md in the JarvOS repository.
 
 The licensor provides the models as-is and makes no representations or

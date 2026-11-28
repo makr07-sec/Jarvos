@@ -2,14 +2,18 @@
 
 This End User License Agreement ("EULA") covers the **compiled JarvOS desktop
 application** (the installer/bundle you download or build, not the source code —
-the source is MIT-licensed; see [LICENSE](LICENSE)).
+the source is licensed under the PolyForm Noncommercial License 1.0.0; see
+[LICENSE](https://polyformproject.org/licenses/noncommercial/1.0.0)).
 
 By installing or running JarvOS, you agree to the following:
 
 ## 1. License grant
 
 You are granted a free, non-exclusive, non-transferable license to install and run
-JarvOS on devices you own or control, for any purpose, personal or commercial.
+JarvOS on devices you own or control for personal use, study, research, hobby projects
+and on behalf of noncommercial organisations (charities, schools, public bodies).
+Using JarvOS for a business — at work, inside a company, or for paid client work —
+needs a commercial licence: write to contact@helveticlabs.org.
 
 **Exception: third-party components.** The components included in the installer that
 are listed in [NOTICE.md](NOTICE.md) are licensed to you under their own licenses; for
@@ -27,7 +31,7 @@ including but not limited to the warranties of merchantability, fitness for a
 particular purpose, and noninfringement. In no event shall the authors or
 copyright holders be liable for any claim, damages, or other liability arising
 from, out of, or in connection with the software or its use — consistent with the
-project [LICENSE](LICENSE).
+"No Liability" clause of the project licence.
 
 ## 3. You are responsible for what you register
 
@@ -48,8 +52,8 @@ full data model.
 ## 5. Termination
 
 This license terminates automatically if you violate its terms. Nothing in this
-EULA restricts the rights you have separately under the MIT [LICENSE](LICENSE) for
-the source code.
+EULA restricts the rights you have separately under the project licence (PolyForm
+Noncommercial 1.0.0) for the source code, or under a commercial licence you hold.
 
 ## Questions
 
