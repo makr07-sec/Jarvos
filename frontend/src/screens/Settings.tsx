@@ -88,9 +88,9 @@ import {
 // The docs are only loaded when one is opened.
 const DocViewer = lazy(() => import("../docs/DocViewer"));
 
-// The source repository is private, so links for users go to the public downloads repository.
+// Issues go to the public downloads repository; the EULA is a page of the website.
 const ISSUES_URL = "https://github.com/makr07-sec/jarvos-downloads/issues";
-const EULA_URL = "https://github.com/makr07-sec/jarvos-downloads/blob/main/EULA.md";
+const EULA_URL = "https://www.jarvos.app/eula";
 /** Taps on the version in About that turn the developer options on. */
 const DEV_OPTION_TAPS = 7;
 

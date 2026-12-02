@@ -22,6 +22,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
+      # jarvos.app's legal pages are generated from the documents and committed.
+      - run: npm run site:check
       - run: npm run test:coverage
       - name: Coverage summary
         if: always()

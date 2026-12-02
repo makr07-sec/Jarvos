@@ -1,4 +1,4 @@
-// The docs ship inside the app: the source repository is private, so users can't open them there.
+// The docs ship inside the app, so they open offline and match the installed version.
 import userGuide from "../../../docs/USER_GUIDE.md?raw";
 import skills from "../../../docs/SKILLS.md?raw";
 import notice from "../../../NOTICE.md?raw";

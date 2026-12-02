@@ -10,7 +10,7 @@
 **Not in the app.** JarvOS ships with an in-app privacy statement (Settings → About) and
 `PRIVACY.md`/`docs/PRIVACY.md` covering the zero-egress data model — that's a *product*
 disclosure. This imprint is an *operator-identity* disclosure and belongs in the **footer
-of the public download/landing page** (`site/index.html`), not inside the desktop app itself. The app has no accounts, no server, and no
+of the public download/landing page** (`site/index.html`, page `/imprint`), not inside the desktop app itself. The app has no accounts, no server, and no
 persistent UI surface where a statutory imprint would normally live — the download site is
 the only public-facing surface subject to this duty.
 
@@ -37,38 +37,42 @@ JarvOS-specific copy of it; keep the two in sync.
 
 ## Block to publish
 
-```
-Imprint / Impressum
+Everything between the two markers is the page jarvos.app/imprint
+(`npm run site:pages` in `frontend/`).
 
+<!-- publish:start -->
 Information pursuant to Art. 3 lit. s UWG (CH), § 5 DDG (DE),
 § 5 ECG / § 25 MedienG (AT).
 
 JarvOS is operated by HelveticLabs, which also operates our other products.
 The operator details below apply to this service.
 
-Operator:
-Marvin Krieg
-HelveticLabs (sole proprietorship)
-c/o SwissMailBox 170
-12 Rue Le Corbusier
-1208 Genève
+## Operator
+
+Marvin Krieg\
+HelveticLabs (sole proprietorship)\
+c/o SwissMailBox 170\
+12 Rue Le Corbusier\
+1208 Genève\
 Switzerland
 
 Contact: contact@helveticlabs.org
 
-Commercial register: not registered.
+Commercial register: not registered.\
 VAT identification number: not VAT-registered.
 
 Responsible for content: Marvin Krieg
 
-Other products by the same operator: https://helveticlabs.org/imprint
+Other products by the same operator: <https://helveticlabs.org/imprint>
 
-Consumer dispute resolution
+## Consumer dispute resolution
+
 The EU online dispute resolution (ODR) platform ceased operation on
 20 July 2025. We are neither obliged nor willing to participate in dispute
 resolution proceedings before a consumer arbitration board.
 
-Liability for content
+## Liability for content
+
 The contents of this site have been created with the utmost care. However,
 we cannot guarantee the accuracy, completeness, or timeliness of the content.
 As a service provider, we are responsible for our own content on these pages
@@ -76,13 +80,15 @@ in accordance with general laws. We are not, however, obliged to monitor
 transmitted or stored third-party information or to investigate circumstances
 that indicate illegal activity.
 
-Liability for links
+## Liability for links
+
 Our site contains links to external websites of third parties, over whose
 contents we have no influence. Therefore, we cannot assume any liability for
 these external contents. The respective provider or operator of the linked
 pages is always responsible for their content.
 
-Copyright
+## Copyright
+
 The content and works on these pages created by the site operator are subject
 to copyright law. Duplication, processing, distribution, or any form of
 commercialization of such material beyond the scope of copyright law requires
@@ -91,10 +97,10 @@ source code is released separately under its own licence and may be used on
 those terms.
 
 JarvOS itself is free, local-only software with no accounts, no telemetry, and
-no data collection by the operator — see PRIVACY.md for the product's data
+no data collection by the operator — see the [privacy statement](../PRIVACY.md) for the product's data
 handling statement. This imprint concerns only the operator of this download
 page, not JarvOS's runtime behavior.
-```
+<!-- publish:end -->
 
 ## Remaining judgment calls
 

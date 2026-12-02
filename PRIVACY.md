@@ -214,4 +214,4 @@ touches the network — at the cost of silence (not a network call) in that last
 
 ## Questions
 
-Open an issue in this repository.
+Open an issue in the [JarvOS repository](https://github.com/makr07-sec/Jarvos/issues).

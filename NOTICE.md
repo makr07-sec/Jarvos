@@ -102,7 +102,7 @@ unmodified, and each installer carries their licence texts next to them
 (CC BY-NC-SA 4.0). openWakeWord's code is Apache-2.0; upstream puts its
 pretrained models under the non-commercial licence because their training data
 includes datasets with unknown or restrictive licences. That licence governs
-those model files, not JarvOS: JarvOS's MIT license and [EULA](EULA.md)
+those model files, not JarvOS: JarvOS's license and [EULA](EULA.md)
 neither extend nor restrict it. If you use JarvOS commercially, turn the wake
 word off (Settings → Activation) and use the global hotkey; speech recognition
 (whisper.cpp, MIT) is unaffected.
