@@ -16,7 +16,7 @@ runs locally and nothing is kept as history. Most cases need a **real microphone
    `frontend/src/screens` and the tray menu in `src-tauri/src/main.rs`.
 2. **Update the plan in the same change that changes the UI.** A UI change without a plan change is
    incomplete.
-3. **IDs are stable.** New cases take the next free number (currently **TC-125**) and go in their
+3. **IDs are stable.** New cases take the next free number (currently **TC-126**) and go in their
    topical section. Numbers are never reused. A case retired while its code still exists is marked
    `**RETIRED —** reason`; a case whose code is deleted is removed.
 4. **Tauri commands with no UI caller** are marked `[IPC only]`.
@@ -204,6 +204,7 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | TC-087 | Settings → About → **User guide**, then **Third-party licenses**; Settings → Skills → **Skill reference**. Also at a narrow window width | Each opens inside JarvOS with its title, headings, lists and tables; text wraps and nothing is cut off, wide tables scroll sideways; a web link opens in the browser, a link to a section (Third-party licenses, top paragraph) scrolls to it; Tab stays inside the panel; **Close** and Escape return to the settings |
 | TC-123 | Settings → About, licence note, in English and in German; at a narrow window width | English: "JarvOS is licensed under the PolyForm Noncommercial License 1.0.0: free for personal use, study, research, hobby projects and noncommercial organisations. Using it for a business needs a commercial license: contact@helveticlabs.org." German: the same in German. No "MIT" for JarvOS itself; the wake-word note stays; nothing cut off |
 | TC-124 | jarvos.app footer at 1280 px and 320 px | The note ends with "free for personal use; for business use, a commercial license: contact@helveticlabs.org" (mail link); links GitHub, Releases, Privacy, Imprint, **EULA**, **License** (opens the PolyForm Noncommercial 1.0.0 text); nothing cut off at 320 px |
+| TC-125 | jarvos.app: read the browser tab title on the landing page and on a page that does not exist (404) | Landing: "JarvOS · a local-first desktop voice assistant that lives in one orb"; 404: "Page not found · JarvOS"; a dot between the parts, never a dash |
 
 ## 9b. English and German
 
