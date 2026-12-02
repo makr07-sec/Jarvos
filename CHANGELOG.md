@@ -1,3 +1,10 @@
+## [1.14.2](https://github.com/makr07-sec/Jarvos/compare/v1.14.1...v1.14.2) (2026-12-02)
+
+
+### Bug Fixes
+
+* **app:** open the EULA on the website, security updates ([#77](https://github.com/makr07-sec/Jarvos/issues/77)) ([a982e0f](https://github.com/makr07-sec/Jarvos/commit/a982e0f8d916cabc3d877ba7d3646ab8ff0e138d))
+
 ## [1.14.1](https://github.com/makr07-sec/Jarvos/compare/v1.14.0...v1.14.1) (2026-11-28)
 
 
