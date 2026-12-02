@@ -2,6 +2,12 @@
 
 What changed in each version of JarvOS, newest first. Each download on the public download page carries its entry.
 
+## 1.14.2 (2026-12-02)
+
+### Changed
+
+- Settings → About: the EULA now opens on the JarvOS website, formatted like the other pages, instead of showing plain text on GitHub.
+
 ## 1.14.1 (2026-11-28)
 
 ### Changed
