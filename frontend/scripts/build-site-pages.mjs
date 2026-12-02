@@ -86,7 +86,9 @@ function renderMarkdown(source, from) {
                 .join("")}</tr>`,
           )
           .join("\n");
-        return `<div class="doc-tablewrap"><table><thead><tr>${head}</tr></thead><tbody>\n${body}\n</tbody></table></div>\n`;
+        // A table written without column names gets no empty header bar.
+        const thead = labels.some(Boolean) ? `<thead><tr>${head}</tr></thead>` : "";
+        return `<div class="doc-tablewrap"><table>${thead}<tbody>\n${body}\n</tbody></table></div>\n`;
       },
     },
   });
