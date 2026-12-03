@@ -10,6 +10,11 @@
 //! JarvOS then starts in the tray: the overlay window stays hidden
 //! (`visible: false`) until summoned, so nothing opens at sign-in.
 //!
+//! The Microsoft Store copy can't use the Run key (a packaged app's registry
+//! writes stay inside its package), so it switches the startup task its
+//! manifest declares (`src-tauri/msix/`, TaskId `JarvosStartup`); Windows lists
+//! that one under Task Manager → Startup apps too.
+//!
 //! The macOS and Linux previews don't offer it (`autostart_status` → `None`).
 
 /// The Run-key data for `exe`: the path in quotes, no arguments.
@@ -101,11 +106,54 @@ mod registry {
     }
 }
 
+#[cfg(windows)]
+mod startup_task {
+    use windows::core::HSTRING;
+    use windows::ApplicationModel::{StartupTask, StartupTaskState};
+
+    /// Must match `uap5:StartupTask TaskId` in the MSIX manifest.
+    const TASK_ID: &str = "JarvosStartup";
+    const FAILED: &str = "Couldn't change the Windows start-up setting.";
+
+    fn task() -> Result<StartupTask, String> {
+        StartupTask::GetAsync(&HSTRING::from(TASK_ID))
+            .and_then(|op| op.get())
+            .map_err(|_| FAILED.to_string())
+    }
+
+    pub fn is_enabled() -> Result<bool, String> {
+        let state = task()?.State().map_err(|_| FAILED.to_string())?;
+        Ok(matches!(state, StartupTaskState::Enabled | StartupTaskState::EnabledByPolicy))
+    }
+
+    pub fn set(enabled: bool) -> Result<(), String> {
+        let task = task()?;
+        if !enabled {
+            return task.Disable().map_err(|_| FAILED.to_string());
+        }
+        let state = task
+            .RequestEnableAsync()
+            .and_then(|op| op.get())
+            .map_err(|_| FAILED.to_string())?;
+        match state {
+            StartupTaskState::Enabled | StartupTaskState::EnabledByPolicy => Ok(()),
+            // Only the user may undo their own "off" in Task Manager.
+            StartupTaskState::DisabledByUser => Err(
+                "Switched off in Task Manager → Startup apps. Switch JarvOS on there.".to_string(),
+            ),
+            _ => Err(FAILED.to_string()),
+        }
+    }
+}
+
 /// Whether JarvOS starts at sign-in; `None` where it isn't offered.
 #[tauri::command]
 pub fn autostart_status() -> Result<Option<bool>, String> {
     #[cfg(windows)]
     {
+        if crate::store::is_store_package() {
+            return startup_task::is_enabled().map(Some);
+        }
         registry::is_enabled().map(Some)
     }
     #[cfg(not(windows))]
@@ -119,6 +167,10 @@ pub fn autostart_status() -> Result<Option<bool>, String> {
 pub fn autostart_set(enabled: bool) -> Result<bool, String> {
     #[cfg(windows)]
     {
+        if crate::store::is_store_package() {
+            startup_task::set(enabled)?;
+            return startup_task::is_enabled();
+        }
         registry::set(enabled)?;
         registry::is_enabled()
     }

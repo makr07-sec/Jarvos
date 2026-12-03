@@ -102,8 +102,8 @@ Found and fixed 2026-09-19. **8 pass, 0 fail**, stable across repeated runs, and
       the secret-based path in `desktop-release.yml` fits only a legacy or self-signed cert. A
       certificate bought today needs the Windows leg rewired onto `bundle.windows.signCommand`
       with the issuer's CLI — vendor-specific, so wire it once the CA is picked. The Microsoft
-      Store is not an escape hatch either: MSIX runs in an AppContainer, which blocks the loopback
-      connection to Ollama. Background and options: [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).
+      Store is the free signed route: a full-trust MSIX reaches Ollama on localhost (tested
+      2026-12-03; `src-tauri/msix/`, `scripts/build-msix.ps1`). Background and options: [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).
       - [ ] Secrets are `WINDOWS_CERTIFICATE` / `WINDOWS_CERTIFICATE_PASSWORD` (renamed from
             `WINDOWS_CERT*` to match codescry — one doc covers both repos). Optional repo
             *variable* `WINDOWS_TIMESTAMP_URL`, defaulting to DigiCert's.

@@ -16,7 +16,7 @@ runs locally and nothing is kept as history. Most cases need a **real microphone
    `frontend/src/screens` and the tray menu in `src-tauri/src/main.rs`.
 2. **Update the plan in the same change that changes the UI.** A UI change without a plan change is
    incomplete.
-3. **IDs are stable.** New cases take the next free number (currently **TC-127**) and go in their
+3. **IDs are stable.** New cases take the next free number (currently **TC-128**) and go in their
    topical section. Numbers are never reused. A case retired while its code still exists is marked
    `**RETIRED —** reason`; a case whose code is deleted is removed.
 4. **Tauri commands with no UI caller** are marked `[IPC only]`.
@@ -162,6 +162,7 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | TC-059 | Model: pick a model, **Refresh** | The list matches `ollama list` |
 | TC-060 | Ollama stopped | "Can't reach Ollama at `http://127.0.0.1:11434` — is it running? (ollama serve)"; requests end in Error at Thinking |
 | TC-061 | A saved model that was removed | "*model* isn't present locally — pull it first (`ollama pull <model>`)."; no silent substitute |
+| TC-127 | Microsoft Store copy: install JarvOS from the Store (before the listing is live: download the `jarvos-msix-test` artifact of the "Microsoft Store package (check)" workflow, turn on Developer Mode, then `Add-AppxPackage -Register layout\AppxManifest.xml`). Launch it, ask a question by hotkey and by wake word, then Settings → About; tick **Start JarvOS when I sign in to Windows**, sign out and in, untick it | Opens without a SmartScreen prompt; Windows asks once for the microphone; the answer comes from Ollama; About reads "Updates come through the Microsoft Store" with no update button; the sign-in box works like TC-117 and Task Manager → Startup apps lists JarvOS |
 | TC-117 | Settings → Activation: tick **Start JarvOS when I sign in to Windows**. Sign out and in again. Then open Task Manager → Startup apps, set JarvOS to **Disabled**, reopen Settings; tick the box again; untick it; tick it once more, update JarvOS to a newer version, then uninstall it (once with the `.exe`, once with the `.msi` installer). Also check the row at a narrow window width | Off after a fresh install. After signing in, the JarvOS tray icon is there, no window opens, and the wake word and hotkey work. Task Manager lists JarvOS as Enabled; once disabled there, Settings shows the box unticked; ticking it again shows Enabled in Task Manager. Unticked: JarvOS no longer starts at sign-in and is gone from Startup apps. After the update the box is still ticked; after the uninstall Startup apps has no JarvOS entry. The note wraps, nothing is cut off |
 
 ## 7. Accessibility, logging, backup, reset, about

@@ -2,6 +2,12 @@
 
 What changed in each version of JarvOS, newest first. Each download on the public download page carries its entry.
 
+## 1.15.0 (2026-12-03)
+
+### New
+
+- JarvOS is getting ready for the Microsoft Store. A copy installed from the Store opens without the Windows security warning, gets its updates from the Store and can still start when you sign in. The downloads on jarvos.app keep updating themselves as before.
+
 ## 1.14.2 (2026-12-02)
 
 ### Changed

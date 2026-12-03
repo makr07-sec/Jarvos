@@ -16,7 +16,9 @@ hidden developer options; no tools, every action still passes `decide()`), the c
 the developer options (`src-tauri/src/connector.rs`: the user's own service at a saved address,
 contract in `docs/CONNECTOR.md`) and the update check (at launch and on request). Also: opt-in "rewrite selected
 text" global hotkey (`src-tauri/src/rewrite.rs`) and opt-in start at Windows sign-in (one HKCU Run
-value, `src-tauri/src/autostart.rs`).
+value, `src-tauri/src/autostart.rs`; in the Microsoft Store copy the package's startup task).
+Microsoft Store: full-trust MSIX of the MSI's install folder (`src-tauri/msix/`,
+`scripts/build-msix.ps1`, `store.rs`); a Store copy never updates itself.
 Spec: `handoff/JarvOS-spec.md`; visual reference: `handoff/Design/`.
 
 ## Tech stack

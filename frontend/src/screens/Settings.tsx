@@ -56,6 +56,7 @@ import {
   type PullProgress,
   RECOMMENDED_MODEL,
   autostartStatus,
+  isStorePackage,
   setAutostart,
 } from "../platform/platform";
 import { listAudioDevices, startMicMonitor } from "../audio/mic";
@@ -332,6 +333,7 @@ export default function Settings() {
   const [logFolderError, setLogFolderError] = useState("");
   // null: not offered here (browser preview, macOS, Linux), so the row is hidden.
   const [autostartOn, setAutostartOn] = useState<boolean | null>(null);
+  const [storeCopy, setStoreCopy] = useState(false);
   const [autostartError, setAutostartError] = useState("");
   const [autostartBusy, setAutostartBusy] = useState(false);
   const [importFile, setImportFile] = useState<Backup | null>(null);
@@ -364,6 +366,7 @@ export default function Settings() {
     void claudeStatus().then(setClaude);
     void connectorStatus().then(setConnector);
     void autostartStatus().then(setAutostartOn, () => setAutostartOn(null));
+    void isStorePackage().then(setStoreCopy, () => setStoreCopy(false));
     void listAudioDevices().then((d) => {
       setInputs(d.inputs);
       setOutputs(d.outputs);
@@ -2387,35 +2390,41 @@ export default function Settings() {
           )}
         </div>
 
-        <div className="settings-row">
-          <button
-            type="button"
-            onClick={() => void checkUpdates()}
-            disabled={!isTauri() || updateStatus.kind === "checking" || updateStatus.kind === "installing"}
-            aria-describedby="update-status"
-          >
-            {tr("Check for updates", "Nach Updates suchen")}
-          </button>
-          <span id="update-status">
-            {updateStatus.kind === "checking" && <span className="settings-note">{tr("Checking…", "Suche…")}</span>}
-            {updateStatus.kind === "up-to-date" && (
-              <span className="settings-ok">{tr("You're up to date.", "Du hast die neuste Version.")}</span>
-            )}
-            {updateStatus.kind === "installing" && (
-              <span className="settings-note">
-                {tr("Downloading and installing — JarvOS will relaunch…", "Wird geladen und installiert – JarvOS startet neu…")}
-              </span>
-            )}
-            {updateStatus.kind === "error" && (
-              <span className="settings-error">
-                {updateStatus.message ||
-                  (updateStatus.install
-                    ? tr("Update install failed.", "Das Update liess sich nicht installieren.")
-                    : tr("Update check failed.", "Die Suche nach Updates ist fehlgeschlagen."))}
-              </span>
-            )}
-          </span>
-        </div>
+        {storeCopy ? (
+          <div className="settings-note" id="update-status">
+            {tr("Updates come through the Microsoft Store.", "Updates kommen über den Microsoft Store.")}
+          </div>
+        ) : (
+          <div className="settings-row">
+            <button
+              type="button"
+              onClick={() => void checkUpdates()}
+              disabled={!isTauri() || updateStatus.kind === "checking" || updateStatus.kind === "installing"}
+              aria-describedby="update-status"
+            >
+              {tr("Check for updates", "Nach Updates suchen")}
+            </button>
+            <span id="update-status">
+              {updateStatus.kind === "checking" && <span className="settings-note">{tr("Checking…", "Suche…")}</span>}
+              {updateStatus.kind === "up-to-date" && (
+                <span className="settings-ok">{tr("You're up to date.", "Du hast die neuste Version.")}</span>
+              )}
+              {updateStatus.kind === "installing" && (
+                <span className="settings-note">
+                  {tr("Downloading and installing — JarvOS will relaunch…", "Wird geladen und installiert – JarvOS startet neu…")}
+                </span>
+              )}
+              {updateStatus.kind === "error" && (
+                <span className="settings-error">
+                  {updateStatus.message ||
+                    (updateStatus.install
+                      ? tr("Update install failed.", "Das Update liess sich nicht installieren.")
+                      : tr("Update check failed.", "Die Suche nach Updates ist fehlgeschlagen."))}
+                </span>
+              )}
+            </span>
+          </div>
+        )}
         {updateStatus.kind === "available" && (
           <div>
             <div className="settings-warn">
