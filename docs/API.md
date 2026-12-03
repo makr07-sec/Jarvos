@@ -444,7 +444,8 @@ when running under the desktop shell (`platform.isTauri()`):
 | `hide_overlay` / `open_settings` / `register_hotkey` | same | `platform.hideOverlay` / `openSettingsWindow` / `applyHotkey` |
 | `register_rewrite_hotkey` | same (`src-tauri/src/rewrite.rs` runs the flow) | `platform.applyRewriteHotkey` |
 | `set_tray_language` | same (tray menu texts in English or German; starts from `config.json`'s `language`) | `platform.setTrayLanguage` (the orb window, `i18n/ui.ts`'s `uiLang`) |
-| `autostart_status` / `autostart_set` | `autostart::*` (`src-tauri/src/autostart.rs`: the user's HKCU Run value; `null` / error off Windows) | `platform.autostartStatus` / `setAutostart` |
+| `autostart_status` / `autostart_set` | `autostart::*` (`src-tauri/src/autostart.rs`: the user's HKCU Run value, in the Microsoft Store copy the package's startup task `JarvosStartup`; `null` / error off Windows) | `platform.autostartStatus` / `setAutostart` |
+| `store_package` | `store::store_package` (`src-tauri/src/store.rs`: true when the process runs from the Microsoft Store package) | `platform.isStorePackage` |
 | `read_clipboard_text` | `rewrite::read_clipboard_text` (text only; none = `""`) | `platform.readClipboardText` (backs the `{clipboard}` placeholder) |
 | `inbox_status` / `inbox_set_key` / `inbox_clear_key` / `inbox_add` / `inbox_search` | `inbox::*` (`src-tauri/src/inbox.rs`) | `platform.inboxHasKey` / `inboxSetKey` / `inboxClearKey` / `saveInboxNote` / `searchNotes` |
 | `claude_status` / `claude_set_key` / `claude_clear_key` / `claude_intent` | `claude::*` (`src-tauri/src/claude.rs`) | `platform.claudeStatus` / `claudeSetKey` / `claudeClearKey` / `claudeIntent` (backs `resolveIntentClaude`) |

@@ -10,6 +10,11 @@
 //! JarvOS then starts in the tray: the overlay window stays hidden
 //! (`visible: false`) until summoned, so nothing opens at sign-in.
 //!
+//! The Microsoft Store copy can't use the Run key (a packaged app's registry
+//! writes stay inside its package), so it switches the startup task its
+//! manifest declares (`src-tauri/msix/`, TaskId `JarvosStartup`); Windows lists
+//! that one under Task Manager → Startup apps too.
+//!
 //! The macOS and Linux previews don't offer it (`autostart_status` → `None`).
 
 /// The Run-key data for `exe`: the path in quotes, no arguments.
@@ -101,11 +106,69 @@ mod registry {
     }
 }
 
+#[cfg(windows)]
+mod startup_task {
+    use windows::core::HSTRING;
+    use windows::ApplicationModel::{StartupTask, StartupTaskState};
+
+    /// Must match `uap5:StartupTask TaskId` in the MSIX manifest.
+    const TASK_ID: &str = "JarvosStartup";
+    const FAILED: &str = "Couldn't change the Windows start-up setting.";
+
+    fn task() -> Result<StartupTask, String> {
+        StartupTask::GetAsync(&HSTRING::from(TASK_ID))
+            .and_then(|op| op.get())
+            .map_err(|_| FAILED.to_string())
+    }
+
+    pub fn is_enabled() -> Result<bool, String> {
+        let state = task()?.State().map_err(|_| FAILED.to_string())?;
+        Ok(matches!(state, StartupTaskState::Enabled | StartupTaskState::EnabledByPolicy))
+    }
+
+    pub fn set(enabled: bool) -> Result<(), String> {
+        let task = task()?;
+        if !enabled {
+            return task.Disable().map_err(|_| FAILED.to_string());
+        }
+        let state = task
+            .RequestEnableAsync()
+            .and_then(|op| op.get())
+            .map_err(|_| FAILED.to_string())?;
+        match state {
+            StartupTaskState::Enabled | StartupTaskState::EnabledByPolicy => Ok(()),
+            // Only the user may undo their own "off" in Task Manager.
+            StartupTaskState::DisabledByUser => Err(
+                "Switched off in Task Manager → Startup apps. Switch JarvOS on there.".to_string(),
+            ),
+            StartupTaskState::DisabledByPolicy => Err(
+                "Your organisation or a Windows policy manages startup apps on this PC.".to_string(),
+            ),
+            _ => Err(FAILED.to_string()),
+        }
+    }
+}
+
+/// Runs a startup-task call off the async runtime's workers: the WinRT calls
+/// block until Windows answers. (The commands are async, so none of this ever
+/// runs on the UI thread, where sync Tauri commands would.)
+#[cfg(windows)]
+async fn off_thread<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|_| "Couldn't change the Windows start-up setting.".to_string())?
+}
+
 /// Whether JarvOS starts at sign-in; `None` where it isn't offered.
 #[tauri::command]
-pub fn autostart_status() -> Result<Option<bool>, String> {
+pub async fn autostart_status() -> Result<Option<bool>, String> {
     #[cfg(windows)]
     {
+        if crate::store::is_store_package() {
+            return off_thread(startup_task::is_enabled).await.map(Some);
+        }
         registry::is_enabled().map(Some)
     }
     #[cfg(not(windows))]
@@ -116,9 +179,16 @@ pub fn autostart_status() -> Result<Option<bool>, String> {
 
 /// Switches it on or off and returns the state Windows now reports.
 #[tauri::command]
-pub fn autostart_set(enabled: bool) -> Result<bool, String> {
+pub async fn autostart_set(enabled: bool) -> Result<bool, String> {
     #[cfg(windows)]
     {
+        if crate::store::is_store_package() {
+            return off_thread(move || {
+                startup_task::set(enabled)?;
+                startup_task::is_enabled()
+            })
+            .await;
+        }
         registry::set(enabled)?;
         registry::is_enabled()
     }
@@ -168,7 +238,7 @@ mod tests {
     #[cfg(not(windows))]
     #[test]
     fn other_systems_dont_offer_it() {
-        assert_eq!(autostart_status(), Ok(None));
-        assert!(autostart_set(true).is_err());
+        assert_eq!(tauri::async_runtime::block_on(autostart_status()), Ok(None));
+        assert!(tauri::async_runtime::block_on(autostart_set(true)).is_err());
     }
 }

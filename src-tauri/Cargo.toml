@@ -47,6 +47,9 @@ ort = "=2.0.0-rc.15"
 # "Start JarvOS when I sign in" (src/autostart.rs): one value in the user's
 # Run key. Same version tauri-build already pulls in through embed-resource.
 winreg = "0.55"
+# Microsoft Store copy (src/autostart.rs): the package's startup task replaces
+# the Run key. Same windows version tauri already builds; only these features.
+windows = { version = "0.61", features = ["ApplicationModel", "Foundation"] }
 
 [features]
 # Enabled by tauri CLI; do not change manually.

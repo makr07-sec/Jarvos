@@ -504,6 +504,14 @@ export async function clearAuditLog(): Promise<void> {
   if (isTauri()) await invoke("clear_audit_log");
 }
 
+// ---------- Microsoft Store copy (src-tauri/src/store.rs) ----------
+
+/** True in the Microsoft Store copy: the Store installs its updates, so
+ *  Settings shows that instead of the update check. */
+export async function isStorePackage(): Promise<boolean> {
+  return isTauri() ? invoke<boolean>("store_package") : false;
+}
+
 // ---------- start at sign-in (Windows; src-tauri/src/autostart.rs) ----------
 
 /** Whether JarvOS starts when the user signs in to Windows; `null` where it

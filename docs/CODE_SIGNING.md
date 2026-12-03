@@ -144,18 +144,35 @@ certificate expires.
 | OV certificate + cloud HSM | ~200–350 CHF/yr | **needs a validatable address first** — then works, though SmartScreen still warns until reputation accrues |
 | EV certificate + cloud HSM | ~400–700 CHF/yr | same address problem, and EV is rarely issued to individuals at all |
 | Azure Trusted Signing | ~10 USD/mo | needs a legal entity with 3+ years of history |
-| Microsoft Store (MSIX) | 19 USD once | **blocked** — loopback to Ollama, see below |
+| Microsoft Store (MSIX) | 0 (individual accounts are free since 2025) | **the way** — full-trust MSIX reaches Ollama, see below |
 
-### The Store is not available to this app
+### The Microsoft Store signs it for free
 
-`main.rs` proxies to Ollama on `127.0.0.1` (`ollama_get` / `ollama_post`).
-MSIX packages run in an AppContainer, where **loopback connections are blocked**.
-The `CheckNetIsolation` exemption that unblocks them locally is a development
-tool and is not granted to Store-distributed apps.
+The Store signs what it distributes, so a copy installed from the Store opens without the
+SmartScreen prompt. The package is a **full-trust** desktop package (`rescap:runFullTrust`,
+entry point `Windows.FullTrustApplication`), not an AppContainer app, so it reaches Ollama on
+`127.0.0.1` like the downloads do. The loopback block this section used to describe applies to
+AppContainer (UWP-style) packages only. Tested 2026-12-03 with the package registered locally:
+`tasklist /apps` showed JarvOS and its WebView with the package identity, and a question asked in
+the app reached Ollama (`/api/tags`, `/api/chat`).
 
-So the Store route stays closed for as long as the local-LLM architecture
-stands — which is the product, not an implementation detail. JarvOS on Windows
-needs a real certificate or ships unsigned.
+How it is built and shipped:
+
+- `src-tauri/msix/AppxManifest.template.xml` + `scripts/build-msix.ps1` pack the MSI's install
+  folder (the app, the Visual C++ runtime, whisper/wakeword/piper) into an MSIX (version
+  `X.Y.Z.0`, microphone capability, startup task `JarvosStartup`). `desktop-release.yml` runs it
+  on the Windows leg and keeps `JarvOS_<version>_x64.msix` as the `jarvos-msix` workflow
+  artifact (not attached to the release: outside the Store an unsigned MSIX does not install).
+- The step runs once the repository variables `MSSTORE_IDENTITY_NAME`, `MSSTORE_PUBLISHER` and
+  `MSSTORE_PUBLISHER_DISPLAY_NAME` hold the values from Partner Center → Product management →
+  Product identity (they must match exactly). `msix.yml` packs a test-identity build on changes
+  to the packaging and compiles the Windows-only Store code.
+- A Store copy (`store::is_store_package()`, the process has a package identity) never updates
+  itself: no update check at launch, Settings → About reads "Updates come through the Microsoft
+  Store". "Start at sign-in" switches the package's startup task instead of the Run key, whose
+  writes would stay inside the package.
+- Requirement for the listing: the Microsoft Edge WebView2 Runtime (Windows 11 ships it; the
+  package does not install it, the downloads do).
 
 ### The blocker is the address, not the price
 

@@ -291,6 +291,34 @@ jobs:
           if ($p.ExitCode -ne 0) { Write-Output "::error::msiexec /a exited with $($p.ExitCode)"; exit 1 }
           node scripts/check-windows-runtime.mjs "$out\nsis" "$out\msi"
 
+      # Microsoft Store copy: the MSI's install folder (unpacked by the step above)
+      # in an MSIX package. The Store signs it on upload (no certificate here); the
+      # app, seeing its package identity, leaves updates to the Store and uses the
+      # package's startup task for "start at sign-in" (store.rs, autostart.rs).
+      # Skipped until the Partner Center identity is stored as repository variables
+      # MSSTORE_IDENTITY_NAME, MSSTORE_PUBLISHER and MSSTORE_PUBLISHER_DISPLAY_NAME.
+      # Kept as a workflow artifact for the upload in Partner Center, not published
+      # with the release (outside the Store an unsigned MSIX does not install), and
+      # never able to fail the release legs.
+      - name: Package for the Microsoft Store (MSIX)
+        if: matrix.platform == 'windows-latest' && vars.MSSTORE_IDENTITY_NAME != ''
+        continue-on-error: true
+        shell: pwsh
+        env:
+          IDENTITY_NAME: ${{ vars.MSSTORE_IDENTITY_NAME }}
+          PUBLISHER: ${{ vars.MSSTORE_PUBLISHER }}
+          PUBLISHER_DISPLAY_NAME: ${{ vars.MSSTORE_PUBLISHER_DISPLAY_NAME }}
+        run: ./scripts/build-msix.ps1 -SourceDir (Join-Path $env:RUNNER_TEMP 'installer-payload/msi')
+
+      - name: Keep the Store package
+        if: matrix.platform == 'windows-latest' && vars.MSSTORE_IDENTITY_NAME != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: jarvos-msix
+          path: dist-msix/*.msix
+          if-no-files-found: error
+
       # The fetch step tested resources/whisper/whisper-cli; this tests the copy
       # inside each finished bundle: there, executable, next to its model, and
       # able to transcribe a test clip (on macOS after signing with the hardened

@@ -142,7 +142,8 @@ apart from the rewrite hotkey above.
 ## Update check
 
 JarvOS checks for updates once each time it starts, and again when you press **Check for
-updates** in Settings. The check at start cannot be turned off. Each check fetches one file,
+updates** in Settings. The check at start cannot be turned off. A copy installed from the
+Microsoft Store makes no update check of its own: the Store installs its updates. Each check fetches one file,
 `https://github.com/makr07-sec/jarvos-downloads/releases/latest/download/latest.json`.
 If a newer version exists, JarvOS shows a notification (when OS notifications are on) and
 installs nothing on its own. Only when you choose to install in Settings does it download the

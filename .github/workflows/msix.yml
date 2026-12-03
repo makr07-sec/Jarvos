@@ -1,0 +1,83 @@
+name: Microsoft Store package (check)
+
+# Builds the Windows installer the way the release does, unpacks the MSI and packs
+# that install folder into the Microsoft Store MSIX with a test identity, whenever
+# the packaging or the Store-copy code changes. The release workflow packs the real
+# one (desktop-release.yml); this keeps that step working between releases, and
+# compiles the Windows-only Store code, which the Linux CI never sees. Local test:
+# download the `jarvos-msix-test` artifact, turn on Developer Mode and run
+# `Add-AppxPackage -Register layout\AppxManifest.xml`. Public repo: free minutes.
+on:
+  pull_request:
+    paths:
+      - "scripts/build-msix.ps1"
+      - "src-tauri/msix/**"
+      - "src-tauri/src/store.rs"
+      - "src-tauri/src/autostart.rs"
+      - "src-tauri/Cargo.toml"
+      - "src-tauri/Cargo.lock"
+      - "src-tauri/tauri.conf.json"
+      - "src-tauri/tauri.windows.conf.json"
+      - "src-tauri/icons/**"
+      - ".github/workflows/msix.yml"
+      - ".github/workflows/desktop-release.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: msix-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  msix:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install frontend deps
+        working-directory: frontend
+        run: npm ci
+
+      - name: Fetch the bundled speech models
+        run: node scripts/fetch-speech-models.mjs
+
+      # No updater artifacts: they need the signing key, which pull requests from
+      # Dependabot or a fork don't get, and the check doesn't need them.
+      - name: Build the Windows installers
+        shell: pwsh
+        run: |
+          [IO.File]::WriteAllText("$env:RUNNER_TEMP/no-updater.json", '{"bundle":{"createUpdaterArtifacts":false}}')
+          frontend/node_modules/.bin/tauri.cmd build --bundles msi --config "$env:RUNNER_TEMP/no-updater.json"
+
+      - name: Pack the MSIX from the unpacked MSI (test identity)
+        shell: pwsh
+        # The Partner Center identity once it is stored as repository variables (then
+        # a manual run on main gives the package to upload), a test identity before.
+        env:
+          IDENTITY_NAME: ${{ vars.MSSTORE_IDENTITY_NAME || 'HelveticLabs.JarvosTest' }}
+          PUBLISHER: ${{ vars.MSSTORE_PUBLISHER || 'CN=HelveticLabs Test' }}
+          PUBLISHER_DISPLAY_NAME: ${{ vars.MSSTORE_PUBLISHER_DISPLAY_NAME || 'HelveticLabs' }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msi = Get-ChildItem src-tauri/target/release/bundle/msi/*.msi | Select-Object -First 1
+          if (-not $msi) { throw "no MSI built" }
+          $out = Join-Path $env:RUNNER_TEMP 'msi-payload'
+          $p = Start-Process msiexec.exe -ArgumentList '/a', "`"$($msi.FullName)`"", '/qn', "TARGETDIR=`"$out`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "msiexec /a exited with $($p.ExitCode)" }
+          ./scripts/build-msix.ps1 -SourceDir $out
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: jarvos-msix-test
+          path: |
+            dist-msix/*.msix
+            dist-msix/layout/
+          if-no-files-found: error
+          retention-days: 7

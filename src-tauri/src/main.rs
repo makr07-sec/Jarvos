@@ -13,6 +13,7 @@ mod os;
 mod pull;
 mod rewrite;
 mod storage;
+mod store;
 mod wakeword;
 mod stt;
 mod tts;
@@ -562,6 +563,7 @@ fn main() {
             register_rewrite_hotkey,
             autostart::autostart_status,
             autostart::autostart_set,
+            store::store_package,
             rewrite::read_clipboard_text,
             inbox::inbox_status,
             inbox::inbox_set_key,
@@ -676,8 +678,12 @@ fn main() {
             // Auto-updater: check once on launch and emit an event for the
             // frontend to react to (Settings → About update banner) instead
             // of tauri's own dialog — `plugins.updater.dialog` is `false`.
+            // A Microsoft Store copy gets its updates from the Store (store.rs).
             let updater_handle = handle.clone();
             tauri::async_runtime::spawn(async move {
+                if store::is_store_package() {
+                    return;
+                }
                 let updater = match updater_handle.updater() {
                     Ok(u) => u,
                     Err(e) => {
