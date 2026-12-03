@@ -1,3 +1,10 @@
+# [1.15.0](https://github.com/makr07-sec/Jarvos/compare/v1.14.2...v1.15.0) (2026-12-03)
+
+
+### Features
+
+* **windows:** Microsoft Store package that leaves updates to the Store ([#79](https://github.com/makr07-sec/Jarvos/issues/79)) ([d6b0ec6](https://github.com/makr07-sec/Jarvos/commit/d6b0ec6deb4309b3fd8caae34bf35c12ee2bd860))
+
 ## [1.14.2](https://github.com/makr07-sec/Jarvos/compare/v1.14.1...v1.14.2) (2026-12-02)
 
 
