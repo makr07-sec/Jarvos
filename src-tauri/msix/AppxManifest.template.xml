@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Microsoft Store package for the Windows build (scripts/build-msix.ps1 fills the
-  {{...}} values). Full trust (runFullTrust) keeps JarvOS a normal desktop process:
+  Microsoft Store package for the Windows build (scripts/build-msix.ps1 fills in
+  the placeholders). Full trust (runFullTrust) keeps JarvOS a normal desktop process:
   global hotkeys, the tray, launching apps and Ollama on localhost all work; the
   loopback isolation of the Store only applies to AppContainer apps (tested
   2026-12-03). A packaged app's registry writes stay inside the package, so
