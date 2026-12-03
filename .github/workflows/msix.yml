@@ -58,10 +58,12 @@ jobs:
 
       - name: Pack the MSIX from the unpacked MSI (test identity)
         shell: pwsh
+        # The Partner Center identity once it is stored as repository variables (then
+        # a manual run on main gives the package to upload), a test identity before.
         env:
-          IDENTITY_NAME: HelveticLabs.JarvosTest
-          PUBLISHER: CN=HelveticLabs Test
-          PUBLISHER_DISPLAY_NAME: HelveticLabs
+          IDENTITY_NAME: ${{ vars.MSSTORE_IDENTITY_NAME || 'HelveticLabs.JarvosTest' }}
+          PUBLISHER: ${{ vars.MSSTORE_PUBLISHER || 'CN=HelveticLabs Test' }}
+          PUBLISHER_DISPLAY_NAME: ${{ vars.MSSTORE_PUBLISHER_DISPLAY_NAME || 'HelveticLabs' }}
         run: |
           $ErrorActionPreference = 'Stop'
           $msi = Get-ChildItem src-tauri/target/release/bundle/msi/*.msi | Select-Object -First 1
