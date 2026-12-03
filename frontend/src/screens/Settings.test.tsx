@@ -10,6 +10,7 @@ import {
   ollamaListModels,
   ollamaPull,
   setAutostart,
+  isStorePackage,
 } from "../platform/platform";
 
 vi.mock("../platform/platform", async (importOriginal) => {
@@ -22,6 +23,7 @@ vi.mock("../platform/platform", async (importOriginal) => {
     claudeStatus: vi.fn(actual.claudeStatus),
     autostartStatus: vi.fn(actual.autostartStatus),
     setAutostart: vi.fn(actual.setAutostart),
+    isStorePackage: vi.fn(actual.isStorePackage),
     ollamaPull: vi.fn(actual.ollamaPull),
   };
 });
@@ -204,6 +206,17 @@ describe("Settings — rewrite hotkey and SignalForge inbox", () => {
     vi.mocked(autostartStatus).mockResolvedValueOnce(true);
     fireEvent.focus(window);
     await waitFor(() => expect(box.checked).toBe(true));
+  });
+
+  it("a Microsoft Store copy shows no update check, the browser preview does", async () => {
+    vi.mocked(isStorePackage).mockResolvedValueOnce(true);
+    const { unmount } = render(<Settings />);
+    expect(await screen.findByText("Updates come through the Microsoft Store.")).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Check for updates" })).toBeNull();
+    unmount();
+    render(<Settings />);
+    expect(await screen.findByRole("button", { name: "Check for updates" })).toBeDefined();
+    expect(screen.queryByText("Updates come through the Microsoft Store.")).toBeNull();
   });
 
   it("Reset to defaults switches starting at sign-in off", async () => {

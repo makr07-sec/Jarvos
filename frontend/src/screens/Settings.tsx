@@ -333,7 +333,10 @@ export default function Settings() {
   const [logFolderError, setLogFolderError] = useState("");
   // null: not offered here (browser preview, macOS, Linux), so the row is hidden.
   const [autostartOn, setAutostartOn] = useState<boolean | null>(null);
-  const [storeCopy, setStoreCopy] = useState(false);
+  // null until known: a Store copy must never show the self-update button.
+  const [storeCopy, setStoreCopy] = useState<boolean | null>(null);
+  // The update event handler is set up once, so it reads the answer from a ref.
+  const storeCopyRef = useRef(false);
   const [autostartError, setAutostartError] = useState("");
   const [autostartBusy, setAutostartBusy] = useState(false);
   const [importFile, setImportFile] = useState<Backup | null>(null);
@@ -366,7 +369,13 @@ export default function Settings() {
     void claudeStatus().then(setClaude);
     void connectorStatus().then(setConnector);
     void autostartStatus().then(setAutostartOn, () => setAutostartOn(null));
-    void isStorePackage().then(setStoreCopy, () => setStoreCopy(false));
+    void isStorePackage().then(
+      (store) => {
+        storeCopyRef.current = store;
+        setStoreCopy(store);
+      },
+      () => setStoreCopy(false),
+    );
     void listAudioDevices().then((d) => {
       setInputs(d.inputs);
       setOutputs(d.outputs);
@@ -832,6 +841,7 @@ export default function Settings() {
   };
 
   const checkUpdates = async () => {
+    if (storeCopyRef.current) return; // the Store updates a Store copy
     setUpdateStatus({ kind: "checking" });
     try {
       const update = await checkForUpdate();
@@ -2390,7 +2400,7 @@ export default function Settings() {
           )}
         </div>
 
-        {storeCopy ? (
+        {storeCopy === null ? null : storeCopy ? (
           <div className="settings-note" id="update-status">
             {tr("Updates come through the Microsoft Store.", "Updates kommen über den Microsoft Store.")}
           </div>
