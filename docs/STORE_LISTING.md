@@ -32,8 +32,8 @@ JarvOS needs Ollama (free, ollama.com) with a model such as llama3.2. Setup chec
 helps you pull a model.
 
 Licence: free for personal use, study, research, hobby projects and noncommercial organisations
-(PolyForm Noncommercial 1.0.0). Business use needs a commercial licence:
-contact@helveticlabs.org. The bundled wake-word models are for non-commercial use only.
+(PolyForm Noncommercial 1.0.0). The bundled wake-word models are for non-commercial use only.
+Full terms: https://www.jarvos.app/eula
 
 ### What's new in this version
 
@@ -92,9 +92,8 @@ JarvOS braucht Ollama (gratis, ollama.com) mit einem Modell wie llama3.2. Die Ei
 und hilft beim Laden eines Modells.
 
 Lizenz: gratis für private Nutzung, Studium, Forschung, Hobbyprojekte und nicht-kommerzielle
-Organisationen (PolyForm Noncommercial 1.0.0). Für Firmen braucht es eine kommerzielle Lizenz:
-contact@helveticlabs.org. Die mitgelieferten Aktivierungswort-Modelle sind nur für nicht-kommerzielle
-Nutzung.
+Organisationen (PolyForm Noncommercial 1.0.0). Die mitgelieferten Aktivierungswort-Modelle sind nur
+für nicht-kommerzielle Nutzung. Vollständige Bedingungen: https://www.jarvos.app/eula
 
 ### Neuerungen in dieser Version
 
