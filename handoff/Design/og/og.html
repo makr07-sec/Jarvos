@@ -1,0 +1,47 @@
+<!doctype html>
+<!-- Link preview card of jarvos.app (1200x630). Render: node handoff/Design/og/render.mjs -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      @font-face {
+        font-family: "Space Grotesk";
+        src: url("../../../frontend/node_modules/@fontsource/space-grotesk/files/space-grotesk-latin-600-normal.woff2");
+        font-weight: 600;
+      }
+      @font-face {
+        font-family: "IBM Plex Mono";
+        src: url("../../../frontend/node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2");
+        font-weight: 400;
+      }
+      @font-face {
+        font-family: "IBM Plex Mono";
+        src: url("../../../frontend/node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2");
+        font-weight: 500;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      body { width: 1200px; height: 630px; overflow: hidden; position: relative; background: linear-gradient(180deg, #0c121a 0%, #070a0e 50%, #050608 100%); }
+      .orb { position: absolute; left: 189px; top: 164px; width: 302px; height: 302px; border-radius: 50%; background: radial-gradient(circle, #7ccdee 0%, #2f93bf 72%); box-shadow: 0 0 46px rgba(95, 227, 240, 0.28); }
+      .orb svg { position: absolute; left: 78px; top: 107px; }
+      .text { position: absolute; left: 608px; top: 178px; }
+      h1 { font: 600 92px/1 "Space Grotesk", sans-serif; letter-spacing: -0.02em; color: #eaf1f6; }
+      .tag { margin-top: 28px; font: 500 28px "IBM Plex Mono", monospace; color: #5fe3f0; }
+      .sub { margin-top: 14px; font: 400 22px/1.4 "IBM Plex Mono", monospace; color: #8b94a0; }
+      .cta { margin-top: 32px; display: inline-block; border: 1px solid #5fe3f0; border-radius: 10px; padding: 16px 20px; font: 500 21px "IBM Plex Mono", monospace; color: #eaf1f6; }
+    </style>
+  </head>
+  <body>
+    <div class="orb">
+      <svg width="146" height="88" viewBox="0 0 146 88" fill="none" stroke="#070a0e" stroke-width="15" stroke-linejoin="miter">
+        <path d="M8 8H55V70L45 80H18L8 70V54" />
+        <path d="M88 8H128L138 18V70L128 80H88L78 70V18Z" />
+      </svg>
+    </div>
+    <div class="text">
+      <h1>JarvOS</h1>
+      <p class="tag">One orb. Nine states.</p>
+      <p class="sub">A local-first desktop voice assistant.<br />Runs on your machine. No telemetry.</p>
+      <p class="cta">Download: Windows · macOS · Linux</p>
+    </div>
+  </body>
+</html>

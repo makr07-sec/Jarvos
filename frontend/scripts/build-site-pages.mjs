@@ -243,7 +243,7 @@ function render(page, parts) {
     <link rel="canonical" href="${url}" />
     <meta property="og:title" content="JarvOS · ${page.name}" />
     <meta property="og:url" content="${url}" />
-    <meta property="og:image" content="https://www.jarvos.app/og-image.png" />
+    <meta property="og:image" content="https://www.jarvos.app/og-image-v2.png" />
     ${parts.icon}
     ${parts.style}
   </head>
