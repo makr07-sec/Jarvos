@@ -8,7 +8,7 @@
 //   npm run site:pages   write the pages
 //   npm run site:check   fail if they are stale, or the site links a raw .md file
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Marked } from "marked";
@@ -248,7 +248,7 @@ function sameFile(path, name, data) {
 
 /** The landing page may only name font files that are served. */
 function verifyFonts(landing, files) {
-  return [...landing.matchAll(/["(]\/fonts\/([^"')]+)/g)]
+  return [...landing.matchAll(/["'(]\/fonts\/([^"')]+)/g)]
     .filter(([, file]) => !files.has(file))
     .map(([, file]) => `site/index.html: /fonts/${file} is not in FONTS`);
 }
@@ -375,6 +375,13 @@ for (const [name, data] of fonts) {
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, data);
   }
+}
+// site/fonts/ is generated: anything else in it would still be served.
+const fontDir = resolve(SITE, "fonts");
+for (const name of existsSync(fontDir) ? readdirSync(fontDir) : []) {
+  if (fonts.has(name)) continue;
+  if (CHECK) problems.push(`site/fonts/${name} is left over: run "npm run site:pages" in frontend/`);
+  else rmSync(resolve(fontDir, name));
 }
 
 if (problems.length) {
