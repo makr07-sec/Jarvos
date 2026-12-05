@@ -39,6 +39,8 @@ to `licenses/npm-licenses.md`. Summary as of the last regeneration:
 The two `@fontsource` packages bundle font files under the SIL Open Font
 License 1.1, not MIT — OFL requires the font to keep its name/license if
 redistributed unmodified, which is how JarvOS uses it (no modification).
+jarvos.app serves the same two fonts itself, unmodified, with their license texts
+([`site/fonts/`](site/fonts)).
 
 ## Key Rust crates (`src-tauri/`)
 
