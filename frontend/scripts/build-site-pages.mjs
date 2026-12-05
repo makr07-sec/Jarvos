@@ -2,11 +2,13 @@
 // /privacy, /imprint, /eula, /license and /notices. The site is a static folder
 // with no build step, so the pages are committed; CI runs `--check` and fails when
 // a document, or the landing page's style or footer, changed without them.
+// It also copies the self-hosted fonts and their licenses from the installed
+// @fontsource packages to site/fonts/.
 //
 //   npm run site:pages   write the pages
 //   npm run site:check   fail if they are stale, or the site links a raw .md file
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Marked } from "marked";
@@ -215,14 +217,53 @@ const THEME_SCRIPT = `      "use strict";
         });
       })();`;
 
-/** Style, favicon and footer come from the landing page, so they cannot drift. */
+/** The font files the site serves: copies from the @fontsource packages. */
+const FONTS = {
+  "space-grotesk": [600, 700],
+  "ibm-plex-mono": [400, 500, 700],
+};
+
+const lf = (data) => data.toString("utf-8").replace(/\r\n/g, "\n");
+
+function fontFiles() {
+  const files = new Map();
+  for (const [name, weights] of Object.entries(FONTS)) {
+    const from = resolve(ROOT, "frontend/node_modules/@fontsource", name);
+    for (const weight of weights) {
+      const file = `${name}-latin-${weight}-normal.woff2`;
+      files.set(file, readFileSync(resolve(from, "files", file)));
+    }
+    // The Open Font License travels with the files.
+    files.set(`${name}-OFL.txt`, Buffer.from(lf(readFileSync(resolve(from, "LICENSE"))), "utf-8"));
+  }
+  return files;
+}
+
+/** A checkout on Windows may turn the license texts' line ends into CRLF. */
+function sameFile(path, name, data) {
+  if (!existsSync(path)) return false;
+  const current = readFileSync(path);
+  return name.endsWith(".txt") ? lf(current) === lf(data) : current.equals(data);
+}
+
+/** The landing page may only name font files that are served. */
+function verifyFonts(landing, files) {
+  return [...landing.matchAll(/["'(]\/fonts\/([^"')]+)/g)]
+    .filter(([, file]) => !files.has(file))
+    .map(([, file]) => `site/index.html: /fonts/${file} is not in FONTS`);
+}
+
+/** Style, favicon, font preloads and footer come from the landing page, so they cannot drift. */
 function shell(landing) {
   const part = (pattern, what) => {
     const match = landing.match(pattern);
     if (!match) throw new Error(`site/index.html: ${what} not found`);
     return match[0];
   };
+  const preload = /<link rel="preload"[^>]*as="font"[^>]*\/>/g;
+  part(preload, "font preload");
   return {
+    preloads: landing.match(preload).join("\n    "),
     icon: part(/<link\s+rel="icon"[\s\S]*?\/>/, "favicon"),
     style: part(/<style>[\s\S]*?<\/style>/, "<style>").replace(/\n\s*<\/style>$/, `\n${DOC_STYLE}    </style>`),
     footer: part(/<footer>[\s\S]*?<\/footer>/, "<footer>"),
@@ -251,6 +292,7 @@ function render(page, parts) {
     <meta property="og:image:alt" content="JarvOS: one orb, nine states. A local-first desktop voice assistant. Download for Windows, macOS and Linux." />
     <meta name="twitter:card" content="summary_large_image" />
     ${parts.icon}
+    ${parts.preloads}
     ${parts.style}
   </head>
   <body>
@@ -321,6 +363,25 @@ for (const [name, html] of files) {
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, html, "utf-8");
   }
+}
+
+const fonts = fontFiles();
+problems.push(...verifyFonts(landing, fonts));
+for (const [name, data] of fonts) {
+  const target = resolve(SITE, "fonts", name);
+  if (CHECK) {
+    if (!sameFile(target, name, data)) problems.push(`site/fonts/${name} is stale: run "npm run site:pages" in frontend/`);
+  } else {
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, data);
+  }
+}
+// site/fonts/ is generated: anything else in it would still be served.
+const fontDir = resolve(SITE, "fonts");
+for (const name of existsSync(fontDir) ? readdirSync(fontDir) : []) {
+  if (fonts.has(name)) continue;
+  if (CHECK) problems.push(`site/fonts/${name} is left over: run "npm run site:pages" in frontend/`);
+  else rmSync(resolve(fontDir, name));
 }
 
 if (problems.length) {
