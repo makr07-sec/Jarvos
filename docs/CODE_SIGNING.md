@@ -140,11 +140,11 @@ certificate expires.
 
 | Option | Cost | Verdict for JarvOS |
 |---|---|---|
-| Ship unsigned | 0 | **current state**; users see a SmartScreen warning |
+| Ship unsigned | 0 | **current state of the direct download**; users see a SmartScreen warning |
 | OV certificate + cloud HSM | ~200–350 CHF/yr | **needs a validatable address first** — then works, though SmartScreen still warns until reputation accrues |
 | EV certificate + cloud HSM | ~400–700 CHF/yr | same address problem, and EV is rarely issued to individuals at all |
 | Azure Trusted Signing | ~10 USD/mo | needs a legal entity with 3+ years of history |
-| Microsoft Store (MSIX) | 0 (individual accounts are free since 2025) | **the way** — full-trust MSIX reaches Ollama, see below |
+| Microsoft Store (MSIX) | 0 (individual accounts are free since 2025) | **the way**, live since 2026-12-06 (9NZF23LG77QC) — full-trust MSIX reaches Ollama, see below |
 
 ### The Microsoft Store signs it for free
 
