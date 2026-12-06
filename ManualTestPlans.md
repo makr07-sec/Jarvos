@@ -16,7 +16,7 @@ runs locally and nothing is kept as history. Most cases need a **real microphone
    `frontend/src/screens` and the tray menu in `src-tauri/src/main.rs`.
 2. **Update the plan in the same change that changes the UI.** A UI change without a plan change is
    incomplete.
-3. **IDs are stable.** New cases take the next free number (currently **TC-131**) and go in their
+3. **IDs are stable.** New cases take the next free number (currently **TC-133**) and go in their
    topical section. Numbers are never reused. A case retired while its code still exists is marked
    `**RETIRED —** reason`; a case whose code is deleted is removed.
 4. **Tauri commands with no UI caller** are marked `[IPC only]`.
@@ -47,7 +47,7 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | `i18n/voice.ts`, `i18n/ui.ts`, `audio/stt.ts`, `audio/tts.ts`, `src-tauri/src/stt.rs`, `scripts/fetch-speech-models.mjs` (English and German) | TC-103 – TC-107, TC-120 – TC-121 |
 | `screens/Settings.tsx` (Rewrite-selection hotkey, SignalForge inbox), `src-tauri/src/rewrite.rs`, `src-tauri/src/inbox.rs`, `useJarvos.runRecall` | TC-078 – TC-084, TC-112 – TC-113 |
 | `screens/Settings.tsx` (Accessibility, Notifications, Logging, Backup, Reset, Diagnostics, About), `src-tauri/src/storage.rs` | TC-062 – TC-069 |
-| `site/` (jarvos.app landing and legal pages), `frontend/scripts/build-site-pages.mjs` | TC-124 – TC-126, TC-128 – TC-130 |
+| `site/` (jarvos.app landing and legal pages), `frontend/scripts/build-site-pages.mjs` | TC-124 – TC-126, TC-128 – TC-132 |
 | Privacy and failure handling | TC-070 – TC-074 |
 | `screens/Settings.tsx` (Claude, Developer options), `llm/brain.ts`, `llm/claude.ts`, `llm/prompt.ts`, `src-tauri/src/claude.rs` | TC-097 – TC-102 |
 | `screens/Settings.tsx` (Developer options → Custom connection), `src-tauri/src/connector.rs`, `useJarvos.runConnector` | TC-108 – TC-111 |
@@ -211,6 +211,7 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | TC-128 | Paste https://www.jarvos.app into opengraph.xyz and into a chat (WhatsApp, Discord), also `/privacy` | Preview card 1200×630: the orb with “JO”, “JarvOS”, “One orb. Nine states.” and “Download: Windows · macOS · Linux”; site name “JarvOS”; title and description not cut off |
 | TC-129 | jarvos.app and `/privacy` on a computer or phone without Space Grotesk and IBM Plex Mono installed, browser network tab open | Headings are Space Grotesk, text is IBM Plex Mono; the font files come from jarvos.app/fonts (no Google or other third-party request); at 320 px nothing is cut off or scrolls sideways, light and dark |
 | TC-130 | jarvos.app and `/privacy` in the light theme, then the dark theme | Light: the three download-card buttons, version badge, file types (“.msi · .exe”), section numbers, the highlighted question and links are a dark blue and easy to read (the big Download button at the top is unchanged); dark: they stay cyan |
+| TC-132 | jarvos.app on a phone: set the system to light, then dark; open the page (also with JavaScript off if you can); press the theme button, reload | The page follows the system theme at first (no dark flash in light); the button switches and the choice is kept; in both themes the small grey texts (download notes, footer line, file names) and the big Download button label are easy to read |
 
 ## 9b. English and German
 
