@@ -562,6 +562,30 @@
         opacity: 0.7;
         font-size: 11px;
       }
+      /* Official "Download from the Microsoft Store" badge: self-hosted SVG, unmodified. */
+      .ms-badge {
+        display: inline-flex;
+        line-height: 0;
+        border-radius: 6px;
+        transition: transform 0.12s ease;
+      }
+      .ms-badge:hover {
+        transform: translateY(-1px);
+      }
+      .ms-badge:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 3px;
+      }
+      .ms-badge img {
+        height: 46px;
+        width: auto;
+      }
+      .dl-store {
+        align-self: flex-start;
+      }
+      .dl-store img {
+        height: 42px;
+      }
 
       /* ---- generic section spacing ---- */
       .section-pad {
@@ -889,6 +913,7 @@
             <span id="hero-download-label">Download</span>
           </a>
           <a class="btn btn-ghost" href="#local-first">Why local-first ↓</a>
+          <a class="ms-badge" href="https://apps.microsoft.com/detail/9NZF23LG77QC" rel="noopener"><img src="/ms-store-badge.svg" alt="Get JarvOS from the Microsoft Store" width="161" height="44" /></a>
         </div>
       </div>
     </section>
@@ -979,7 +1004,8 @@
             </div>
             <a class="dl-primary" href="https://github.com/makr07-sec/jarvos-downloads/releases/latest" rel="noopener">Releases →</a>
             <div class="dl-alts"></div>
-            <div class="dl-note">Windows 10/11, 64-bit. Not code-signed: if SmartScreen says "Windows protected your PC", click More info, then Run anyway.</div>
+            <a class="ms-badge dl-store" href="https://apps.microsoft.com/detail/9NZF23LG77QC" rel="noopener"><img src="/ms-store-badge.svg" alt="Get JarvOS from the Microsoft Store" width="161" height="44" /></a>
+            <div class="dl-note">Windows 10/11, 64-bit. The Microsoft Store version is signed by Microsoft, installs without a warning and gets its updates through the Store. The download above is not code-signed: if SmartScreen says "Windows protected your PC", click More info, then Run anyway.</div>
           </div>
           <div class="dl-card" data-os="macos">
             <div class="dl-card-head">

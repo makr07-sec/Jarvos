@@ -10,10 +10,12 @@ permission modes mean, and how to fix the common problems.
 Download JarvOS from [jarvos.app](https://jarvos.app) or the
 [Releases page](https://github.com/makr07-sec/jarvos-downloads/releases/latest).
 
-- **Windows 10/11 (64-bit):** run `JarvOS-windows-x64-setup.exe` (or the `.msi`). The installer
-  isn't code-signed, so Windows SmartScreen may say "Windows protected your PC": click
-  **More info**, then **Run anyway**. Your browser may also warn that the file isn't commonly
-  downloaded; choose **Keep**.
+- **Windows 10/11 (64-bit):** the simplest way is the
+  [Microsoft Store](https://apps.microsoft.com/detail/9NZF23LG77QC): signed by Microsoft, no warning, and the Store
+  installs the updates. Or run `JarvOS-windows-x64-setup.exe` (or the `.msi`) from the
+  Releases page. That installer isn't code-signed, so Windows SmartScreen may say "Windows
+  protected your PC": click **More info**, then **Run anyway**. Your browser may also warn that
+  the file isn't commonly downloaded; choose **Keep**.
 - **macOS, Apple silicon (M1 or newer), preview:** open the `.dmg` and drag JarvOS to
   Applications. It is signed and notarized by Apple.
 - **Linux x86-64, preview:** the `.AppImage` runs anywhere once it is executable
