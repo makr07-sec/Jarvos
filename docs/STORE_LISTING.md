@@ -3,7 +3,13 @@
 Copy these into Partner Center → JarvOS → submission → Store listings: English (en-us) and German
 (de-de). Keep them in step with README.md, PRIVACY.md and the EULA. Package: the `jarvos-msix`
 artifact of the release run (docs/CODE_SIGNING.md → "The Microsoft Store signs it for free").
-Screenshots: `docs/store/*.png` (1366 px wide, made from the orb captures in `docs/media/`).
+Screenshots: `docs/store/*.png` (1366 px wide, made from the orb captures in `docs/media/`), the
+same five in both languages.
+
+**Live since 2026-12-06:** https://apps.microsoft.com/detail/9NZF23LG77QC (Store ID 9NZF23LG77QC,
+package family `HelveticLabs.JarvOS_cy01t7rbh76ra`). This file is the listing as submitted on
+2026-12-05; a change goes in as a new submission in Partner Center (a text-only change needs no
+new package).
 
 ## English (en-us)
 
@@ -37,7 +43,8 @@ Full terms: https://www.jarvos.app/eula
 
 ### What's new in this version
 
-First release in the Microsoft Store. Updates now arrive through the Store.
+Blank in the first submission (Partner Center allows no text there). From the next submission on:
+what changed in this version, in plain words, from docs/RELEASE_NOTES.md.
 
 ### Product features (one per line)
 
@@ -51,7 +58,25 @@ English and German
 No account, no telemetry, no chat log
 Can start with Windows and wait in the tray
 
-### Search terms
+### Short description
+
+JarvOS is a voice assistant that runs on your PC, not in the cloud. Its whole interface is one
+living orb.
+
+### Screenshot captions (in order)
+
+1. One orb shows what JarvOS is doing
+2. Listening: say what you need
+3. Thinking: a local AI model works it out
+4. Speaking: JarvOS answers out loud
+5. Done: the app, site or script is open
+
+### Additional license terms
+
+Free for noncommercial use under the PolyForm Noncommercial License 1.0.0. The bundled wake-word
+models are for non-commercial use only. Full terms: https://www.jarvos.app/eula
+
+### Search terms (7 keyword fields, one each)
 
 voice assistant, local AI, Ollama, offline assistant, wake word, privacy, hotkey
 
@@ -97,7 +122,8 @@ für nicht-kommerzielle Nutzung. Vollständige Bedingungen: https://www.jarvos.a
 
 ### Neuerungen in dieser Version
 
-Erste Version im Microsoft Store. Updates kommen jetzt über den Store.
+Bei der ersten Einreichung leer (Partner Center erlaubt dort keinen Text). Ab der nächsten
+Einreichung: was sich in dieser Version geändert hat, in einfachen Worten.
 
 ### Produktfunktionen (eine pro Zeile)
 
@@ -111,7 +137,26 @@ Deutsch und Englisch
 Kein Konto, keine Telemetrie, kein Chatverlauf
 Startet auf Wunsch mit Windows und wartet im Infobereich
 
-### Suchbegriffe
+### Kurzbeschreibung (Short description)
+
+JarvOS ist ein Sprachassistent, der auf deinem PC läuft, nicht in der Cloud. Die ganze Oberfläche
+ist eine einzige lebendige Kugel.
+
+### Screenshot-Untertitel (in dieser Reihenfolge)
+
+1. Eine Kugel zeigt, was JarvOS gerade tut
+2. Hört zu: sag, was du brauchst
+3. Denkt nach: ein lokales KI-Modell versteht die Bitte
+4. Spricht: JarvOS antwortet laut
+5. Fertig: App, Website oder Skript ist offen
+
+### Zusätzliche Lizenzbedingungen (Additional license terms)
+
+Gratis für nicht-kommerzielle Nutzung unter der PolyForm Noncommercial License 1.0.0. Die
+mitgelieferten Aktivierungswort-Modelle sind nur für nicht-kommerzielle Nutzung. Vollständige
+Bedingungen: https://www.jarvos.app/eula
+
+### Suchbegriffe (7 Felder, je einer)
 
 Sprachassistent, lokale KI, Ollama, offline, Aktivierungswort, Datenschutz, Tastenkombination
 
@@ -125,20 +170,35 @@ Windows 11 enthalten), ein Mikrofon, 8 GB RAM, Ollama mit einem Modell. Empfohle
 - Website: https://www.jarvos.app
 - Privacy policy: https://www.jarvos.app/privacy
 - Support: contact@helveticlabs.org
-- Additional licence terms: https://www.jarvos.app/eula
-- Copyright: © HelveticLabs
+- Copyright and trademark info: © HelveticLabs
+- Developed by: HelveticLabs
+- Additional license terms: the sentence in each language above (it links https://www.jarvos.app/eula)
 
 ## Pricing and availability
 
 Free. All markets.
 
+## Age rating
+
+IARC questionnaire, app type "All Other App Types", every answer No. Global Rating ID
+25b83cf2-5989-8060-85c0-3fd2da094a8e (reuse it in another store that has licensed IARC).
+
 ## Notes for certification
 
-JarvOS is a desktop (Win32) voice assistant packaged as MSIX with runFullTrust. Full trust is needed
-because it registers a global hotkey, lives in the system tray, starts the apps, links and scripts
-the user allowed, and talks to a local model server (Ollama) on http://127.0.0.1:11434. It declares
-the microphone for speech input and a startup task the user can switch on in Settings. No account.
+Supplemental info → Additional Testing Information → Description (Credentials stay empty: no
+account):
 
-To test: install Ollama from https://ollama.com and run `ollama pull llama3.2`. Start JarvOS, finish
+To test: install Ollama from https://ollama.com and run "ollama pull llama3.2". Start JarvOS, finish
 the short setup, press Ctrl+Shift+J and say "open Notepad" (Notepad is a default skill), or say
-"Jarvis" to wake it. Without Ollama the app opens and setup shows how to install it.
+"Jarvis" to wake it. Without Ollama the app opens and setup shows how to install it. No account is
+needed.
+
+Submission options → Restricted capabilities → why runFullTrust:
+
+JarvOS is a desktop (Win32) voice assistant packaged as MSIX. Full trust is needed because it
+registers a global hotkey, lives in the system tray, starts the apps, links and scripts the user
+allowed in its settings, and talks to a local model server (Ollama) on http://127.0.0.1:11434. It
+declares the microphone for speech input and a startup task the user can switch on in Settings. No
+account.
+
+Publishing hold: publish as soon as it passes certification.
