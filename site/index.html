@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -11,6 +11,12 @@
     />
     <meta name="theme-color" content="#050608" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#eef3f7" media="(prefers-color-scheme: light)" />
+    <script>
+      try {
+        var saved = localStorage.getItem("jarvos-theme");
+        if (saved === "light" || saved === "dark") document.documentElement.setAttribute("data-theme", saved);
+      } catch (e) {}
+    </script>
     <meta name="color-scheme" content="dark light" />
     <link rel="canonical" href="https://www.jarvos.app/" />
 
@@ -140,7 +146,7 @@
         --text: #c2cad4;
         --text-mid: #8b94a0;
         --text-dim: #7d8794;
-        --text-faint: #566070;
+        --text-faint: #768191;
         --accent: var(--cyan);
         --accent-mid: var(--cyan-mid);
       }
@@ -155,9 +161,9 @@
         --panel-brd-hi: rgba(21, 119, 181, 0.4);
         --text-hi: #0d1a24;
         --text: #33424f;
-        --text-mid: #5a6b78;
-        --text-dim: #6b7a86;
-        --text-faint: #8593a0;
+        --text-mid: #485865;
+        --text-dim: #4f5e6a;
+        --text-faint: #4f5e6a;
         --accent: #0f5f92;
         --accent-mid: var(--accent);
       }
@@ -172,9 +178,9 @@
           --panel-brd-hi: rgba(21, 119, 181, 0.4);
           --text-hi: #0d1a24;
           --text: #33424f;
-          --text-mid: #5a6b78;
-          --text-dim: #6b7a86;
-          --text-faint: #8593a0;
+          --text-mid: #485865;
+          --text-dim: #4f5e6a;
+          --text-faint: #4f5e6a;
           --accent: #0f5f92;
           --accent-mid: var(--accent);
         }
@@ -248,6 +254,11 @@
       }
       :root[data-theme="light"] .nebula {
         opacity: 0.5;
+      }
+      @media (prefers-color-scheme: light) {
+        :root:not([data-theme]) .nebula {
+          opacity: 0.5;
+        }
       }
       @keyframes drift {
         0%,
@@ -533,7 +544,7 @@
         transform: translateY(-1px);
       }
       .btn-primary {
-        background: linear-gradient(135deg, var(--cyan) 0%, var(--cyan-deep) 100%);
+        background: linear-gradient(135deg, var(--cyan) 0%, #1d86c6 100%);
         color: #04141c;
         font-weight: 500;
         box-shadow: 0 0 30px rgba(41, 182, 216, 0.35);
