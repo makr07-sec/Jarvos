@@ -253,7 +253,7 @@ function verifyFonts(landing, files) {
     .map(([, file]) => `site/index.html: /fonts/${file} is not in FONTS`);
 }
 
-/** Style, favicon, font preloads and footer come from the landing page, so they cannot drift. */
+/** Style, favicon, font preloads, theme init and footer come from the landing page, so they cannot drift. */
 function shell(landing) {
   const part = (pattern, what) => {
     const match = landing.match(pattern);
@@ -265,6 +265,7 @@ function shell(landing) {
   return {
     preloads: landing.match(preload).join("\n    "),
     icon: part(/<link\s+rel="icon"[\s\S]*?\/>/, "favicon"),
+    themeInit: part(/<script>\s*try \{\s*var saved = [\s\S]*?<\/script>/, "saved-theme script"),
     style: part(/<style>[\s\S]*?<\/style>/, "<style>").replace(/\n\s*<\/style>$/, `\n${DOC_STYLE}    </style>`),
     footer: part(/<footer>[\s\S]*?<\/footer>/, "<footer>"),
   };
@@ -293,6 +294,7 @@ function render(page, parts) {
     <meta name="twitter:card" content="summary_large_image" />
     ${parts.icon}
     ${parts.preloads}
+    ${parts.themeInit}
     ${parts.style}
   </head>
   <body>

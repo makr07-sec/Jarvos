@@ -24,6 +24,12 @@
     <link rel="preload" href="/fonts/space-grotesk-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/ibm-plex-mono-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <script>
+      try {
+        var saved = localStorage.getItem("jarvos-theme");
+        if (saved === "light" || saved === "dark") document.documentElement.setAttribute("data-theme", saved);
+      } catch (e) {}
+    </script>
     <style>
       /* ---- fonts, self-hosted (files: npm run site:pages) ---- */
       @font-face {
@@ -114,8 +120,8 @@
         --panel-brd-hi: rgba(21, 119, 181, 0.4);
         --text-hi: #0d1a24;
         --text: #33424f;
-        --text-mid: #485865;
-        --text-dim: #4f5e6a;
+        --text-mid: #3f4f5c;
+        --text-dim: #485865;
         --text-faint: #4f5e6a;
         --accent: #0f5f92;
         --accent-mid: var(--accent);
@@ -131,8 +137,8 @@
           --panel-brd-hi: rgba(21, 119, 181, 0.4);
           --text-hi: #0d1a24;
           --text: #33424f;
-          --text-mid: #485865;
-          --text-dim: #4f5e6a;
+          --text-mid: #3f4f5c;
+          --text-dim: #485865;
           --text-faint: #4f5e6a;
           --accent: #0f5f92;
           --accent-mid: var(--accent);
@@ -497,6 +503,7 @@
         transform: translateY(-1px);
       }
       .btn-primary {
+        /* #1d86c6, not --cyan-deep: keeps the dark label above 4.5:1 at the blue end */
         background: linear-gradient(135deg, var(--cyan) 0%, #1d86c6 100%);
         color: #04141c;
         font-weight: 500;
