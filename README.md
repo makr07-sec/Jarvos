@@ -57,8 +57,8 @@ npm run tauri:dev      # desktop app (orb overlay + tray + hotkey: Ctrl+Shift+J)
 npm run dev            # browser preview of the shared UI (limited: URLs only)
 ```
 
-The installers ship the speech models (whisper.cpp on Windows, the wake-word models
-everywhere); a source checkout needs the first line to get the same files — see
+The installers ship the speech models (whisper.cpp and the wake-word models, on Windows,
+macOS and Linux); a source checkout needs the first line to get the same files — see
 [docs/STT.md](docs/STT.md) and [docs/WAKEWORD.md](docs/WAKEWORD.md).
 
 Then pick your model in tray → Settings → Model, and say the wake word ("jarvis") or hit
