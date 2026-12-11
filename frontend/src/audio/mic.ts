@@ -2,6 +2,8 @@
 // input at 60fps during Listening). Also the mic-availability probe — the
 // spec requires mic-unavailable to be a first-class, explained state.
 
+import { tr } from "../i18n/ui";
+
 export interface MicMonitor {
   /** Current smoothed level, 0..1. Safe to read every frame. */
   readonly level: number;
@@ -17,7 +19,7 @@ export class MicUnavailableError extends Error {
 
 export async function startMicMonitor(deviceId?: string): Promise<MicMonitor> {
   if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-    throw new MicUnavailableError("No microphone access in this environment.");
+    throw new MicUnavailableError(tr("No microphone access in this environment.", "Hier gibt es keinen Zugriff auf ein Mikrofon."));
   }
   let stream: MediaStream;
   try {
@@ -28,13 +30,16 @@ export async function startMicMonitor(deviceId?: string): Promise<MicMonitor> {
     const err = e as DOMException;
     if (err.name === "NotAllowedError") {
       throw new MicUnavailableError(
-        "Microphone access is blocked — allow it in your system privacy settings.",
+        tr(
+          "Microphone access is blocked — allow it in your system privacy settings.",
+          "Der Mikrofonzugriff ist gesperrt – erlaube ihn in den Datenschutzeinstellungen deines Systems.",
+        ),
       );
     }
     if (err.name === "NotFoundError" || err.name === "OverconstrainedError") {
-      throw new MicUnavailableError("No microphone found — plug one in and try again.");
+      throw new MicUnavailableError(tr("No microphone found — plug one in and try again.", "Kein Mikrofon gefunden – schliess eines an und versuch es nochmals."));
     }
-    throw new MicUnavailableError("Couldn't open the microphone.");
+    throw new MicUnavailableError(tr("Couldn't open the microphone.", "Das Mikrofon liess sich nicht öffnen."));
   }
 
   const ctx = new AudioContext();

@@ -20,6 +20,7 @@
 // reference drives the ring during Speaking either way.
 
 import { isTauri } from "../platform/platform";
+import { tr, type Tr } from "../i18n/ui";
 
 export interface TtsPlayback {
   /** Current envelope level 0..1; read every frame while Speaking. */
@@ -141,7 +142,7 @@ class LocalTtsEngine {
       this.status = {
         available: false,
         engine: "unavailable",
-        detail: "Couldn't reach the desktop shell.",
+        detail: tr("Couldn't reach the desktop shell.", "Die Desktop-App antwortet nicht."),
       };
     }
   }
@@ -251,14 +252,14 @@ export function ttsEngineKind(): TtsEngineKind {
 }
 
 /** Human label for Settings → About / diagnostics (docs/API.md). */
-export function ttsEngineLabel(): string {
+export function ttsEngineLabel(t: Tr = tr): string {
   switch (ttsEngineKind()) {
     case "os":
-      return "System voice (offline)";
+      return t("System voice (offline)", "Systemstimme (offline)");
     case "local":
-      return "Piper (on-device fallback)";
+      return t("Piper (on-device fallback)", "Piper (Ersatz auf dem Gerät)");
     default:
-      return "Unavailable — spoken replies disabled";
+      return t("Unavailable — spoken replies disabled", "Nicht verfügbar – keine gesprochenen Antworten");
   }
 }
 

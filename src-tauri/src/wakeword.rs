@@ -21,6 +21,7 @@
 // holding all three files a phrase needs wins. See docs/WAKEWORD.md.
 // `wakeword_start` fails with an actionable error when none does.
 
+use crate::lang::{tr, trf};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use ort::environment::Environment;
 use ort::inputs;
@@ -179,7 +180,7 @@ pub fn wakeword_start(app: AppHandle, state: tauri::State<WakewordState>, phrase
     stop_locked(&state);
 
     let stem = model_stem_for(&phrase).ok_or_else(|| {
-        format!("\"{phrase}\" isn't a wake phrase this on-device engine supports.")
+        trf!("\"{phrase}\" isn't a wake phrase this on-device engine supports.", "„{phrase}“ ist kein Weckwort, das die Erkennung auf dem Gerät kennt.")
     })?;
     let dirs = model_dirs(&app);
     let models = find_phrase_models(&dirs, stem).ok_or_else(|| missing_models_error(&dirs, stem))?;
@@ -207,8 +208,8 @@ fn missing_models_error(dirs: &[PathBuf], stem: &str) -> String {
             .map(|n| n.to_string_lossy().into_owned())
     });
     match missing {
-        Some(name) => format!("Wake word model \"{name}\" isn't installed — reinstall JarvOS, or see docs/WAKEWORD.md."),
-        None => "No local wake word models installed — reinstall JarvOS, or see docs/WAKEWORD.md.".to_string(),
+        Some(name) => trf!("Wake word model \"{name}\" isn't installed — reinstall JarvOS, or see docs/WAKEWORD.md.", "Das Weckwort-Modell „{name}“ ist nicht installiert – installiere JarvOS neu oder lies docs/WAKEWORD.md."),
+        None => tr("No local wake word models installed — reinstall JarvOS, or see docs/WAKEWORD.md.", "Keine lokalen Weckwort-Modelle installiert – installiere JarvOS neu oder lies docs/WAKEWORD.md.").to_string(),
     }
 }
 
@@ -246,10 +247,10 @@ fn run_capture(app: &AppHandle, models: PhraseModels, stop_rx: Receiver<()>) -> 
     let cls_session = load_session(&env, &models.classifier)?;
 
     let host = cpal::default_host();
-    let device = host.default_input_device().ok_or("No input device available.")?;
+    let device = host.default_input_device().ok_or(tr("No input device available.", "Kein Eingabegerät vorhanden."))?;
     let supported = device
         .default_input_config()
-        .map_err(|e| format!("No default input config: {e}"))?;
+        .map_err(|e| trf!("No default input config: {e}", "Keine Standard-Aufnahmeeinstellung: {e}"))?;
     let source_rate = supported.sample_rate();
     let channels = supported.channels() as usize;
     let sample_format = supported.sample_format();
@@ -257,7 +258,7 @@ fn run_capture(app: &AppHandle, models: PhraseModels, stop_rx: Receiver<()>) -> 
 
     let (audio_tx, audio_rx) = std::sync::mpsc::channel::<Vec<f32>>();
     let stream = build_stream(&device, stream_config, sample_format, channels, audio_tx)?;
-    stream.play().map_err(|e| format!("Couldn't start audio stream: {e}"))?;
+    stream.play().map_err(|e| trf!("Couldn't start audio stream: {e}", "Die Aufnahme liess sich nicht starten: {e}"))?;
 
     let mut pipeline = Pipeline::new(mel_session, embed_session, cls_session);
     let mut resampler = LinearResampler::new(source_rate, SAMPLE_RATE);
@@ -325,9 +326,9 @@ fn build_stream(
             |e| eprintln!("wake word audio stream error: {e}"),
             None,
         ),
-        other => return Err(format!("Unsupported input sample format: {other:?}")),
+        other => return Err(trf!("Unsupported input sample format: {other:?}", "Nicht unterstütztes Aufnahmeformat: {other:?}")),
     };
-    stream.map_err(|e| format!("Couldn't open microphone stream: {e}"))
+    stream.map_err(|e| trf!("Couldn't open microphone stream: {e}", "Das Mikrofon liess sich nicht öffnen: {e}"))
 }
 
 /// Downmixes to mono and rescales into int16 range (-32768..32767), the

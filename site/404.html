@@ -4,7 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex" />
-    <title>JarvOS · Page not found</title>
+    <title data-de-text="JarvOS · Seite nicht gefunden">JarvOS · Page not found</title>
+    <script src="/lang.js"></script>
     <meta name="description" content="That page isn't on jarvos.app. Head back to the start page to download JarvOS." />
     <meta name="theme-color" content="#050608" />
     <meta name="color-scheme" content="dark" />
@@ -75,15 +76,19 @@
         .orb { animation: breathe 5s ease-in-out infinite; }
         @keyframes breathe { 50% { transform: scale(1.06); opacity: 0.7; } }
       }
+      html:not([data-lang="de"]) [data-l="de"],
+      html[data-lang="de"] [data-l="en"] {
+        display: none !important;
+      }
     </style>
   </head>
   <body>
     <main>
       <div class="orb" aria-hidden="true"></div>
       <p class="code">404</p>
-      <h1>Page not found</h1>
-      <p>Nothing lives at this address. The orb is still listening on the start page.</p>
-      <a href="/">Back to JarvOS</a>
+      <h1><span data-l="en">Page not found</span><span data-l="de" lang="de-CH">Seite nicht gefunden</span></h1>
+      <p><span data-l="en">Nothing lives at this address. The orb is still listening on the start page.</span><span data-l="de" lang="de-CH">Unter dieser Adresse gibt es nichts. Der Orb wartet auf der Startseite.</span></p>
+      <a href="/"><span data-l="en">Back to JarvOS</span><span data-l="de" lang="de-CH">Zurück zu JarvOS</span></a>
     </main>
   </body>
 </html>

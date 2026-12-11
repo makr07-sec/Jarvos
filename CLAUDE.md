@@ -63,6 +63,13 @@ before every PR.
 
 ## Conventions
 
+- **Every text a person reads exists in English and German** — app, shell messages, tray,
+  website, store listing. Write both at once, side by side: `tr("English", "Deutsch")` (JSX
+  too) or `{ en, de }` in the frontend, `tr()` / `trf!` (`src-tauri/src/lang.rs`) in Rust,
+  `data-l="en"` / `data-l="de"` on jarvos.app (`site/lang.js`). German is Swiss: "ss", never
+  the sharp s, and "du". Legal texts and release notes stay English.
+  `src/i18n/literals.test.ts` fails on English-only text in the frontend; check new screens in
+  German at 320 px.
 - **Text is never cut off.** No `text-overflow: ellipsis`, `nowrap` or clipping on anything a
   person reads. Let it wrap (`overflow-wrap: anywhere` for URLs and paths) and check a 320px
   phone width, not only the desktop.

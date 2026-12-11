@@ -5,6 +5,14 @@
   <!-- Merged into the generated bundle Info.plist by the Tauri macOS bundler.
        TCC kills the process on first microphone access if this key is absent,
        so it is required even though the entitlement is already granted. -->
+  <!-- English is the text here; German is macos/de.lproj/InfoPlist.strings. -->
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
+  <key>CFBundleLocalizations</key>
+  <array>
+    <string>en</string>
+    <string>de</string>
+  </array>
   <key>NSMicrophoneUsageDescription</key>
   <string>JarvOS listens for its wake word on this device. Audio is processed locally and never leaves your Mac.</string>
 </dict>

@@ -9,6 +9,7 @@ mod autostart;
 mod claude;
 mod connector;
 mod inbox;
+mod lang;
 mod os;
 mod pull;
 mod rewrite;
@@ -18,6 +19,7 @@ mod wakeword;
 mod stt;
 mod tts;
 
+use crate::lang::{tr, trf};
 use serde_json::Value;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -97,7 +99,7 @@ async fn dispatch_action(
         // directly, so the frontend's script_policy gate in
         // frontend/src/llm/intent.ts is not sufficient on its own (spec §10).
         "run_script" => os::run_script_guarded(&script_policy(&app), &target),
-        other => Err(format!("Unknown action type: {other}")),
+        other => Err(trf!("Unknown action type: {other}", "Unbekannte Aktionsart: {other}")),
     };
     if audit_log_enabled(&app) {
         let record = serde_json::json!({
@@ -143,7 +145,8 @@ fn log_to_file_enabled(app: &AppHandle) -> bool {
 }
 
 /// The tray menu's items with their English and German texts, so they can
-/// follow Settings → Language (`set_tray_language`).
+/// follow Settings → Language (`set_tray_language`, which also sets the
+/// language of the shell's own messages, `lang.rs`).
 struct TrayItems(Vec<(MenuItem<tauri::Wry>, &'static str, &'static str)>);
 
 const TRAY_TEXTS: [(&str, &str, &str); 3] = [
@@ -166,6 +169,7 @@ fn stored_language_is_german(app: &AppHandle) -> bool {
 #[tauri::command]
 fn set_tray_language(app: AppHandle, lang: String) -> Result<(), String> {
     let german = lang == "de";
+    lang::set_german(german);
     if let Some(items) = app.try_state::<TrayItems>() {
         for (item, en, de) in &items.0 {
             item.set_text(if german { *de } else { *en }).map_err(|e| e.to_string())?;
@@ -198,8 +202,8 @@ fn reveal_log_folder(app: AppHandle) -> Result<(), String> {
     let dir = app
         .path()
         .app_log_dir()
-        .map_err(|e| format!("No log dir: {e}"))?;
-    std::fs::create_dir_all(&dir).map_err(|e| format!("Couldn't create log dir: {e}"))?;
+        .map_err(|e| trf!("No log dir: {e}", "Kein Log-Ordner: {e}"))?;
+    std::fs::create_dir_all(&dir).map_err(|e| trf!("Couldn't create log dir: {e}", "Der Log-Ordner liess sich nicht anlegen: {e}"))?;
     os::adapter().reveal_path(&dir)
 }
 
@@ -214,7 +218,7 @@ fn ensure_local(base_url: &str) -> Result<(), String> {
     if local {
         Ok(())
     } else {
-        Err("JarvOS only talks to a local model (localhost).".into())
+        Err(tr("JarvOS only talks to a local model (localhost).", "JarvOS spricht nur mit einem lokalen Modell (localhost).").into())
     }
 }
 
@@ -235,11 +239,11 @@ async fn ollama_get(base_url: String, path: String) -> Result<String, String> {
         .get(&url)
         .send()
         .await
-        .map_err(|e| format!("Ollama unreachable: {e}"))?;
+        .map_err(|e| trf!("Ollama unreachable: {e}", "Ollama ist nicht erreichbar: {e}"))?;
     let status = res.status();
     let text = res.text().await.map_err(|e| e.to_string())?;
     if !status.is_success() {
-        return Err(format!("Ollama responded {status}"));
+        return Err(trf!("Ollama responded {status}", "Ollama hat mit {status} geantwortet"));
     }
     Ok(text)
 }
@@ -254,11 +258,11 @@ async fn ollama_post(base_url: String, path: String, body: String) -> Result<Str
         .body(body)
         .send()
         .await
-        .map_err(|e| format!("Ollama unreachable: {e}"))?;
+        .map_err(|e| trf!("Ollama unreachable: {e}", "Ollama ist nicht erreichbar: {e}"))?;
     let status = res.status();
     let text = res.text().await.map_err(|e| e.to_string())?;
     if !status.is_success() {
-        return Err(format!("Ollama responded {status}: {text}"));
+        return Err(trf!("Ollama responded {status}: {text}", "Ollama hat mit {status} geantwortet: {text}"));
     }
     Ok(text)
 }
@@ -332,11 +336,11 @@ fn open_settings_impl(app: &AppHandle) -> Result<(), String> {
         return Ok(());
     }
     WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("index.html".into()))
-        .title("JarvOS Settings")
+        .title(tr("JarvOS Settings", "JarvOS Einstellungen"))
         .inner_size(920.0, 720.0)
         .min_inner_size(640.0, 480.0)
         .build()
-        .map_err(|e| format!("Couldn't open settings: {e}"))?;
+        .map_err(|e| trf!("Couldn't open settings: {e}", "Die Einstellungen liessen sich nicht öffnen: {e}"))?;
     Ok(())
 }
 
@@ -385,7 +389,7 @@ fn normalize_hotkey(combo: &str) -> String {
 fn parse_shortcut(combo: &str) -> Result<Shortcut, String> {
     normalize_hotkey(combo)
         .parse::<Shortcut>()
-        .map_err(|e| format!("Invalid hotkey \"{combo}\": {e}"))
+        .map_err(|e| trf!("Invalid hotkey \"{combo}\": {e}", "Ungültiges Tastenkürzel „{combo}“: {e}"))
 }
 
 fn stored_hotkey(app: &AppHandle) -> String {
@@ -419,8 +423,8 @@ fn stored_model(app: &AppHandle) -> Option<String> {
 fn register_hotkey(app: AppHandle, hotkey: String) -> Result<(), String> {
     let new = parse_shortcut(&hotkey)?;
     if app.state::<rewrite::RewriteState>().is_rewrite(&new) {
-        return Err(format!(
-            "\"{hotkey}\" is already the rewrite hotkey. Pick another combination."
+        return Err(trf!(
+            "\"{hotkey}\" is already the rewrite hotkey. Pick another combination.", "„{hotkey}“ ist schon das Tastenkürzel zum Umschreiben. Wähl eine andere Kombination."
         ));
     }
     let previous = parse_shortcut(&stored_hotkey(&app)).ok();
@@ -440,7 +444,7 @@ fn register_hotkey(app: AppHandle, hotkey: String) -> Result<(), String> {
     if let Some(r) = rewrite {
         let _ = gs.register(r);
     }
-    registered.map_err(|e| format!("Couldn't register \"{hotkey}\": {e}"))
+    registered.map_err(|e| trf!("Couldn't register \"{hotkey}\": {e}", "„{hotkey}“ liess sich nicht belegen: {e}"))
 }
 
 /// Binds (or, with an empty string, unbinds) the "rewrite selected text"
@@ -462,8 +466,8 @@ fn register_rewrite_hotkey(app: AppHandle, hotkey: String) -> Result<(), String>
     }
     let new = parse_shortcut(&hotkey)?;
     if parse_shortcut(&stored_hotkey(&app)).ok() == Some(new) {
-        return Err(format!(
-            "\"{hotkey}\" is already the summon hotkey. Pick another combination."
+        return Err(trf!(
+            "\"{hotkey}\" is already the summon hotkey. Pick another combination.", "„{hotkey}“ ist schon das Tastenkürzel zum Rufen. Wähl eine andere Kombination."
         ));
     }
     if let Some(old) = current {
@@ -473,7 +477,7 @@ fn register_rewrite_hotkey(app: AppHandle, hotkey: String) -> Result<(), String>
         if let Some(old) = current {
             let _ = gs.register(old);
         }
-        return Err(format!("Couldn't register \"{hotkey}\": {e}"));
+        return Err(trf!("Couldn't register \"{hotkey}\": {e}", "„{hotkey}“ liess sich nicht belegen: {e}"));
     }
     state.set(Some(new));
     Ok(())
@@ -601,6 +605,7 @@ fn main() {
 
             // Tray presence — the daemon face of JarvOS (spec §4).
             let german = stored_language_is_german(&handle);
+            lang::set_german(german);
             let mut items = Vec::new();
             for (id, en, de) in TRAY_TEXTS {
                 let text = if german { de } else { en };
@@ -661,7 +666,7 @@ fn main() {
                             .notification()
                             .builder()
                             .title("JarvOS")
-                            .body(format!("The rewrite hotkey isn't active: {e}"))
+                            .body(trf!("The rewrite hotkey isn't active: {e}", "Das Tastenkürzel zum Umschreiben ist nicht aktiv: {e}"))
                             .show();
                     }
                 }
@@ -705,7 +710,7 @@ fn main() {
                                 .notification()
                                 .builder()
                                 .title("JarvOS")
-                                .body(format!("JarvOS {} is available.", update.version))
+                                .body(trf!("JarvOS {} is available.", "JarvOS {} ist da.", update.version))
                                 .show();
                         }
                     }

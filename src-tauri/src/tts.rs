@@ -10,6 +10,7 @@
 // tts.ts's composite `speak()` leaves spoken replies disabled (caption-only)
 // instead of falling back further.
 
+use crate::lang::{tr, trf};
 use serde::Serialize;
 use std::env;
 use std::fs;
@@ -87,9 +88,9 @@ fn status(app: &AppHandle) -> TtsStatus {
         };
     }
     let detail = match (bin.is_some(), model.is_some()) {
-        (false, false) => "No local TTS fallback installed — see docs/TTS.md.",
-        (false, true) => "Local TTS fallback binary missing — see docs/TTS.md.",
-        (true, false) => "Local TTS fallback voice model missing (or its .onnx.json is) — see docs/TTS.md.",
+        (false, false) => tr("No local TTS fallback installed — see docs/TTS.md.", "Keine lokale Ersatzstimme installiert – lies docs/TTS.md."),
+        (false, true) => tr("Local TTS fallback binary missing — see docs/TTS.md.", "Das Programm der Ersatzstimme fehlt – lies docs/TTS.md."),
+        (true, false) => tr("Local TTS fallback voice model missing (or its .onnx.json is) — see docs/TTS.md.", "Das Stimmmodell der Ersatzstimme (oder seine .onnx.json) fehlt – lies docs/TTS.md."),
         (true, true) => unreachable!(),
     };
     TtsStatus {
@@ -126,19 +127,19 @@ fn run_piper(bin: &Path, model: &Path, text: &str, wav_path: &Path) -> Result<()
 
     let mut child = cmd
         .spawn()
-        .map_err(|e| format!("Local TTS fallback failed to start: {e}"))?;
+        .map_err(|e| trf!("Local TTS fallback failed to start: {e}", "Die lokale Ersatzstimme liess sich nicht starten: {e}"))?;
     child
         .stdin
         .take()
         .expect("piped stdin")
         .write_all(text.as_bytes())
-        .map_err(|e| format!("Couldn't send text to local TTS fallback: {e}"))?;
+        .map_err(|e| trf!("Couldn't send text to local TTS fallback: {e}", "Der Text kam nicht bei der Ersatzstimme an: {e}"))?;
     let output = child
         .wait_with_output()
-        .map_err(|e| format!("Local TTS fallback failed to run: {e}"))?;
+        .map_err(|e| trf!("Local TTS fallback failed to run: {e}", "Die lokale Ersatzstimme ist abgebrochen: {e}"))?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(format!("Local TTS fallback exited with an error: {}", stderr.trim()));
+        return Err(trf!("Local TTS fallback exited with an error: {}", "Die lokale Ersatzstimme endete mit einem Fehler: {}", stderr.trim()));
     }
     Ok(())
 }
@@ -150,8 +151,8 @@ fn run_piper(bin: &Path, model: &Path, text: &str, wav_path: &Path) -> Result<()
 /// no-persisted-audio claim in PRIVACY.md.
 #[tauri::command]
 pub async fn tts_speak(app: AppHandle, text: String) -> Result<Vec<u8>, String> {
-    let bin = find_binary(&app).ok_or_else(|| "Local TTS fallback isn't installed.".to_string())?;
-    let model = find_model(&app).ok_or_else(|| "Local TTS fallback voice model isn't installed.".to_string())?;
+    let bin = find_binary(&app).ok_or_else(|| tr("Local TTS fallback isn't installed.", "Die lokale Ersatzstimme ist nicht installiert.").to_string())?;
+    let model = find_model(&app).ok_or_else(|| tr("Local TTS fallback voice model isn't installed.", "Das Stimmmodell der Ersatzstimme ist nicht installiert.").to_string())?;
     let text = text.trim();
     if text.is_empty() {
         return Ok(Vec::new());
@@ -159,7 +160,7 @@ pub async fn tts_speak(app: AppHandle, text: String) -> Result<Vec<u8>, String> 
 
     let wav_path = temp_wav_path();
     let result = run_piper(&bin, &model, text, &wav_path).and_then(|()| {
-        fs::read(&wav_path).map_err(|e| format!("Couldn't read synthesized audio: {e}"))
+        fs::read(&wav_path).map_err(|e| trf!("Couldn't read synthesized audio: {e}", "Die erzeugte Sprachausgabe liess sich nicht lesen: {e}"))
     });
     let _ = fs::remove_file(&wav_path);
     result

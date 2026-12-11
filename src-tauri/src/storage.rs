@@ -4,6 +4,7 @@
 // own owner-only file next to them (inbox.rs), so it never travels with a
 // settings backup and never reaches the webview.
 
+use crate::lang::trf;
 use serde_json::Value;
 use std::fs;
 use std::io::Write;
@@ -14,8 +15,8 @@ pub fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app
         .path()
         .app_data_dir()
-        .map_err(|e| format!("No app data dir: {e}"))?;
-    fs::create_dir_all(&dir).map_err(|e| format!("Couldn't create data dir: {e}"))?;
+        .map_err(|e| trf!("No app data dir: {e}", "Kein App-Datenordner: {e}"))?;
+    fs::create_dir_all(&dir).map_err(|e| trf!("Couldn't create data dir: {e}", "Der Datenordner liess sich nicht anlegen: {e}"))?;
     Ok(dir)
 }
 
@@ -49,7 +50,7 @@ fn read_json_at(dir: &Path, name: &str) -> Result<Option<Value>, String> {
     let text = fs::read_to_string(&path).map_err(|e| format!("Couldn't read {name}: {e}"))?;
     serde_json::from_str(&text)
         .map(Some)
-        .map_err(|e| format!("{name} is corrupt: {e}"))
+        .map_err(|e| trf!("{name} is corrupt: {e}", "{name} ist beschädigt: {e}"))
 }
 
 fn write_json_at(dir: &Path, name: &str, value: &Value) -> Result<(), String> {
@@ -120,9 +121,9 @@ fn append_audit_log_at(dir: &Path, record: &Value) -> Result<(), String> {
         .create(true)
         .append(true)
         .open(&path)
-        .map_err(|e| format!("Couldn't open audit log: {e}"))?;
+        .map_err(|e| trf!("Couldn't open audit log: {e}", "Das Aktionsprotokoll liess sich nicht öffnen: {e}"))?;
     file.write_all(line.as_bytes())
-        .map_err(|e| format!("Couldn't write audit log: {e}"))
+        .map_err(|e| trf!("Couldn't write audit log: {e}", "Das Aktionsprotokoll liess sich nicht schreiben: {e}"))
 }
 
 /// Shifts `audit.log.(n-1)` -> `audit.log.n` (oldest dropped) then
@@ -138,11 +139,11 @@ fn rotate_audit_log_at(dir: &Path, path: &Path) -> Result<(), String> {
         let from = dir.join(format!("{AUDIT_LOG_FILE}.{n}"));
         if from.exists() {
             let to = dir.join(format!("{AUDIT_LOG_FILE}.{}", n + 1));
-            fs::rename(&from, &to).map_err(|e| format!("Couldn't rotate audit log: {e}"))?;
+            fs::rename(&from, &to).map_err(|e| trf!("Couldn't rotate audit log: {e}", "Das Aktionsprotokoll liess sich nicht wechseln: {e}"))?;
         }
     }
     fs::rename(path, dir.join(format!("{AUDIT_LOG_FILE}.1")))
-        .map_err(|e| format!("Couldn't rotate audit log: {e}"))
+        .map_err(|e| trf!("Couldn't rotate audit log: {e}", "Das Aktionsprotokoll liess sich nicht wechseln: {e}"))
 }
 
 fn clear_audit_log_at(dir: &Path) -> Result<(), String> {

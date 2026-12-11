@@ -2,6 +2,17 @@
 
 What changed in each version of JarvOS, newest first. Each download on the public download page carries its entry.
 
+## 1.16.0 (2026-12-10)
+
+### New
+
+- jarvos.app speaks German too. It follows your browser's language, and you can switch at the bottom of the page. Legal texts stay in English.
+- On a Mac set to German, the microphone question explains itself in German.
+
+### Changed
+
+- With JarvOS in German, error messages and notifications are now German as well, as are the document titles and the kind of each skill. Before, many of them still appeared in English.
+
 ## 1.15.0 (2026-12-03)
 
 ### New

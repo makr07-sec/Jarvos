@@ -10,7 +10,7 @@ import "@fontsource/space-grotesk/600.css";
 import "./index.css";
 
 const root = document.getElementById("root");
-if (!root) throw new Error("Root element #root not found");
+if (!root) throw new Error("Root element #root not found"); // i18n-ignore: developer error
 
 createRoot(root).render(
   <StrictMode>

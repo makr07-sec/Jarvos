@@ -1,0 +1,2 @@
+/* The reason macOS shows when JarvOS first asks for the microphone (Info.plist). */
+"NSMicrophoneUsageDescription" = "JarvOS hört auf diesem Gerät auf sein Weckwort. Der Ton wird lokal verarbeitet und verlässt deinen Mac nie.";

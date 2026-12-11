@@ -84,7 +84,7 @@ export function startWakeWordListener(
     });
 
   void invokeCmd("wakeword_start", { phrase }).catch((e: unknown) => {
-    console.error("wake word engine:", e);
+    console.error("wake word engine:", e); // i18n-ignore: developer console
   });
 
   return {

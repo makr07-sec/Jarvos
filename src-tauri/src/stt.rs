@@ -15,6 +15,7 @@
 // resources/whisper/, and tauri.conf.json's `resources` map carries them into
 // `resource_dir()/whisper/`. Nothing is downloaded at runtime. See docs/STT.md.
 
+use crate::lang::{tr, trf};
 use serde::Serialize;
 use serde_json::Value;
 use std::env;
@@ -154,13 +155,13 @@ fn status(app: &AppHandle) -> SttStatus {
     }
     let detail = match (bin.is_some(), model.is_some()) {
         (false, _) if !cpu_runs_bundled_cli() => {
-            "This processor lacks AVX2, which the bundled speech recognizer needs — type your commands, or see docs/STT.md."
+            tr("This processor lacks AVX2, which the bundled speech recognizer needs — type your commands, or see docs/STT.md.", "Diesem Prozessor fehlt AVX2, das die mitgelieferte Spracherkennung braucht – tippe deine Befehle oder lies docs/STT.md.")
         }
         // Every installer bundles both, so this means a damaged install (or a
         // preview whose engine build failed on the release runner).
-        (false, false) => "No local speech recognizer installed — reinstall JarvOS, or see docs/STT.md.",
-        (false, true) => "Local speech recognizer binary missing — reinstall JarvOS, or see docs/STT.md.",
-        (true, false) => "Local speech recognizer model missing — reinstall JarvOS, or see docs/STT.md.",
+        (false, false) => tr("No local speech recognizer installed — reinstall JarvOS, or see docs/STT.md.", "Keine lokale Spracherkennung installiert – installiere JarvOS neu oder lies docs/STT.md."),
+        (false, true) => tr("Local speech recognizer binary missing — reinstall JarvOS, or see docs/STT.md.", "Das Programm der Spracherkennung fehlt – installiere JarvOS neu oder lies docs/STT.md."),
+        (true, false) => tr("Local speech recognizer model missing — reinstall JarvOS, or see docs/STT.md.", "Das Modell der Spracherkennung fehlt – installiere JarvOS neu oder lies docs/STT.md."),
         (true, true) => unreachable!(),
     };
     SttStatus {
@@ -193,7 +194,7 @@ fn write_wav_pcm16_mono(path: &Path, pcm: &[u8], sample_rate: u32) -> Result<(),
     buf.extend_from_slice(b"data");
     buf.extend_from_slice(&data_len.to_le_bytes());
     buf.extend_from_slice(pcm);
-    fs::write(path, buf).map_err(|e| format!("Couldn't write temp audio: {e}"))
+    fs::write(path, buf).map_err(|e| trf!("Couldn't write temp audio: {e}", "Die Tondatei liess sich nicht zwischenspeichern: {e}"))
 }
 
 /// whisper-cli's `-nt`/`--no-timestamps` output is plain transcript text,
@@ -267,11 +268,11 @@ fn run_whisper_cli(bin: &Path, model: &Path, wav_path: &Path, lang_arg: &str) ->
     let output = cmd.output();
     let json = fs::read_to_string(&json_path).ok();
     let _ = fs::remove_file(&json_path);
-    let output = output.map_err(|e| format!("Local speech recognizer failed to start: {e}"))?;
+    let output = output.map_err(|e| trf!("Local speech recognizer failed to start: {e}", "Die lokale Spracherkennung liess sich nicht starten: {e}"))?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(format!(
-            "Local speech recognizer exited with an error: {}",
+        return Err(trf!(
+            "Local speech recognizer exited with an error: {}", "Die lokale Spracherkennung endete mit einem Fehler: {}",
             stderr.trim()
         ));
     }
@@ -322,12 +323,12 @@ fn needs_fallback(first: &Transcript) -> bool {
 /// transcription (spec §11: no persisted transcript/history).
 #[tauri::command]
 pub async fn stt_transcribe(app: AppHandle, pcm: Vec<u8>, sample_rate: u32, lang: String) -> Result<Transcript, String> {
-    let bin = find_binary(&app).ok_or_else(|| "Local speech recognizer isn't installed.".to_string())?;
+    let bin = find_binary(&app).ok_or_else(|| tr("Local speech recognizer isn't installed.", "Die lokale Spracherkennung ist nicht installiert.").to_string())?;
     // Without the multilingual model (an older install) everything is English.
     let (model, lang) = match find_model(&app, &lang) {
         Some(m) => (m, lang),
         None => (
-            find_model(&app, "en").ok_or_else(|| "Local speech recognizer model isn't installed.".to_string())?,
+            find_model(&app, "en").ok_or_else(|| tr("Local speech recognizer model isn't installed.", "Das Modell der Spracherkennung ist nicht installiert.").to_string())?,
             "en".to_string(),
         ),
     };

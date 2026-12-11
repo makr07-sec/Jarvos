@@ -4,7 +4,7 @@
 
 import type { ActionType, ClaudeVia, Config, ConnectorCall, DispatchResult, NotesFound, Skill } from "../types";
 import { DEFAULT_CONFIG } from "../types";
-import { english, type Tr } from "../i18n/ui";
+import { english, type Tr, tr } from "../i18n/ui";
 import type { Update } from "@tauri-apps/plugin-updater";
 
 export const OLLAMA_BASE_URL: string =
@@ -41,7 +41,7 @@ export const READY_MADE_SKILLS: Skill[] = [
   {
     id: "web-search",
     name: "Web search",
-    description: "Search the web for something",
+    description: "Search the web for something", // i18n-ignore: skill data
     aliases: ["search", "look up"],
     action_type: "open_url",
     target: "https://duckduckgo.com/?q={query}",
@@ -53,7 +53,7 @@ export const READY_MADE_SKILLS: Skill[] = [
   {
     id: "map",
     name: "Map",
-    description: "Show a place, address or city on a map",
+    description: "Show a place, address or city on a map", // i18n-ignore: skill data
     aliases: ["maps", "show on map"],
     action_type: "open_url",
     target: "https://www.google.com/maps/search/?api=1&query={place}",
@@ -65,7 +65,7 @@ export const READY_MADE_SKILLS: Skill[] = [
   {
     id: "youtube",
     name: "YouTube",
-    description: "Search YouTube for videos",
+    description: "Search YouTube for videos", // i18n-ignore: skill data
     aliases: ["videos"],
     action_type: "open_url",
     target: "https://www.youtube.com/results?search_query={query}",
@@ -77,7 +77,7 @@ export const READY_MADE_SKILLS: Skill[] = [
   {
     id: "search-clipboard",
     name: "Search clipboard",
-    description: "Search the web for the text that is on the clipboard",
+    description: "Search the web for the text that is on the clipboard", // i18n-ignore: skill data
     aliases: ["look up clipboard"],
     action_type: "open_url",
     target: "https://duckduckgo.com/?q={clipboard}",
@@ -93,7 +93,7 @@ export const DEFAULT_SKILLS: Skill[] = [
   {
     id: "notepad",
     name: "Notepad",
-    description: "Open Notepad for quick text notes",
+    description: "Open Notepad for quick text notes", // i18n-ignore: skill data
     aliases: ["notes", "text editor"],
     action_type: "launch_app",
     target: "notepad",
@@ -105,7 +105,7 @@ export const DEFAULT_SKILLS: Skill[] = [
   {
     id: "calculator",
     name: "Calculator",
-    description: "Open the Windows calculator",
+    description: "Open the Windows calculator", // i18n-ignore: skill data
     aliases: ["calc"],
     action_type: "launch_app",
     target: "calc",
@@ -117,7 +117,7 @@ export const DEFAULT_SKILLS: Skill[] = [
   {
     id: "file-explorer",
     name: "File Explorer",
-    description: "Open the file explorer to browse files and folders",
+    description: "Open the file explorer to browse files and folders", // i18n-ignore: skill data
     aliases: ["explorer", "files", "my files"],
     action_type: "launch_app",
     target: "explorer",
@@ -214,11 +214,14 @@ export async function dispatchAction(
   // Browser preview: open_url is genuinely possible; OS actions are not.
   if (actionType === "open_url") {
     const w = window.open(target, "_blank", "noopener");
-    return w ? { ok: true } : { ok: false, error: "The browser blocked the popup." };
+    return w ? { ok: true } : { ok: false, error: tr("The browser blocked the popup.", "Der Browser hat das Fenster blockiert.") };
   }
   return {
     ok: false,
-    error: "This action needs the JarvOS desktop app — the web preview can only open URLs.",
+    error: tr(
+      "This action needs the JarvOS desktop app — the web preview can only open URLs.",
+      "Dafür braucht es die JarvOS-Desktop-App – die Web-Vorschau kann nur Adressen öffnen.",
+    ),
   };
 }
 
@@ -237,7 +240,7 @@ export async function ollamaChat(body: unknown): Promise<unknown> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error(`Ollama responded ${res.status}`);
+  if (!res.ok) throw new Error(tr(`Ollama responded ${res.status}`, `Ollama hat mit ${res.status} geantwortet`));
   return res.json() as Promise<unknown>;
 }
 
@@ -251,7 +254,7 @@ export async function ollamaListModels(): Promise<string[]> {
     data = JSON.parse(raw);
   } else {
     const res = await fetch(`${OLLAMA_BASE_URL}/api/tags`);
-    if (!res.ok) throw new Error(`Ollama responded ${res.status}`);
+    if (!res.ok) throw new Error(tr(`Ollama responded ${res.status}`, `Ollama hat mit ${res.status} geantwortet`));
     data = await res.json();
   }
   const models = (data as { models?: { name?: string }[] }).models ?? [];
@@ -263,7 +266,7 @@ export const OLLAMA_DOWNLOAD_URL = "https://ollama.com/download";
 
 /** The model the first-run guide offers to download: small enough for most
  *  computers, good enough for commands in English and German. */
-export const RECOMMENDED_MODEL = { name: "llama3.2", label: "Llama 3.2", size: "about 2 GB", sizeDe: "etwa 2 GB" } as const;
+export const RECOMMENDED_MODEL = { name: "llama3.2", label: "Llama 3.2", /* i18n-ignore: model name */ size: "about 2 GB", sizeDe: "etwa 2 GB" } as const;
 
 export interface PullProgress {
   status: string;
@@ -274,7 +277,7 @@ export interface PullProgress {
 /** Downloads `model` into the local Ollama (src-tauri/src/pull.rs); `onProgress`
  *  gets Ollama's status lines while it runs. Resolves when the model is ready. */
 export async function ollamaPull(model: string, onProgress: (p: PullProgress) => void): Promise<void> {
-  if (!isTauri()) throw new Error(`Run "ollama pull ${model}" in a terminal, then check again.`);
+  if (!isTauri()) throw new Error(tr(`Run "ollama pull ${model}" in a terminal, then check again.`, `Führe „ollama pull ${model}“ in einem Terminal aus und prüfe dann nochmals.`));
   const { listen } = await import("@tauri-apps/api/event");
   const unlisten = await listen<PullProgress>("jarvos://ollama-pull", (e) => onProgress(e.payload));
   try {
@@ -302,24 +305,8 @@ export function pullProgressText(label: string, p: PullProgress | null, tr: Tr =
   return tr(`Downloading ${label}…`, `${label} wird geladen…`);
 }
 
-/** The download's errors come from src-tauri/src/pull.rs in English; the
- *  usual ones read in German when Settings is German. */
-export function pullErrorText(message: string, tr: Tr = english): string {
-  const known: [string, string][] = [
-    ["Ollama couldn't download the model: ", "Ollama konnte das Modell nicht laden: "],
-    ["The download stopped: ", "Der Download ist abgebrochen: "],
-    ["Ollama unreachable: ", "Ollama ist nicht erreichbar: "],
-  ];
-  for (const [en, de] of known) {
-    if (message.startsWith(en)) return tr(message, de + message.slice(en.length));
-  }
-  if (message === "The download ended before it finished. Try again.") {
-    return tr(message, "Der Download hat vor dem Ende aufgehört. Versuch es noch einmal.");
-  }
-  return message;
-}
-
-/** The tray menu's texts follow the language of JarvOS's windows (i18n/ui.ts). */
+/** The tray menu and the shell's own messages follow the language of JarvOS's
+ *  windows (i18n/ui.ts). */
 export async function setTrayLanguage(lang: "en" | "de"): Promise<void> {
   if (!isTauri()) return;
   await invoke("set_tray_language", { lang });
@@ -362,14 +349,15 @@ export async function applyRewriteHotkey(hotkey: string): Promise<void> {
 // file and answers only "is one set". It is not part of Config, so it never
 // lands in settings backups or in this window's state.
 
-const NOT_DESKTOP = "Saving to SignalForge needs the JarvOS desktop app.";
+const notDesktop = () =>
+  tr("Saving to SignalForge needs the JarvOS desktop app.", "Zum Speichern in SignalForge braucht es die JarvOS-Desktop-App.");
 
 export async function inboxHasKey(): Promise<boolean> {
   return isTauri() ? invoke<boolean>("inbox_status") : false;
 }
 
 export async function inboxSetKey(key: string): Promise<void> {
-  if (!isTauri()) throw new Error(NOT_DESKTOP);
+  if (!isTauri()) throw new Error(notDesktop());
   await invoke("inbox_set_key", { key });
 }
 
@@ -382,7 +370,7 @@ export async function inboxClearKey(): Promise<void> {
 // Same write-only key as the inbox: Rust keeps the Anthropic key in its own
 // owner-only file and only answers whether one is set.
 
-const CLAUDE_NOT_DESKTOP = "Claude needs the JarvOS desktop app.";
+const claudeNotDesktop = () => tr("Claude needs the JarvOS desktop app.", "Für Claude braucht es die JarvOS-Desktop-App.");
 
 export interface ClaudeStatus {
   key_set: boolean;
@@ -408,7 +396,7 @@ export async function claudeStatus(): Promise<ClaudeStatus> {
 }
 
 export async function claudeSetKey(key: string): Promise<void> {
-  if (!isTauri()) throw new Error(CLAUDE_NOT_DESKTOP);
+  if (!isTauri()) throw new Error(claudeNotDesktop());
   await invoke("claude_set_key", { key });
 }
 
@@ -417,7 +405,7 @@ export async function claudeClearKey(): Promise<void> {
 }
 
 export async function ownerUnlock(code: string): Promise<void> {
-  if (!isTauri()) throw new Error(CLAUDE_NOT_DESKTOP);
+  if (!isTauri()) throw new Error(claudeNotDesktop());
   await invoke("owner_unlock", { code });
 }
 
@@ -428,7 +416,7 @@ export async function ownerLock(): Promise<void> {
 /** One structured answer from Claude, as JSON text. Rejects with a sentence
  *  the user can act on (no key, key rejected, offline, ...). */
 export async function claudeIntent(request: ClaudeIntentRequest): Promise<string> {
-  if (!isTauri()) throw new Error(CLAUDE_NOT_DESKTOP);
+  if (!isTauri()) throw new Error(claudeNotDesktop());
   return invoke<string>("claude_intent", { request });
 }
 
@@ -454,7 +442,7 @@ export async function connectorStatus(): Promise<ConnectorStatus> {
 }
 
 export async function connectorSet(base: string, key: string): Promise<void> {
-  if (!isTauri()) throw new Error("The custom connection needs the JarvOS desktop app.");
+  if (!isTauri()) throw new Error(tr("The custom connection needs the JarvOS desktop app.", "Für die eigene Verbindung braucht es die JarvOS-Desktop-App."));
   await invoke("connector_set", { base, key });
 }
 
@@ -470,7 +458,7 @@ export async function connectorCall(request: {
   id?: string;
   decision?: ConnectorCall["decision"];
 }): Promise<ConnectorReply> {
-  if (!isTauri()) throw new Error("The custom connection needs the JarvOS desktop app.");
+  if (!isTauri()) throw new Error(tr("The custom connection needs the JarvOS desktop app.", "Für die eigene Verbindung braucht es die JarvOS-Desktop-App."));
   return invoke<ConnectorReply>("connector_call", { request });
 }
 
@@ -484,13 +472,13 @@ export async function readClipboardText(): Promise<string> {
 /** "What do my notes say about ...": the best matches in the user's
  *  SignalForge notes (at most three). Rejects with a sentence. */
 export async function searchNotes(query: string): Promise<NotesFound> {
-  if (!isTauri()) throw new Error("Searching your notes needs the JarvOS desktop app.");
+  if (!isTauri()) throw new Error(tr("Searching your notes needs the JarvOS desktop app.", "Zum Durchsuchen deiner Notizen braucht es die JarvOS-Desktop-App."));
   return invoke<NotesFound>("inbox_search", { query });
 }
 
 /** Saves `text` as a note in the user's SignalForge inbox. */
 export async function saveInboxNote(text: string): Promise<DispatchResult> {
-  if (!isTauri()) return { ok: false, error: NOT_DESKTOP };
+  if (!isTauri()) return { ok: false, error: notDesktop() };
   try {
     await invoke("inbox_add", { text });
     return { ok: true };
@@ -524,7 +512,7 @@ export async function autostartStatus(): Promise<boolean | null> {
 /** Switches starting at sign-in on or off; resolves to the state Windows now
  *  reports. */
 export async function setAutostart(enabled: boolean): Promise<boolean> {
-  if (!isTauri()) throw new Error("Starting at sign-in needs the JarvOS desktop app on Windows.");
+  if (!isTauri()) throw new Error(tr("Starting at sign-in needs the JarvOS desktop app on Windows.", "Für den Start beim Anmelden braucht es die JarvOS-Desktop-App unter Windows."));
   return invoke<boolean>("autostart_set", { enabled });
 }
 
@@ -622,7 +610,7 @@ export async function checkForUpdate(): Promise<PendingUpdate | null> {
 
 /** Downloads + installs the update found by checkForUpdate(), then relaunches the app. */
 export async function installUpdate(): Promise<void> {
-  if (!pendingUpdateHandle) throw new Error("No update ready to install — check for updates first.");
+  if (!pendingUpdateHandle) throw new Error(tr("No update ready to install — check for updates first.", "Kein Update bereit – such zuerst nach Updates."));
   await pendingUpdateHandle.downloadAndInstall();
   const { relaunch } = await import("@tauri-apps/plugin-process");
   await relaunch();

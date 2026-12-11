@@ -51,7 +51,6 @@ import {
   setFileLogging,
   OLLAMA_DOWNLOAD_URL,
   ollamaPull,
-  pullErrorText,
   pullProgressText,
   type PullProgress,
   RECOMMENDED_MODEL,
@@ -70,7 +69,7 @@ import {
 } from "../audio/wakeword";
 import { sttEngine, sttEngineLabel, sttEngineReady } from "../audio/stt";
 import { version as APP_VERSION } from "../../package.json";
-import { translator, uiLang, type Tr } from "../i18n/ui";
+import { translator, uiLang, type Tr, english, setUiLang } from "../i18n/ui";
 import { voiceText } from "../i18n/voice";
 import type { DocId } from "../docs/docs";
 import { type Autonomy, emptyDraft, type SkillDraft, skillToDraft, toDraft, validateDraft } from "../skills/draft";
@@ -114,15 +113,21 @@ function buildDiagnostics(cfg: Config, wakeSupport: WakeWordPhraseStatus | null)
     `OS: ${osLabel()}`,
     `Runtime: ${isTauri() ? "Tauri desktop" : "browser preview"}`,
     `Model: ${cfg.model_id || "(none selected)"}`,
-    `STT engine: ${sttEngineLabel()}`,
-    `TTS engine: ${ttsEngineLabel()}`,
+    `STT engine: ${sttEngineLabel(english)}`,
+    `TTS engine: ${ttsEngineLabel(english)}`,
     wakeLine,
   ].join("\n");
 }
+function kindLabel(action: ActionType, tr: Tr): string {
+  if (action === "launch_app") return tr("launch app", "App starten");
+  if (action === "open_url") return tr("open url", "Adresse öffnen");
+  return tr("run script", "Skript ausführen");
+}
+
 function languages(tr: Tr) {
   return [
-    { id: "en", label: "English" },
-    { id: "de", label: "Deutsch" },
+    { id: "en", label: "English" }, // i18n-ignore: a language names itself
+    { id: "de", label: "Deutsch" }, // i18n-ignore
     { id: "auto", label: tr("English + Deutsch (detected for each command)", "English + Deutsch (für jeden Befehl erkannt)") },
     { id: "fr", label: tr("Français (speech only, replies in English)", "Français (nur Spracheingabe, Antworten auf Englisch)") },
     { id: "it", label: tr("Italiano (speech only, replies in English)", "Italiano (nur Spracheingabe, Antworten auf Englisch)") },
@@ -278,6 +283,7 @@ export default function Settings() {
   // This window's language follows Settings → Audio & Voice → Language (i18n/ui.ts).
   const lang = uiLang(cfg.language);
   const tr = translator(lang);
+  setUiLang(lang);
   const [skills, setSkills] = useState<Skill[]>([]);
   const [models, setModels] = useState<string[]>([]);
   const [modelError, setModelError] = useState("");
@@ -446,7 +452,7 @@ export default function Settings() {
       if (pulled && !latest.model_id) await persist({ ...latest, model_id: pulled });
       setPull({ busy: false, progress: null, error: "" });
     } catch (e) {
-      setPull({ busy: false, progress: null, error: pullErrorText(e instanceof Error ? e.message : String(e), tr) });
+      setPull({ busy: false, progress: null, error: e instanceof Error ? e.message : String(e) });
     }
   };
 
@@ -673,7 +679,7 @@ export default function Settings() {
   };
 
   const testVoice = () => {
-    speak(lang === "de" ? "Hallo – hier ist JarvOS." : "Hello — this is JarvOS.", cfg.tts_voice, voiceText(lang).locale);
+    speak(tr("Hello — this is JarvOS.", "Hallo – hier ist JarvOS."), cfg.tts_voice, voiceText(lang).locale);
   };
 
   const testWakeWord = () => {
@@ -1247,16 +1253,15 @@ export default function Settings() {
         )}
         {wakeWordAvailable() && wakeSupport?.supported && !wakeSupport.modelInstalled && (
           <div id="wake-word-uninstalled-note" className="settings-warn">
-            {lang === "de" ? (
-              <>
-                Das Modell für „{cfg.wake_word}“ ist noch nicht installiert – siehe <code>docs/WAKEWORD.md</code>.
-                Bis dahin geht das globale Tastenkürzel.
-              </>
-            ) : (
+            {tr(
               <>
                 The model for “{cfg.wake_word}” isn't installed yet — see <code>docs/WAKEWORD.md</code>.
                 The global hotkey works in the meantime.
-              </>
+              </>,
+              <>
+                Das Modell für „{cfg.wake_word}“ ist noch nicht installiert – siehe <code>docs/WAKEWORD.md</code>.
+                Bis dahin geht das globale Tastenkürzel.
+              </>,
             )}
           </div>
         )}
@@ -1384,6 +1389,7 @@ export default function Settings() {
             type="password"
             autoComplete="off"
             spellCheck={false}
+            // i18n-ignore: how the key starts
             placeholder={inboxKeySet ? tr("a key is saved", "ein Schlüssel ist gespeichert") : "sf_live_..."}
             value={inboxKeyInput}
             onChange={(e) => setInboxKeyInput(e.target.value)}
@@ -1620,6 +1626,7 @@ export default function Settings() {
 
       {/* -------- Claude (opt-in reasoning core) -------- */}
       <fieldset className="settings-section">
+        {/* i18n-ignore */}
         <legend>Claude</legend>
         <div className="settings-note">
           {tr(
@@ -1666,6 +1673,7 @@ export default function Settings() {
                 type="password"
                 autoComplete="off"
                 spellCheck={false}
+                // i18n-ignore: how the key starts
                 placeholder={claude.key_set ? tr("a key is saved", "ein Schlüssel ist gespeichert") : "sk-ant-..."}
                 value={claudeKeyInput}
                 onChange={(e) => setClaudeKeyInput(e.target.value)}
@@ -1797,24 +1805,24 @@ export default function Settings() {
           {auditLogStatus && <span className="settings-ok">{auditLogStatus}</span>}
         </div>
         <div id="audit-log-note" className="settings-note">
-          {lang === "de" ? (
-            <>
-              Standardmässig aus (JarvOS führt keinen Verlauf). Wenn an, wird jede ausgeführte Aktion
-              (Zeit, Skill, Aktionstyp, Ziel, Ergebnis) an ein lokales, rotierendes <code>audit.log</code>{" "}
-              im App-Datenordner angehängt – nie irgendwohin gesendet.
-            </>
-          ) : (
+          {tr(
             <>
               Off by default (spec §11 no-history promise). When on, every executed action
               (timestamp, skill, action type, target, outcome) is appended to a local, rotating{" "}
               <code>audit.log</code> in the app data folder — never sent anywhere.
-            </>
+            </>,
+            <>
+              Standardmässig aus (JarvOS führt keinen Verlauf). Wenn an, wird jede ausgeführte Aktion
+              (Zeit, Skill, Aktionstyp, Ziel, Ergebnis) an ein lokales, rotierendes <code>audit.log</code>{" "}
+              im App-Datenordner angehängt – nie irgendwohin gesendet.
+            </>,
           )}
         </div>
       </fieldset>
 
       {/* -------- Skills -------- */}
       <fieldset className="settings-section">
+        {/* i18n-ignore */}
         <legend>Skills</legend>
         <div className="settings-row">
           <span className="settings-note">
@@ -1831,7 +1839,7 @@ export default function Settings() {
           {skills.map((s) => (
             <div key={s.id} className={`settings-skill${s.enabled ? "" : " disabled"}`}>
               <span className="name">{s.name}</span>
-              <span className="kind">{s.action_type.replace("_", " ")}</span>
+              <span className="kind">{kindLabel(s.action_type, tr)}</span>
               <span className="target" title={s.target}>
                 {s.target}
               </span>
@@ -1981,6 +1989,7 @@ export default function Settings() {
         ) : (
           <div>
             <div className="settings-row">
+              {/* i18n-ignore */}
               <label htmlFor="sk-name">Name</label>
               <input
                 id="sk-name"
@@ -2030,7 +2039,7 @@ export default function Settings() {
                 id="sk-target"
                 type="text"
                 value={draft.target}
-                placeholder={
+                placeholder={ // i18n-ignore: the start of an address; the other two are translated
                   draft.action_type === "open_url"
                     ? "https://…"
                     : draft.action_type === "run_script"
@@ -2049,6 +2058,7 @@ export default function Settings() {
                 id="sk-params"
                 rows={2}
                 value={draft.parameters}
+                // i18n-ignore: the format the field takes
                 placeholder={"query,string,required"}
                 onChange={(e) => setDraft({ ...draft, parameters: e.target.value })}
                 aria-describedby="skill-draft-error"
@@ -2117,7 +2127,7 @@ export default function Settings() {
 
       {/* -------- Notifications -------- */}
       <fieldset className="settings-section">
-        <legend>{tr("Notifications", "Benachrichtigungen")}</legend>
+        <legend>{tr("Notifications", "Mitteilungen")}</legend>
         <div className="settings-row">
           <label htmlFor="os-notifications">{tr("Notify on background errors", "Bei Fehlern im Hintergrund benachrichtigen")}</label>
           <input
@@ -2131,7 +2141,7 @@ export default function Settings() {
         <div id="os-notifications-note" className="settings-note">
           {tr(
             "A tray notification fires only when an action or the local model fails while the orb overlay isn't visible — e.g. a wake-word command that couldn't run.",
-            "Eine Benachrichtigung kommt nur, wenn eine Aktion oder das lokale Modell scheitert, während der Orb nicht zu sehen ist – z. B. ein Befehl nach dem Weckwort, der nicht laufen konnte.",
+            "Eine Mitteilung kommt nur, wenn eine Aktion oder das lokale Modell scheitert, während der Orb nicht zu sehen ist – z. B. ein Befehl nach dem Weckwort, der nicht laufen konnte.",
           )}
         </div>
       </fieldset>
@@ -2163,6 +2173,7 @@ export default function Settings() {
 
       {/* -------- Backup -------- */}
       <fieldset className="settings-section">
+        {/* i18n-ignore */}
         <legend>Backup</legend>
         <div className="settings-note">
           {tr(
@@ -2252,7 +2263,7 @@ export default function Settings() {
             <li key={d.label} className="settings-diag-row">
               <span className={`settings-diag-dot ${d.ok ? "ok" : "bad"}`} aria-hidden="true" />
               <span className="settings-diag-label">{d.label}</span>
-              <span className={d.ok ? "settings-ok" : "settings-error"}>{d.ok ? "OK" : tr("Issue", "Problem")}</span>
+              <span className={d.ok ? "settings-ok" : "settings-error"}>{d.ok ? tr("OK", "In Ordnung") : tr("Issue", "Problem")}</span>
               {!d.ok && <span className="settings-diag-hint">{d.hint}</span>}
             </li>
           ))}
@@ -2268,6 +2279,7 @@ export default function Settings() {
       <fieldset className="settings-section">
         <legend>{tr("About", "Über JarvOS")}</legend>
         <div>
+          {/* i18n-ignore: name and version */}
           <button type="button" className="settings-version" onClick={tapVersion}>
             JarvOS v{APP_VERSION}
           </button>
@@ -2334,18 +2346,7 @@ export default function Settings() {
           )}
         </div>
         <div className="settings-note">
-          {lang === "de" ? (
-            <>
-              JarvOS steht unter der PolyForm Noncommercial License 1.0.0: kostenlos für private Nutzung,
-              Studium, Forschung, Hobbyprojekte und nicht kommerzielle Organisationen (z. B. gemeinnützige
-              Vereine, Schulen, Behörden). Für die Nutzung in einem Unternehmen oder für bezahlte
-              Kundenarbeit braucht es eine kommerzielle Lizenz: contact@helveticlabs.org. Lizenzen von Drittanbietern (npm- und Rust-Komponenten und die
-              Sprachmodelle im Installer) stehen unten unter <strong>Lizenzen von Drittanbietern</strong>; die
-              Weckwort-Modelle sind nur für nicht kommerzielle Nutzung. Das lokale Modell, das du oben wählst, lädt
-              Ollama, und es hat eine eigene Lizenz seines Herausgebers, die dort nicht steht: Lies sie vor der
-              Nutzung, z. B. mit <code>ollama show {cfg.model_id || "<model>"} --license</code>.
-            </>
-          ) : (
+          {tr(
             <>
               JarvOS is licensed under the PolyForm Noncommercial License 1.0.0: free for personal use,
               study, research, hobby projects and noncommercial organizations. Using it for a business
@@ -2355,7 +2356,17 @@ export default function Settings() {
               pulled by Ollama and carries its own license from its publisher, not listed there: review
               it before use, e.g.{" "}
               <code>ollama show {cfg.model_id || "<model>"} --license</code>.
-            </>
+            </>,
+            <>
+              JarvOS steht unter der PolyForm Noncommercial License 1.0.0: kostenlos für private Nutzung,
+              Studium, Forschung, Hobbyprojekte und nicht kommerzielle Organisationen (z. B. gemeinnützige
+              Vereine, Schulen, Behörden). Für die Nutzung in einem Unternehmen oder für bezahlte
+              Kundenarbeit braucht es eine kommerzielle Lizenz: contact@helveticlabs.org. Lizenzen von Drittanbietern (npm- und Rust-Komponenten und die
+              Sprachmodelle im Installer) stehen unten unter <strong>Lizenzen von Drittanbietern</strong>; die
+              Weckwort-Modelle sind nur für nicht kommerzielle Nutzung. Das lokale Modell, das du oben wählst, lädt
+              Ollama, und es hat eine eigene Lizenz seines Herausgebers, die dort nicht steht: Lies sie vor der
+              Nutzung, z. B. mit <code>ollama show {cfg.model_id || "<model>"} --license</code>.
+            </>,
           )}
         </div>
         <div className="settings-row">
@@ -2373,6 +2384,7 @@ export default function Settings() {
           <button type="button" onClick={() => void copyDiagnostics()}>
             {tr("Copy diagnostics", "Diagnose kopieren")}
           </button>
+          {/* i18n-ignore: the legal document is English */}
           <button type="button" onClick={() => void openEula()} aria-describedby="eula-error">
             EULA
           </button>
@@ -2518,6 +2530,7 @@ export default function Settings() {
               type="url"
               autoComplete="off"
               spellCheck={false}
+              // i18n-ignore
               placeholder={connector.base ?? "https://…"}
               value={connectorDraft.base}
               onChange={(e) => setConnectorDraft({ ...connectorDraft, base: e.target.value })}

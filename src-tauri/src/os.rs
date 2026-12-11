@@ -2,6 +2,8 @@
 // adapters behind one interface: Windows, macOS and Linux implement it, and
 // any other target gets an adapter that reports the capability as unsupported.
 
+use crate::lang::{tr, trf};
+
 pub trait OsAdapter: Send + Sync {
     fn launch_app(&self, target: &str) -> Result<(), String>;
     fn open_url(&self, url: &str) -> Result<(), String>;
@@ -14,12 +16,12 @@ pub trait OsAdapter: Send + Sync {
 
 fn validate_url(url: &str) -> Result<(), String> {
     if !(url.starts_with("http://") || url.starts_with("https://")) {
-        return Err("Only http(s) URLs can be opened.".into());
+        return Err(tr("Only http(s) URLs can be opened.", "Es lassen sich nur http(s)-Adressen öffnen.").into());
     }
     // A real URL never holds these raw (the frontend percent-encodes spoken
     // words); passed on to a helper program they could split the argument.
     if url.chars().any(|c| c.is_whitespace() || c.is_control() || c == '"') {
-        return Err("That web address contains spaces, quotes or control characters.".into());
+        return Err(tr("That web address contains spaces, quotes or control characters.", "Diese Webadresse enthält Leerzeichen, Anführungszeichen oder Steuerzeichen.").into());
     }
     Ok(())
 }
@@ -93,26 +95,27 @@ fn has_shell_chaining(script: &str) -> bool {
 ///   confirmation UX here.
 pub fn run_script_guarded(script_policy: &str, script: &str) -> Result<(), String> {
     match script_policy {
-        "off" => Err("Scripts are disabled (script_policy = off).".into()),
+        "off" => Err(tr("Scripts are disabled (script_policy = off).", "Skripte sind ausgeschaltet (script_policy = off).").into()),
         "registered_only" => {
             if has_shell_chaining(script) {
-                Err("Rejected: script target contains shell-chaining \
+                Err(tr("Rejected: script target contains shell-chaining \
                      characters (;, &, |, `, $(...)). Only a single \
                      registered script name/path is allowed under \
-                     script_policy = registered_only."
+                     script_policy = registered_only.", "Abgelehnt: Das Skript enthält Zeichen, die Befehle verketten (;, &, |, `, $(...)). Bei script_policy = registered_only ist nur ein einzelner registrierter Skriptname oder Pfad erlaubt.")
                     .into())
             } else {
                 adapter().run_script(script)
             }
         }
         "prompt" => adapter().run_script(script),
-        other => Err(format!("Unknown script_policy \"{other}\".")),
+        other => Err(trf!("Unknown script_policy \"{other}\".", "Unbekannte script_policy „{other}“.")),
     }
 }
 
 #[cfg(target_os = "windows")]
 mod windows {
     use super::validate_url;
+    use crate::lang::{tr, trf};
     use std::os::windows::process::CommandExt;
     use std::path::Path;
     use std::process::Command;
@@ -136,7 +139,7 @@ mod windows {
         fn launch_app(&self, target: &str) -> Result<(), String> {
             let target = target.trim();
             if target.is_empty() {
-                return Err("Empty launch target.".into());
+                return Err(tr("Empty launch target.", "Das Startziel ist leer.").into());
             }
             super::check_launch_target(target, super::CMD_METACHARS)?;
             shell_start(target)
@@ -158,7 +161,7 @@ mod windows {
         fn run_script(&self, script: &str) -> Result<(), String> {
             let script = script.trim();
             if script.is_empty() {
-                return Err("Empty script.".into());
+                return Err(tr("Empty script.", "Das Skript ist leer.").into());
             }
             let mut cmd = Command::new("powershell");
             cmd.args(["-NoProfile", "-ExecutionPolicy", "Bypass"]);
@@ -169,7 +172,7 @@ mod windows {
             }
             cmd.creation_flags(CREATE_NO_WINDOW)
                 .spawn()
-                .map_err(|e| format!("Script failed to start: {e}"))?;
+                .map_err(|e| trf!("Script failed to start: {e}", "Das Skript liess sich nicht starten: {e}"))?;
             Ok(())
         }
 
@@ -187,6 +190,7 @@ mod windows {
 #[cfg(target_os = "macos")]
 mod macos {
     use super::validate_url;
+    use crate::lang::{tr, trf};
     use std::path::Path;
     use std::process::Command;
 
@@ -208,7 +212,7 @@ mod macos {
         fn launch_app(&self, target: &str) -> Result<(), String> {
             let target = target.trim();
             if target.is_empty() {
-                return Err("Empty launch target.".into());
+                return Err(tr("Empty launch target.", "Das Startziel ist leer.").into());
             }
             spawn_open(&["-a", target], target)
         }
@@ -221,7 +225,7 @@ mod macos {
         fn run_script(&self, script: &str) -> Result<(), String> {
             let script = script.trim();
             if script.is_empty() {
-                return Err("Empty script.".into());
+                return Err(tr("Empty script.", "Das Skript ist leer.").into());
             }
             let mut cmd = Command::new("sh");
             if script.to_lowercase().ends_with(".sh") {
@@ -230,7 +234,7 @@ mod macos {
                 cmd.args(["-c", script]);
             }
             cmd.spawn()
-                .map_err(|e| format!("Script failed to start: {e}"))?;
+                .map_err(|e| trf!("Script failed to start: {e}", "Das Skript liess sich nicht starten: {e}"))?;
             Ok(())
         }
 
@@ -247,6 +251,7 @@ mod macos {
 #[cfg(target_os = "linux")]
 mod linux {
     use super::validate_url;
+    use crate::lang::{tr, trf};
     use std::path::Path;
     use std::process::Command;
 
@@ -256,7 +261,7 @@ mod linux {
         fn launch_app(&self, target: &str) -> Result<(), String> {
             let target = target.trim();
             if target.is_empty() {
-                return Err("Empty launch target.".into());
+                return Err(tr("Empty launch target.", "Das Startziel ist leer.").into());
             }
             // Routed through a shell (mirrors `cmd /C start`) so PATH lookup
             // and any args embedded in `target` resolve the same way a
@@ -281,7 +286,7 @@ mod linux {
         fn run_script(&self, script: &str) -> Result<(), String> {
             let script = script.trim();
             if script.is_empty() {
-                return Err("Empty script.".into());
+                return Err(tr("Empty script.", "Das Skript ist leer.").into());
             }
             let mut cmd = Command::new("sh");
             if script.to_lowercase().ends_with(".sh") {
@@ -290,7 +295,7 @@ mod linux {
                 cmd.args(["-c", script]);
             }
             cmd.spawn()
-                .map_err(|e| format!("Script failed to start: {e}"))?;
+                .map_err(|e| trf!("Script failed to start: {e}", "Das Skript liess sich nicht starten: {e}"))?;
             Ok(())
         }
 
@@ -313,17 +318,17 @@ mod stub {
 
     impl super::OsAdapter for StubAdapter {
         fn launch_app(&self, _target: &str) -> Result<(), String> {
-            Err("Launching apps isn't implemented on this OS yet.".into())
+            Err(tr("Launching apps isn't implemented on this OS yet.", "Apps starten geht auf diesem Betriebssystem noch nicht.").into())
         }
         fn open_url(&self, url: &str) -> Result<(), String> {
             super::validate_url(url)?;
-            Err("Opening URLs isn't implemented on this OS yet.".into())
+            Err(tr("Opening URLs isn't implemented on this OS yet.", "Adressen öffnen geht auf diesem Betriebssystem noch nicht.").into())
         }
         fn run_script(&self, _script: &str) -> Result<(), String> {
-            Err("Running scripts isn't implemented on this OS yet.".into())
+            Err(tr("Running scripts isn't implemented on this OS yet.", "Skripte ausführen geht auf diesem Betriebssystem noch nicht.").into())
         }
         fn reveal_path(&self, _path: &std::path::Path) -> Result<(), String> {
-            Err("Revealing folders isn't implemented on this OS yet.".into())
+            Err(tr("Revealing folders isn't implemented on this OS yet.", "Ordner anzeigen geht auf diesem Betriebssystem noch nicht.").into())
         }
     }
 }

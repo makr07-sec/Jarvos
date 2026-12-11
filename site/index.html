@@ -4,7 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 
-    <title>JarvOS · local-first desktop voice assistant in one orb</title>
+    <title data-de-text="JarvOS · lokaler Sprachassistent für den Desktop in einem Orb">JarvOS · local-first desktop voice assistant in one orb</title>
+    <script src="/lang.js"></script>
     <meta
       name="description"
       content="A local-first desktop voice assistant in one orb. Runs on your machine by default, no telemetry. Windows, macOS, Linux."
@@ -836,6 +837,31 @@
       .foot-links a {
         color: var(--text-mid);
       }
+      .lang-pick {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        color: var(--text-mid);
+      }
+      .lang-pick[hidden] {
+        display: none;
+      }
+      .lang-pick select {
+        font-family: var(--font-mono);
+        font-size: 12.5px;
+        color: var(--text-hi);
+        background: var(--bg-1);
+        border: 1px solid var(--panel-brd);
+        border-radius: 8px;
+        padding: 4px 8px;
+      }
+
+      /* ---- English and German side by side (lang.js) ---- */
+      html:not([data-lang="de"]) [data-l="de"],
+      html[data-lang="de"] [data-l="en"] {
+        display: none !important;
+      }
 
       @media (prefers-reduced-motion: reduce) {
         .nebula,
@@ -885,11 +911,11 @@
           <span class="brand-name">JARVOS</span>
         </div>
         <nav class="top-links">
-          <a href="#states" class="hide-sm">The orb</a>
-          <a href="#local-first" class="hide-sm">Local-first</a>
+          <a href="#states" class="hide-sm"><span data-l="en">The orb</span><span data-l="de" lang="de-CH">Der Orb</span></a>
+          <a href="#local-first" class="hide-sm"><span data-l="en">Local-first</span><span data-l="de" lang="de-CH">Lokal zuerst</span></a>
           <a href="#download">Download</a>
-          <a href="https://github.com/makr07-sec/Jarvos" rel="noopener" class="hide-xs">Source</a>
-          <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle color theme">
+          <a href="https://github.com/makr07-sec/Jarvos" rel="noopener" class="hide-xs"><span data-l="en">Source</span><span data-l="de" lang="de-CH">Quellcode</span></a>
+          <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle color theme" data-de-aria-label="Hell oder Dunkel">
             <span id="theme-label">☾ Dark</span>
           </button>
         </nav>
@@ -905,21 +931,24 @@
           <div class="ring r2"></div>
           <div class="orb-core"></div>
         </div>
-        <div class="hero-caption" id="hero-caption">Resting.</div>
+        <div class="hero-caption" id="hero-caption"><span data-l="en">Resting.</span><span data-l="de" lang="de-CH">Ruht.</span></div>
 
-        <h1>The assistant is one&nbsp;orb.</h1>
+        <h1><span data-l="en">The assistant is one&nbsp;orb.</span><span data-l="de" lang="de-CH">Der Assistent ist ein&nbsp;Orb.</span></h1>
         <p class="lede">
-          JarvOS is a <strong>local-first desktop voice assistant</strong> whose entire interface is
+          <span data-l="en">JarvOS is a <strong>local-first desktop voice assistant</strong> whose entire interface is
           a single living orb. Summon it by wake word or hotkey, speak a request, and a
           <strong>local model</strong> interprets your intent and acts on your machine — while it
-          speaks back. Speech, reasoning, and dispatch <strong>never leave the computer.</strong>
+          speaks back. Speech, reasoning, and dispatch <strong>never leave the computer.</strong></span><span data-l="de" lang="de-CH">JarvOS ist ein <strong>lokaler Sprachassistent für den Desktop</strong>, dessen ganze Oberfläche ein
+          einziger lebendiger Orb ist. Ruf ihn per Weckwort oder Tastenkürzel, sag, was du brauchst, und ein
+          <strong>lokales Modell</strong> versteht, was du willst, handelt auf deinem Computer und antwortet
+          dir dabei. Sprache, Denken und Ausführen <strong>verlassen den Computer nie.</strong></span>
         </p>
         <div class="cta-row">
           <a class="btn btn-primary" id="hero-download" href="#download">
             <span id="hero-download-label">Download</span>
           </a>
-          <a class="btn btn-ghost" href="#local-first">Why local-first ↓</a>
-          <a class="ms-badge" href="https://apps.microsoft.com/detail/9NZF23LG77QC" rel="noopener"><img src="/ms-store-badge.svg" alt="Download JarvOS from the Microsoft Store" width="161" height="44" /></a>
+          <a class="btn btn-ghost" href="#local-first"><span data-l="en">Why local-first ↓</span><span data-l="de" lang="de-CH">Warum lokal zuerst ↓</span></a>
+          <a class="ms-badge" href="https://apps.microsoft.com/detail/9NZF23LG77QC" rel="noopener"><img src="/ms-store-badge.svg" alt="Download JarvOS from the Microsoft Store" data-de-alt="JarvOS aus dem Microsoft Store herunterladen" width="161" height="44" /></a>
         </div>
       </div>
     </section>
@@ -929,12 +958,14 @@
       <div class="wrap">
         <div class="section-head">
           <span class="num">01</span>
-          <h2>One orb. Nine states.</h2>
+          <h2><span data-l="en">One orb. Nine states.</span><span data-l="de" lang="de-CH">Ein Orb. Neun Zustände.</span></h2>
         </div>
         <p class="promise-lede">
-          There is no chat log and nothing to scroll. The orb communicates one thing at any moment —
+          <span data-l="en">There is no chat log and nothing to scroll. The orb communicates one thing at any moment —
           <em>what am I doing right now?</em> — through color, motion, and a single caption. Every hue
-          means exactly one thing.
+          means exactly one thing.</span><span data-l="de" lang="de-CH">Es gibt keinen Chatverlauf und nichts zum Scrollen. Der Orb zeigt immer nur eines –
+          <em>was mache ich gerade?</em> – mit Farbe, Bewegung und einer einzigen Zeile Text. Jeder Farbton
+          bedeutet genau eines.</span>
         </p>
         <div class="states" id="states-grid"></div>
       </div>
@@ -947,41 +978,50 @@
       <div class="wrap">
         <div class="section-head">
           <span class="num">02</span>
-          <h2>Local-first, by design.</h2>
+          <h2><span data-l="en">Local-first, by design.</span><span data-l="de" lang="de-CH">Von Grund auf lokal.</span></h2>
         </div>
         <p class="promise-lede">
-          The core loop — speech-to-text, reasoning, action dispatch, and text-to-speech — runs
+          <span data-l="en">The core loop — speech-to-text, reasoning, action dispatch, and text-to-speech — runs
           on-device against a local model (<em>Ollama</em>). Nothing is uploaded, logged, or
-          remembered, unless you switch on one of the optional connections below.
+          remembered, unless you switch on one of the optional connections below.</span><span data-l="de" lang="de-CH">Der Kern – Spracherkennung, Denken, Ausführen und Vorlesen – läuft auf deinem Gerät mit einem
+          lokalen Modell (<em>Ollama</em>). Nichts wird hochgeladen, protokolliert oder gemerkt, ausser du
+          schaltest eine der freiwilligen Verbindungen unten ein.</span>
         </p>
         <div class="promises">
           <div class="promise">
             <div class="icon">🔒</div>
-            <h3>Local by design</h3>
+            <h3><span data-l="en">Local by design</span><span data-l="de" lang="de-CH">Lokal gebaut</span></h3>
             <p>
-              The voice loop speaks only to your own local model on <code>localhost</code>. Two things
+              <span data-l="en">The voice loop speaks only to your own local model on <code>localhost</code>. Two things
               do reach the internet: JarvOS checks for updates when it starts, which reveals your IP
               address to GitHub and nothing else, and with your own SignalForge API key,
               &quot;remember that ...&quot; sends that sentence to your inbox. Claude is optional too:
               switched on with your own Anthropic API key, it takes the requests the local model
               can't handle and answers questions, and what you said goes to Anthropic. It never
-              runs anything itself.
+              runs anything itself.</span><span data-l="de" lang="de-CH">Die Sprachschleife spricht nur mit deinem eigenen lokalen Modell auf <code>localhost</code>. Zwei Dinge
+              gehen ins Internet: JarvOS sucht beim Start nach Updates, was GitHub deine IP-Adresse verrät und
+              sonst nichts, und mit deinem eigenen SignalForge-API-Schlüssel schickt „merk dir, dass …“ diesen
+              Satz in deine Inbox. Auch Claude ist freiwillig: Mit deinem eigenen Anthropic-API-Schlüssel
+              eingeschaltet, übernimmt es die Anfragen, die das lokale Modell nicht schafft, und beantwortet
+              Fragen; was du gesagt hast, geht dann an Anthropic. Selbst ausführen tut es nie etwas.</span>
             </p>
           </div>
           <div class="promise">
             <div class="icon">👁️</div>
-            <h3>No telemetry</h3>
+            <h3><span data-l="en">No telemetry</span><span data-l="de" lang="de-CH">Keine Telemetrie</span></h3>
             <p>
-              No analytics, no usage pings, no account. Physical access to your computer is the only
-              authentication boundary.
+              <span data-l="en">No analytics, no usage pings, no account. Physical access to your computer is the only
+              authentication boundary.</span><span data-l="de" lang="de-CH">Keine Analyse, keine Nutzungsmeldungen, kein Konto. Die einzige Schranke ist der Zugang zu deinem
+              Computer.</span>
             </p>
           </div>
           <div class="promise">
             <div class="icon">🗑️</div>
-            <h3>No history</h3>
+            <h3><span data-l="en">No history</span><span data-l="de" lang="de-CH">Kein Verlauf</span></h3>
             <p>
-              Nothing is persisted by default. The only transcript ever shown is the transient command
-              echo — it clears when the orb rests.
+              <span data-l="en">Nothing is persisted by default. The only transcript ever shown is the transient command
+              echo — it clears when the orb rests.</span><span data-l="de" lang="de-CH">Standardmässig wird nichts gespeichert. Mitgeschrieben erscheint nur kurz dein Befehl – er
+              verschwindet, wenn der Orb ruht.</span>
             </p>
           </div>
         </div>
@@ -998,7 +1038,7 @@
           <h2>Download</h2>
         </div>
         <div class="dl-meta" id="dl-meta">
-          <span class="badge" id="dl-version">checking latest release…</span>
+          <span class="badge" id="dl-version"><span data-l="en">checking latest release…</span><span data-l="de" lang="de-CH">neueste Version wird gesucht…</span></span>
           <span id="dl-published"></span>
         </div>
         <div class="dl-grid" id="dl-grid">
@@ -1010,8 +1050,8 @@
             </div>
             <a class="dl-primary" href="https://github.com/makr07-sec/jarvos-downloads/releases/latest" rel="noopener">Releases →</a>
             <div class="dl-alts"></div>
-            <a class="ms-badge dl-store" href="https://apps.microsoft.com/detail/9NZF23LG77QC" rel="noopener"><img src="/ms-store-badge.svg" alt="Download JarvOS from the Microsoft Store" width="161" height="44" /></a>
-            <div class="dl-note">Windows 10/11, 64-bit. The Microsoft Store version is signed by Microsoft, installs without a warning and gets its updates through the Store. The direct download (the Download button) is not code-signed: if SmartScreen says "Windows protected your PC", click More info, then Run anyway.</div>
+            <a class="ms-badge dl-store" href="https://apps.microsoft.com/detail/9NZF23LG77QC" rel="noopener"><img src="/ms-store-badge.svg" alt="Download JarvOS from the Microsoft Store" data-de-alt="JarvOS aus dem Microsoft Store herunterladen" width="161" height="44" /></a>
+            <div class="dl-note"><span data-l="en">Windows 10/11, 64-bit. The Microsoft Store version is signed by Microsoft, installs without a warning and gets its updates through the Store. The direct download (the Download button) is not code-signed: if SmartScreen says "Windows protected your PC", click More info, then Run anyway.</span><span data-l="de" lang="de-CH">Windows 10/11, 64 Bit. Die Version aus dem Microsoft Store ist von Microsoft signiert, lässt sich ohne Warnung installieren und bekommt ihre Updates über den Store. Der direkte Download (der Download-Knopf) ist nicht signiert: Meldet SmartScreen „Der Computer wurde durch Windows geschützt“, klick auf „Weitere Informationen“ und dann auf „Trotzdem ausführen“.</span></div>
           </div>
           <div class="dl-card" data-os="macos">
             <div class="dl-card-head">
@@ -1020,7 +1060,7 @@
             </div>
             <a class="dl-primary" href="https://github.com/makr07-sec/jarvos-downloads/releases/latest" rel="noopener">Releases →</a>
             <div class="dl-alts"></div>
-            <div class="dl-note">Macs with Apple silicon (M1 or newer). Preview build.</div>
+            <div class="dl-note"><span data-l="en">Macs with Apple silicon (M1 or newer). Preview build.</span><span data-l="de" lang="de-CH">Macs mit Apple Silicon (M1 oder neuer). Vorschau-Version.</span></div>
           </div>
           <div class="dl-card" data-os="linux">
             <div class="dl-card-head">
@@ -1029,29 +1069,40 @@
             </div>
             <a class="dl-primary" href="https://github.com/makr07-sec/jarvos-downloads/releases/latest" rel="noopener">Releases →</a>
             <div class="dl-alts"></div>
-            <div class="dl-note">AppImage runs anywhere; .deb for Debian/Ubuntu, .rpm for Fedora/openSUSE. Preview build.</div>
+            <div class="dl-note"><span data-l="en">AppImage runs anywhere; .deb for Debian/Ubuntu, .rpm for Fedora/openSUSE. Preview build.</span><span data-l="de" lang="de-CH">AppImage läuft überall; .deb für Debian/Ubuntu, .rpm für Fedora/openSUSE. Vorschau-Version.</span></div>
           </div>
         </div>
         <p class="dl-hint">
-          JarvOS needs <a href="https://ollama.com" rel="noopener">Ollama</a>, which runs the language
+          <span data-l="en">JarvOS needs <a href="https://ollama.com" rel="noopener">Ollama</a>, which runs the language
           model on your computer; the first start helps you install it and download a model. All builds are produced in the open by GitHub Actions —
-          <a href="https://github.com/makr07-sec/jarvos-downloads/releases" rel="noopener">verify every asset on the Releases page</a>. The source is available: <a href="https://github.com/makr07-sec/Jarvos" rel="noopener">source code on GitHub</a>, <a href="/license">PolyForm Noncommercial 1.0.0</a>, <a href="/license#commercial-license">commercial license</a> for business use.
+          <a href="https://github.com/makr07-sec/jarvos-downloads/releases" rel="noopener">verify every asset on the Releases page</a>. The source is available: <a href="https://github.com/makr07-sec/Jarvos" rel="noopener">source code on GitHub</a>, <a href="/license">PolyForm Noncommercial 1.0.0</a>, <a href="/license#commercial-license">commercial license</a> for business use.</span><span data-l="de" lang="de-CH">JarvOS braucht <a href="https://ollama.com" rel="noopener">Ollama</a>, das das Sprachmodell auf deinem
+          Computer ausführt; beim ersten Start hilft JarvOS beim Installieren und beim Laden eines Modells. Alle
+          Builds entstehen öffentlich mit GitHub Actions –
+          <a href="https://github.com/makr07-sec/jarvos-downloads/releases" rel="noopener">prüf jede Datei auf der Releases-Seite</a>. Der Quellcode ist einsehbar: <a href="https://github.com/makr07-sec/Jarvos" rel="noopener">Quellcode auf GitHub</a>, <a href="/license">PolyForm Noncommercial 1.0.0</a>, <a href="/license#commercial-license">kommerzielle Lizenz</a> für den geschäftlichen Einsatz.</span>
         </p>
       </div>
     </section>
 
     <footer>
       <div class="wrap foot-inner">
-        <span class="note">JarvOS · one orb, nine states, zero clutter · runs on your machine · no trackers · source available · free for personal use; for business use, a commercial license: <a href="mailto:contact@helveticlabs.org">contact@helveticlabs.org</a></span>
+        <span class="note"><span data-l="en">JarvOS · one orb, nine states, zero clutter · runs on your machine · no trackers · source available · free for personal use; for business use, a commercial license: <a href="mailto:contact@helveticlabs.org">contact@helveticlabs.org</a></span><span data-l="de" lang="de-CH">JarvOS · ein Orb, neun Zustände, null Ballast · läuft auf deinem Computer · keine Tracker · Quellcode einsehbar · privat gratis; für den geschäftlichen Einsatz eine kommerzielle Lizenz: <a href="mailto:contact@helveticlabs.org">contact@helveticlabs.org</a></span></span>
         <nav class="foot-links">
-          <a href="https://github.com/makr07-sec/Jarvos" rel="noopener">Source code (GitHub)</a>
+          <a href="https://github.com/makr07-sec/Jarvos" rel="noopener"><span data-l="en">Source code (GitHub)</span><span data-l="de" lang="de-CH">Quellcode (GitHub)</span></a>
           <a href="https://github.com/makr07-sec/jarvos-downloads/releases" rel="noopener">Releases</a>
-          <a href="/privacy">Privacy</a>
-          <a href="/imprint">Imprint</a>
+          <a href="/privacy"><span data-l="en">Privacy</span><span data-l="de" lang="de-CH">Datenschutz</span></a>
+          <a href="/imprint"><span data-l="en">Imprint</span><span data-l="de" lang="de-CH">Impressum</span></a>
           <a href="/eula">EULA</a>
-          <a href="/license">License (PolyForm Noncommercial)</a>
-          <a href="/license#commercial-license">Commercial license</a>
-          <a href="/notices">Third-party licenses</a>
+          <a href="/license"><span data-l="en">License (PolyForm Noncommercial)</span><span data-l="de" lang="de-CH">Lizenz (PolyForm Noncommercial)</span></a>
+          <a href="/license#commercial-license"><span data-l="en">Commercial license</span><span data-l="de" lang="de-CH">Kommerzielle Lizenz</span></a>
+          <a href="/notices"><span data-l="en">Third-party licenses</span><span data-l="de" lang="de-CH">Lizenzen von Drittanbietern</span></a>
+          <label class="lang-pick" hidden>
+            <span data-l="en">Language</span><span data-l="de" lang="de-CH">Sprache</span>
+            <select id="lang">
+              <option value="auto" data-de-text="Automatisch">Automatic</option>
+              <option value="en">English</option>
+              <option value="de">Deutsch</option>
+            </select>
+          </label>
         </nav>
       </div>
     </footer>
@@ -1059,6 +1110,8 @@
     <script>
       "use strict";
       (function () {
+        var t = window.jarvosLang.t;
+
         // Releases are published to the public downloads repository: both the API
         // call below and every asset link derive from this.
         var REPO = "makr07-sec/jarvos-downloads";
@@ -1071,9 +1124,9 @@
             ? "light"
             : "dark";
         }
-        function applyTheme(t) {
-          root.setAttribute("data-theme", t);
-          if (themeLabel) themeLabel.textContent = t === "light" ? "☀ Light" : "☾ Dark";
+        function applyTheme(theme) {
+          root.setAttribute("data-theme", theme);
+          if (themeLabel) themeLabel.textContent = theme === "light" ? t("☀ Light", "☀ Hell") : t("☾ Dark", "☾ Dunkel");
         }
         var stored = null;
         try {
@@ -1093,15 +1146,15 @@
 
         // ---------- nine-state grid ----------
         var STATES = [
-          { name: "Idle", hue: "Cyan", c: "#3fb4cf", d: "Resting — alive but asleep, breathing slowly." },
-          { name: "Wake", hue: "Cyan", c: "#78e6f5", d: "Summoned. A spring of light — eyes open." },
-          { name: "Listening", hue: "Cyan", c: "#5fe3f0", d: "A reactive ring tracks your voice in real time." },
-          { name: "Thinking", hue: "Indigo", c: "#a88cff", d: "The local model reasons — energy turns inward." },
-          { name: "Executing", hue: "Amber", c: "#ffc45c", d: "Acting — a bright arc sweeps the perimeter." },
-          { name: "Speaking", hue: "Cyan-white", c: "#7fe9f5", d: "Voicing a reply; the ring rides the words." },
-          { name: "Success", hue: "Green", c: "#56e6a0", d: "A brief green bloom — done, and it went well." },
-          { name: "Error", hue: "Red", c: "#ec6a6a", d: "Honest and brief: a shake, then a steady ember." },
-          { name: "Awaiting", hue: "Cyan", c: "#5fe3f0", d: "A patient sway — it needs one more thing from you." },
+          { name: t("Idle", "Ruhe"), hue: t("Cyan", "Cyan"), c: "#3fb4cf", d: t("Resting — alive but asleep, breathing slowly.", "Ruht – lebendig, aber im Schlaf, atmet langsam.") },
+          { name: t("Wake", "Aufwachen"), hue: t("Cyan", "Cyan"), c: "#78e6f5", d: t("Summoned. A spring of light — eyes open.", "Gerufen. Ein Lichtschub – die Augen gehen auf.") },
+          { name: t("Listening", "Zuhören"), hue: t("Cyan", "Cyan"), c: "#5fe3f0", d: t("A reactive ring tracks your voice in real time.", "Ein Ring folgt deiner Stimme in Echtzeit.") },
+          { name: t("Thinking", "Nachdenken"), hue: t("Indigo", "Indigo"), c: "#a88cff", d: t("The local model reasons — energy turns inward.", "Das lokale Modell denkt – die Energie kehrt nach innen.") },
+          { name: t("Executing", "Ausführen"), hue: t("Amber", "Bernstein"), c: "#ffc45c", d: t("Acting — a bright arc sweeps the perimeter.", "Handelt – ein heller Bogen läuft um den Rand.") },
+          { name: t("Speaking", "Sprechen"), hue: t("Cyan-white", "Cyan-Weiss"), c: "#7fe9f5", d: t("Voicing a reply; the ring rides the words.", "Spricht eine Antwort; der Ring geht mit den Worten mit.") },
+          { name: t("Success", "Erfolg"), hue: t("Green", "Grün"), c: "#56e6a0", d: t("A brief green bloom — done, and it went well.", "Ein kurzes grünes Aufblühen – erledigt, und es hat geklappt.") },
+          { name: t("Error", "Fehler"), hue: t("Red", "Rot"), c: "#ec6a6a", d: t("Honest and brief: a shake, then a steady ember.", "Ehrlich und kurz: ein Schütteln, dann eine ruhige Glut.") },
+          { name: t("Awaiting", "Warten"), hue: t("Cyan", "Cyan"), c: "#5fe3f0", d: t("A patient sway — it needs one more thing from you.", "Ein geduldiges Wiegen – es braucht noch etwas von dir.") },
         ];
         var grid = document.getElementById("states-grid");
         if (grid) {
@@ -1126,12 +1179,12 @@
 
         // ---------- hero orb state cycle ----------
         var CYCLE = [
-          { s: "idle", cap: "Resting.", c1: "#bfeef5", c2: "#3fb4cf", c3: "#1a6c9e", glow: "41,182,216" },
-          { s: "listening", cap: "Listening…", c1: "#eafdff", c2: "#5fe3f0", c3: "#1577b5", glow: "95,227,240" },
-          { s: "thinking", cap: "Thinking…", c1: "#e9e2ff", c2: "#a88cff", c3: "#5a3fc0", glow: "124,92,240" },
-          { s: "executing", cap: "Opening Spotify…", c1: "#fff2d6", c2: "#ffc45c", c3: "#d98a1f", glow: "245,178,74" },
-          { s: "speaking", cap: "Playing your Focus playlist.", c1: "#f2feff", c2: "#7fe9f5", c3: "#2a93c4", glow: "140,230,245" },
-          { s: "success", cap: "Done.", c1: "#e3fff0", c2: "#56e6a0", c3: "#1f9e62", glow: "64,220,140" },
+          { s: "idle", cap: t("Resting.", "Ruht."), c1: "#bfeef5", c2: "#3fb4cf", c3: "#1a6c9e", glow: "41,182,216" },
+          { s: "listening", cap: t("Listening…", "Ich höre…"), c1: "#eafdff", c2: "#5fe3f0", c3: "#1577b5", glow: "95,227,240" },
+          { s: "thinking", cap: t("Thinking…", "Ich denke nach…"), c1: "#e9e2ff", c2: "#a88cff", c3: "#5a3fc0", glow: "124,92,240" },
+          { s: "executing", cap: t("Opening Spotify…", "Ich öffne Spotify…"), c1: "#fff2d6", c2: "#ffc45c", c3: "#d98a1f", glow: "245,178,74" },
+          { s: "speaking", cap: t("Playing your Focus playlist.", "Ich spiele deine Fokus-Playlist."), c1: "#f2feff", c2: "#7fe9f5", c3: "#2a93c4", glow: "140,230,245" },
+          { s: "success", cap: t("Done.", "Erledigt."), c1: "#e3fff0", c2: "#56e6a0", c3: "#1f9e62", glow: "64,220,140" },
         ];
         var stage = document.getElementById("orb-stage");
         var cap = document.getElementById("hero-caption");
@@ -1198,12 +1251,12 @@
             verBadge.textContent = release.tag_name;
             if (release.published_at) {
               var d = new Date(release.published_at);
-              pub.textContent =
-                "released " +
-                d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+              pub.textContent = window.jarvosLang.german
+                ? "veröffentlicht am " + d.toLocaleDateString("de-CH", { year: "numeric", month: "numeric", day: "numeric" })
+                : "released " + d.toLocaleDateString("en-GB", { year: "numeric", month: "short", day: "numeric" });
             }
           } else {
-            verBadge.textContent = "no published release yet";
+            verBadge.textContent = t("no published release yet", "noch keine Version veröffentlicht");
           }
 
           var assets = (release && release.assets) || [];
@@ -1225,13 +1278,13 @@
               card.classList.add("recommended");
               var tag = document.createElement("span");
               tag.className = "dl-tag";
-              tag.textContent = "your system";
+              tag.textContent = t("your system", "dein System");
               card.querySelector(".dl-card-head").appendChild(tag);
             }
 
             if (list.length) {
               var best = preferred(list);
-              primary.textContent = "Download " + OS_LABEL[os];
+              primary.textContent = t("Download " + OS_LABEL[os], OS_LABEL[os] + " herunterladen");
               primary.setAttribute("href", best.browser_download_url);
               primary.removeAttribute("aria-disabled");
               primary.setAttribute("download", "");
@@ -1246,13 +1299,14 @@
               });
             } else {
               // Release exists but this platform's bundle isn't attached yet.
-              primary.textContent = "Not in " + (release ? release.tag_name : "this release") + " yet";
+              var tagName = release ? release.tag_name : t("this release", "dieser Version");
+              primary.textContent = t("Not in " + tagName + " yet", "In " + tagName + " noch nicht dabei");
               primary.setAttribute("aria-disabled", "true");
               primary.setAttribute("href", "https://github.com/" + REPO + "/releases");
               var note = document.createElement("a");
               note.href = "https://github.com/" + REPO + "/releases";
               note.rel = "noopener";
-              note.textContent = "browse all releases →";
+              note.textContent = t("browse all releases →", "alle Versionen ansehen →");
               alts.appendChild(note);
             }
           });
@@ -1261,20 +1315,23 @@
           var heroBtn = document.getElementById("hero-download");
           var heroLabel = document.getElementById("hero-download-label");
           if (myOS && buckets[myOS] && buckets[myOS].length) {
-            heroLabel.textContent = "Download for " + OS_LABEL[myOS];
+            heroLabel.textContent = t("Download for " + OS_LABEL[myOS], "Für " + OS_LABEL[myOS] + " herunterladen");
             heroBtn.setAttribute("href", preferred(buckets[myOS]).browser_download_url);
             heroBtn.setAttribute("download", "");
           } else if (myOS) {
-            heroLabel.textContent = "Get JarvOS for " + OS_LABEL[myOS];
+            heroLabel.textContent = t("Get JarvOS for " + OS_LABEL[myOS], "JarvOS für " + OS_LABEL[myOS] + " holen");
           } else {
-            heroLabel.textContent = "Download JarvOS";
+            heroLabel.textContent = t("Download JarvOS", "JarvOS herunterladen");
           }
         }
 
         function fallback() {
-          document.getElementById("dl-version").textContent = "see GitHub Releases";
+          document.getElementById("dl-version").textContent = t("see GitHub Releases", "siehe GitHub Releases");
           var pub = document.getElementById("dl-published");
-          if (pub) pub.textContent = "(couldn't reach the GitHub API — links point to the Releases page)";
+          if (pub) pub.textContent = t(
+            "(couldn't reach the GitHub API — links point to the Releases page)",
+            "(die GitHub-API war nicht erreichbar – die Links führen zur Releases-Seite)",
+          );
         }
 
         // Only network call on the page: the project's own GitHub Releases API.
