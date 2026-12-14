@@ -9,6 +9,7 @@
 //    keyboard fallback) and Settings explains the limitation.
 
 import { isTauri } from "../platform/platform";
+import { tr, type Tr } from "../i18n/ui";
 
 export interface SttSession {
   /** Resolves with the final transcript ("" = nothing intelligible). */
@@ -53,7 +54,7 @@ export class WebSpeechSttEngine implements SttEngine {
 
   start(lang: string): SttSession {
     const Ctor = recognizerCtor();
-    if (!Ctor) throw new Error("Speech recognition is not available in this webview.");
+    if (!Ctor) throw new Error(tr("Speech recognition is not available in this webview.", "In dieser Webview gibt es keine Spracherkennung."));
     const rec = new Ctor();
     // "auto": the browser recognizer can't detect the language, so it listens
     // in the system's; useJarvos guesses the language from the words.
@@ -162,13 +163,13 @@ class LocalSttEngine implements SttEngine {
       this.status = {
         available: false,
         engine: "unavailable",
-        detail: "Couldn't reach the desktop shell.",
+        detail: tr("Couldn't reach the desktop shell.", "Die Desktop-App antwortet nicht."),
       };
     }
   }
 
   start(lang: string): SttSession {
-    if (!this.available) throw new Error("The local speech recognizer is not installed.");
+    if (!this.available) throw new Error(tr("The local speech recognizer is not installed.", "Die lokale Spracherkennung ist nicht installiert."));
 
     let settle: (text: string) => void = () => {};
     const result = new Promise<string>((resolve) => {
@@ -298,13 +299,13 @@ export const sttEngine: SttEngine = {
 };
 
 /** Human label for Settings → About / diagnostics (docs/API.md). */
-export function sttEngineLabel(): string {
+export function sttEngineLabel(t: Tr = tr): string {
   switch (sttEngine.kind) {
     case "local":
-      return "On-device (whisper.cpp)";
+      return t("On-device (whisper.cpp)", "Auf dem Gerät (whisper.cpp)");
     case "web-speech":
-      return "Browser speech recognizer";
+      return t("Browser speech recognizer", "Spracherkennung des Browsers");
     default:
-      return "Unavailable — typed input only";
+      return t("Unavailable — typed input only", "Nicht verfügbar – nur Tippen");
   }
 }

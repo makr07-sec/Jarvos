@@ -7,6 +7,7 @@
 //! is a few gigabytes; progress goes out as `jarvos://ollama-pull` events, at
 //! most four a second.
 
+use crate::lang::{tr, trf};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -45,7 +46,7 @@ fn pull_line(line: &[u8]) -> PullLine {
     };
     if let Some(e) = v.get("error").and_then(Value::as_str) {
         let e: String = e.chars().take(200).collect();
-        return PullLine::Error(format!("Ollama couldn't download the model: {e}"));
+        return PullLine::Error(trf!("Ollama couldn't download the model: {e}", "Ollama konnte das Modell nicht laden: {e}"));
     }
     let status = v.get("status").and_then(Value::as_str).unwrap_or("");
     if status == "success" {
@@ -65,7 +66,7 @@ fn pull_line(line: &[u8]) -> PullLine {
 pub async fn ollama_pull(app: AppHandle, base_url: String, model: String) -> Result<(), String> {
     super::ensure_local(&base_url)?;
     if !valid_model_name(&model) {
-        return Err("That isn't a model name Ollama knows.".into());
+        return Err(tr("That isn't a model name Ollama knows.", "Diesen Modellnamen kennt Ollama nicht.").into());
     }
     let url = format!("{}/api/pull", base_url.trim_end_matches('/'));
     let mut res = super::local_client()?
@@ -73,9 +74,9 @@ pub async fn ollama_pull(app: AppHandle, base_url: String, model: String) -> Res
         .json(&serde_json::json!({ "model": model, "stream": true }))
         .send()
         .await
-        .map_err(|e| format!("Ollama unreachable: {e}"))?;
+        .map_err(|e| trf!("Ollama unreachable: {e}", "Ollama ist nicht erreichbar: {e}"))?;
     if !res.status().is_success() {
-        return Err(format!("Ollama responded {}", res.status()));
+        return Err(trf!("Ollama responded {}", "Ollama hat mit {} geantwortet", res.status()));
     }
     let mut pending: Vec<u8> = Vec::new();
     let mut last_emit: Option<Instant> = None;
@@ -83,7 +84,7 @@ pub async fn ollama_pull(app: AppHandle, base_url: String, model: String) -> Res
         let chunk = res
             .chunk()
             .await
-            .map_err(|e| format!("The download stopped: {e}"))?;
+            .map_err(|e| trf!("The download stopped: {e}", "Der Download ist abgebrochen: {e}"))?;
         let ended = chunk.is_none();
         match chunk {
             Some(bytes) => pending.extend_from_slice(&bytes),
@@ -105,7 +106,7 @@ pub async fn ollama_pull(app: AppHandle, base_url: String, model: String) -> Res
             }
         }
         if ended {
-            return Err("The download ended before it finished. Try again.".into());
+            return Err(tr("The download ended before it finished. Try again.", "Der Download hat vor dem Ende aufgehört. Versuch es nochmals.").into());
         }
     }
 }

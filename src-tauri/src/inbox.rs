@@ -9,6 +9,7 @@
 // set, nothing can read it. It is not part of config.json, so settings
 // backups never carry it, and it is never logged.
 
+use crate::lang::{tr, trf};
 use crate::storage;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -30,8 +31,10 @@ const FETCH_LIMIT: usize = 8;
 const TITLE_MAX_CHARS: usize = 120;
 const EXCERPT_MAX_CHARS: usize = 280;
 
-const NO_KEY_HINT: &str = "No SignalForge API key is set. In SignalForge open Settings, then \
-API Keys, create a key, and paste it into JarvOS Settings under SignalForge inbox.";
+fn no_key_hint() -> &'static str {
+    tr("No SignalForge API key is set. In SignalForge open Settings, then \
+API Keys, create a key, and paste it into JarvOS Settings under SignalForge inbox.", "Es ist kein SignalForge-API-Schlüssel gespeichert. Öffne in SignalForge Einstellungen, dann API Keys, erstelle einen Schlüssel und füge ihn in den JarvOS-Einstellungen unter SignalForge-Inbox ein.")
+}
 
 fn read_key(app: &AppHandle) -> Option<String> {
     storage::read_json(app, KEY_FILE)
@@ -93,13 +96,13 @@ fn note_body(text: &str) -> Value {
 /// A sentence the user can act on, never the raw response body.
 fn describe_status(status: u16) -> String {
     match status {
-        401 | 403 => "SignalForge rejected the API key. Create a new one in SignalForge \
-under Settings, API Keys, and paste it into JarvOS Settings."
+        401 | 403 => tr("SignalForge rejected the API key. Create a new one in SignalForge \
+under Settings, API Keys, and paste it into JarvOS Settings.", "SignalForge hat den API-Schlüssel abgelehnt. Erstelle in SignalForge unter Einstellungen, API Keys, einen neuen und füge ihn in den JarvOS-Einstellungen ein.")
             .into(),
-        402 => "Your SignalForge storage is full, so the note wasn't saved.".into(),
-        429 => "SignalForge is rate limiting this key. Try again in a minute.".into(),
-        500..=599 => format!("SignalForge had a problem (HTTP {status}). Try again later."),
-        _ => format!("SignalForge didn't accept the note (HTTP {status})."),
+        402 => tr("Your SignalForge storage is full, so the note wasn't saved.", "Dein SignalForge-Speicher ist voll, darum wurde die Notiz nicht gespeichert.").into(),
+        429 => tr("SignalForge is rate limiting this key. Try again in a minute.", "SignalForge bremst diesen Schlüssel gerade. Versuch es in einer Minute nochmals.").into(),
+        500..=599 => trf!("SignalForge had a problem (HTTP {status}). Try again later.", "Bei SignalForge gab es ein Problem (HTTP {status}). Versuch es später nochmals."),
+        _ => trf!("SignalForge didn't accept the note (HTTP {status}).", "SignalForge hat die Notiz nicht angenommen (HTTP {status})."),
     }
 }
 
@@ -261,7 +264,7 @@ fn fallback_word(query: &str) -> Option<&str> {
 fn describe_search_status(status: u16) -> String {
     match status {
         401 | 403 | 429 | 500..=599 => describe_status(status),
-        _ => format!("SignalForge couldn't search your notes (HTTP {status})."),
+        _ => trf!("SignalForge couldn't search your notes (HTTP {status}).", "SignalForge konnte deine Notizen nicht durchsuchen (HTTP {status})."),
     }
 }
 
@@ -269,7 +272,7 @@ fn client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .timeout(REQUEST_TIMEOUT)
         .build()
-        .map_err(|_| "Couldn't start the request to SignalForge.".to_string())
+        .map_err(|_| tr("Couldn't start the request to SignalForge.", "Die Anfrage an SignalForge liess sich nicht starten.").to_string())
 }
 
 #[tauri::command]
@@ -281,8 +284,8 @@ pub fn inbox_status(app: AppHandle) -> bool {
 pub fn inbox_set_key(app: AppHandle, key: String) -> Result<(), String> {
     let key = key.trim();
     if !valid_key(key) {
-        return Err(format!(
-            "That doesn't look like a SignalForge API key (they start with {KEY_PREFIX})."
+        return Err(trf!(
+            "That doesn't look like a SignalForge API key (they start with {KEY_PREFIX}).", "Das sieht nicht nach einem SignalForge-API-Schlüssel aus (er beginnt mit {KEY_PREFIX})."
         ));
     }
     storage::write_private_json(&app, KEY_FILE, &json!({ "api_key": key }))
@@ -297,15 +300,15 @@ pub fn inbox_clear_key(app: AppHandle) -> Result<(), String> {
 pub async fn inbox_add(app: AppHandle, text: String) -> Result<(), String> {
     let text = text.trim();
     if text.is_empty() {
-        return Err("There was nothing to save.".into());
+        return Err(tr("There was nothing to save.", "Es gab nichts zu speichern.").into());
     }
     if text.chars().count() > MAX_NOTE_CHARS {
-        return Err(format!(
-            "That's too long for a note (over {MAX_NOTE_CHARS} characters)."
+        return Err(trf!(
+            "That's too long for a note (over {MAX_NOTE_CHARS} characters).", "Das ist zu lang für eine Notiz (über {MAX_NOTE_CHARS} Zeichen)."
         ));
     }
     let Some(key) = read_key(&app) else {
-        return Err(NO_KEY_HINT.into());
+        return Err(no_key_hint().into());
     };
     let res = client()?
         .post(format!("{API_BASE}/api/v1/notes"))
@@ -315,7 +318,7 @@ pub async fn inbox_add(app: AppHandle, text: String) -> Result<(), String> {
         .await
         // The error text of a failed request can name the URL but never the
         // key; still, only a fixed sentence goes back to the caller.
-        .map_err(|_| "Couldn't reach SignalForge. Check your internet connection.".to_string())?;
+        .map_err(|_| tr("Couldn't reach SignalForge. Check your internet connection.", "SignalForge ist nicht erreichbar. Prüf deine Internetverbindung.").to_string())?;
     let status = res.status();
     if status.is_success() {
         Ok(())
@@ -330,7 +333,7 @@ async fn search(key: &str, query: &str) -> Result<NotesFound, String> {
         .bearer_auth(key)
         .send()
         .await
-        .map_err(|_| "Couldn't reach SignalForge. Check your internet connection.".to_string())?;
+        .map_err(|_| tr("Couldn't reach SignalForge. Check your internet connection.", "SignalForge ist nicht erreichbar. Prüf deine Internetverbindung.").to_string())?;
     let status = res.status();
     if !status.is_success() {
         return Err(describe_search_status(status.as_u16()));
@@ -338,7 +341,7 @@ async fn search(key: &str, query: &str) -> Result<NotesFound, String> {
     let body: Value = res
         .json()
         .await
-        .map_err(|_| "SignalForge sent an answer JarvOS couldn't read.".to_string())?;
+        .map_err(|_| tr("SignalForge sent an answer JarvOS couldn't read.", "SignalForge hat eine Antwort geschickt, die JarvOS nicht lesen kann.").to_string())?;
     Ok(found_from(&body))
 }
 
@@ -349,15 +352,15 @@ async fn search(key: &str, query: &str) -> Result<NotesFound, String> {
 pub async fn inbox_search(app: AppHandle, query: String) -> Result<NotesFound, String> {
     let query = collapse(&query);
     if query.is_empty() {
-        return Err("There was nothing to search for.".into());
+        return Err(tr("There was nothing to search for.", "Es gab nichts zu suchen.").into());
     }
     if query.chars().count() > MAX_QUERY_CHARS {
-        return Err(format!(
-            "That's too long to search for (over {MAX_QUERY_CHARS} characters)."
+        return Err(trf!(
+            "That's too long to search for (over {MAX_QUERY_CHARS} characters).", "Das ist zu lang zum Suchen (über {MAX_QUERY_CHARS} Zeichen)."
         ));
     }
     let Some(key) = read_key(&app) else {
-        return Err(NO_KEY_HINT.into());
+        return Err(no_key_hint().into());
     };
     let found = search(&key, &query).await?;
     match fallback_word(&query) {

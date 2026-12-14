@@ -17,6 +17,8 @@
 //!
 //! The macOS and Linux previews don't offer it (`autostart_status` → `None`).
 
+use crate::lang::tr;
+
 /// The Run-key data for `exe`: the path in quotes, no arguments.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn command_for(exe: &str) -> String {
@@ -43,16 +45,20 @@ mod registry {
     use winreg::enums::{HKEY_CURRENT_USER, KEY_QUERY_VALUE, KEY_SET_VALUE};
     use winreg::RegKey;
 
+    use crate::lang::tr;
+
     const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
     const APPROVED: &str =
         r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
     const NAME: &str = "JarvOS";
-    const WRITE_FAILED: &str = "Couldn't change the Windows start-up setting.";
+    fn write_failed() -> &'static str {
+        tr("Couldn't change the Windows start-up setting.", "Die Windows-Autostart-Einstellung liess sich nicht ändern.")
+    }
 
     fn exe() -> Result<String, String> {
         std::env::current_exe()
             .map(|p| p.display().to_string())
-            .map_err(|_| "Couldn't find the JarvOS program file.".to_string())
+            .map_err(|_| tr("Couldn't find the JarvOS program file.", "Die JarvOS-Programmdatei liess sich nicht finden.").to_string())
     }
 
     /// On when the Run value starts this very program (not an older copy
@@ -79,19 +85,19 @@ mod registry {
         if enabled {
             let (run, _) = hkcu
                 .create_subkey(RUN)
-                .map_err(|_| WRITE_FAILED.to_string())?;
+                .map_err(|_| write_failed().to_string())?;
             run.set_value(NAME, &super::command_for(&exe()?))
-                .map_err(|_| WRITE_FAILED.to_string())?;
+                .map_err(|_| write_failed().to_string())?;
             // A Task Manager "off" mark would keep it from starting; with no
             // mark Windows starts it. No key or no mark: nothing to clear.
             return match hkcu.open_subkey_with_flags(APPROVED, KEY_SET_VALUE) {
                 Ok(k) => match k.delete_value(NAME) {
                     Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                        Err(WRITE_FAILED.to_string())
+                        Err(write_failed().to_string())
                     }
                     _ => Ok(()),
                 },
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(WRITE_FAILED.to_string()),
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(write_failed().to_string()),
                 Err(_) => Ok(()),
             };
         }
@@ -101,50 +107,53 @@ mod registry {
         match run.delete_value(NAME) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(_) => Err(WRITE_FAILED.to_string()),
+            Err(_) => Err(write_failed().to_string()),
         }
     }
 }
 
 #[cfg(windows)]
 mod startup_task {
+    use crate::lang::tr;
     use windows::core::HSTRING;
     use windows::ApplicationModel::{StartupTask, StartupTaskState};
 
     /// Must match `uap5:StartupTask TaskId` in the MSIX manifest.
     const TASK_ID: &str = "JarvosStartup";
-    const FAILED: &str = "Couldn't change the Windows start-up setting.";
+    fn failed() -> &'static str {
+        tr("Couldn't change the Windows start-up setting.", "Die Windows-Autostart-Einstellung liess sich nicht ändern.")
+    }
 
     fn task() -> Result<StartupTask, String> {
         StartupTask::GetAsync(&HSTRING::from(TASK_ID))
             .and_then(|op| op.get())
-            .map_err(|_| FAILED.to_string())
+            .map_err(|_| failed().to_string())
     }
 
     pub fn is_enabled() -> Result<bool, String> {
-        let state = task()?.State().map_err(|_| FAILED.to_string())?;
+        let state = task()?.State().map_err(|_| failed().to_string())?;
         Ok(matches!(state, StartupTaskState::Enabled | StartupTaskState::EnabledByPolicy))
     }
 
     pub fn set(enabled: bool) -> Result<(), String> {
         let task = task()?;
         if !enabled {
-            return task.Disable().map_err(|_| FAILED.to_string());
+            return task.Disable().map_err(|_| failed().to_string());
         }
         let state = task
             .RequestEnableAsync()
             .and_then(|op| op.get())
-            .map_err(|_| FAILED.to_string())?;
+            .map_err(|_| failed().to_string())?;
         match state {
             StartupTaskState::Enabled | StartupTaskState::EnabledByPolicy => Ok(()),
             // Only the user may undo their own "off" in Task Manager.
             StartupTaskState::DisabledByUser => Err(
-                "Switched off in Task Manager → Startup apps. Switch JarvOS on there.".to_string(),
+                tr("Switched off in Task Manager → Startup apps. Switch JarvOS on there.", "Im Task-Manager unter Autostart-Apps ausgeschaltet. Schalte JarvOS dort ein.").to_string(),
             ),
             StartupTaskState::DisabledByPolicy => Err(
-                "Your organisation or a Windows policy manages startup apps on this PC.".to_string(),
+                tr("Your organisation or a Windows policy manages startup apps on this PC.", "Deine Organisation oder eine Windows-Richtlinie verwaltet die Autostart-Apps auf diesem PC.").to_string(),
             ),
-            _ => Err(FAILED.to_string()),
+            _ => Err(failed().to_string()),
         }
     }
 }
@@ -158,7 +167,7 @@ async fn off_thread<T: Send + 'static>(
 ) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(f)
         .await
-        .map_err(|_| "Couldn't change the Windows start-up setting.".to_string())?
+        .map_err(|_| tr("Couldn't change the Windows start-up setting.", "Die Windows-Autostart-Einstellung liess sich nicht ändern.").to_string())?
 }
 
 /// Whether JarvOS starts at sign-in; `None` where it isn't offered.
@@ -195,7 +204,7 @@ pub async fn autostart_set(enabled: bool) -> Result<bool, String> {
     #[cfg(not(windows))]
     {
         let _ = enabled;
-        Err("Starting at sign-in is only available on Windows.".to_string())
+        Err(tr("Starting at sign-in is only available on Windows.", "Den Start beim Anmelden gibt es nur unter Windows.").to_string())
     }
 }
 

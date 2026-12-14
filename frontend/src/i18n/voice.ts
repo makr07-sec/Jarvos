@@ -16,6 +16,7 @@ export function voiceLang(code: string | null | undefined): VoiceLang {
  *  typed command, the browser's recognizer). No words English uses too
  *  ("was", "die", "den", "mit", "von"), and no bare umlauts ("Motörhead"). */
 const GERMAN_HINT =
+  // The sharp s is matched, never shown. i18n-ignore
   /ß|(^|\s)(ich|du|mir|mich|uns|und|oder|der|das|dem|ist|sind|nicht|bitte|öffne|offne|zeig|zeige|such|suche|starte|spiel|spiele|wie|wer|wann|warum|wieso|spät|heute|morgen|gestern|erinnere|merk|merke|nein|ja|auf|für|zum|zur|eine|einen|ein|dann|noch|mal|schon|danke)(?=\s|$)/;
 
 export function guessLang(text: string): VoiceLang {
@@ -173,7 +174,7 @@ const EN: VoiceText = {
   confirmDecision: (d, title) => (d === "approve" ? `Approve “${title}”?` : `Reject “${title}”?`),
 };
 
-// Swiss Standard German spelling (ss, no ß), understood everywhere.
+// Swiss Standard German spelling (ss, no sharp s), understood everywhere.
 const DE: VoiceText = {
   locale: "de-CH",
   languageName: "German",
@@ -201,7 +202,7 @@ const DE: VoiceText = {
   whatRemember: "Was soll ich mir merken?",
   savedToInbox: "In deiner Inbox gespeichert.",
   whatLookUp: "Was soll ich in deinen Notizen nachschauen?",
-  notesSearchOff: "Notizen vorlesen ist aus. Schalte es in den Settings unter SignalForge inbox ein.",
+  notesSearchOff: "Notizen vorlesen ist aus. Schalte es in den Einstellungen unter SignalForge-Inbox ein.",
   tooManySteps: (max) => `Das sind mehr als ${max} Schritte auf einmal. Bitte weniger.`,
   listening: "Ich höre…",
   yes: "Ja?",

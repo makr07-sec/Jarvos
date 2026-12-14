@@ -5,8 +5,9 @@ import notice from "../../../NOTICE.md?raw";
 
 export type DocId = "guide" | "skills" | "notice";
 
-export const DOCS: Record<DocId, { title: string; source: string }> = {
-  guide: { title: "User guide", source: userGuide },
-  skills: { title: "Skill reference", source: skills },
-  notice: { title: "Third-party licenses", source: notice },
+/** The documents themselves are English; their titles follow the window. */
+export const DOCS: Record<DocId, { title: { en: string; de: string }; source: string }> = {
+  guide: { title: { en: "User guide", de: "Anleitung" }, source: userGuide },
+  skills: { title: { en: "Skill reference", de: "Skill-Referenz" }, source: skills },
+  notice: { title: { en: "Third-party licenses", de: "Lizenzen von Drittanbietern" }, source: notice },
 };

@@ -14,6 +14,7 @@
 // Changing the address means entering the key again. https only, except a
 // loopback address for testing a service on this computer.
 
+use crate::lang::{tr, trf};
 use crate::storage;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -27,7 +28,9 @@ const MAX_ITEMS: usize = 20;
 const MAX_TITLE_CHARS: usize = 300;
 const MAX_TASK_CHARS: usize = 2000;
 
-const NOT_SET_UP: &str = "The custom connection isn't set up. Add it under Settings → Developer options.";
+fn not_set_up() -> &'static str {
+    tr("The custom connection isn't set up. Add it under Settings → Developer options.", "Die eigene Verbindung ist nicht eingerichtet. Richte sie unter Einstellungen → Entwickleroptionen ein.")
+}
 
 #[derive(Clone)]
 struct Saved {
@@ -87,11 +90,11 @@ pub fn connector_status(app: AppHandle) -> ConnectorStatus {
 #[tauri::command]
 pub fn connector_set(app: AppHandle, base: String, key: String) -> Result<(), String> {
     let Some(base) = valid_base(&base) else {
-        return Err("Use an https:// address (plain http only for this computer), without ? or #.".into());
+        return Err(tr("Use an https:// address (plain http only for this computer), without ? or #.", "Nimm eine https://-Adresse (einfaches http nur für diesen Computer), ohne ? und #.").into());
     };
     let key = key.trim();
     if !valid_key(key) {
-        return Err("That key looks wrong: 8 to 500 characters, no spaces.".into());
+        return Err(tr("That key looks wrong: 8 to 500 characters, no spaces.", "Dieser Schlüssel sieht falsch aus: 8 bis 500 Zeichen, keine Leerzeichen.").into());
     }
     storage::write_private_json(&app, FILE, &json!({ "base": base, "key": key }))
 }
@@ -171,17 +174,17 @@ fn plan(base: &str, req: &ConnectorRequest) -> Result<Plan, String> {
         Action::Briefing => Ok(Plan::Get(format!("{base}/jarvos/v1/briefing?lang={lang}"))),
         Action::Approvals => Ok(Plan::Get(format!("{base}/jarvos/v1/approvals?lang={lang}"))),
         Action::Decide => {
-            let id = req.id.as_deref().filter(|id| valid_id(id)).ok_or("That item can't be decided.")?;
-            let decision = req.decision.ok_or("Approve or reject?")?;
+            let id = req.id.as_deref().filter(|id| valid_id(id)).ok_or(tr("That item can't be decided.", "Über diesen Eintrag lässt sich nicht entscheiden."))?;
+            let decision = req.decision.ok_or(tr("Approve or reject?", "Freigeben oder ablehnen?"))?;
             Ok(Plan::Post(
                 format!("{base}/jarvos/v1/approvals/{id}"),
                 json!({ "decision": decision, "lang": lang }),
             ))
         }
         Action::Task => {
-            let text = req.text.as_deref().map(str::trim).filter(|t| !t.is_empty()).ok_or("What should I pass on?")?;
+            let text = req.text.as_deref().map(str::trim).filter(|t| !t.is_empty()).ok_or(tr("What should I pass on?", "Was soll ich weitergeben?"))?;
             if text.chars().count() > MAX_TASK_CHARS {
-                return Err("That's too long to pass on.".into());
+                return Err(tr("That's too long to pass on.", "Das ist zu lang zum Weitergeben.").into());
             }
             Ok(Plan::Post(format!("{base}/jarvos/v1/tasks"), json!({ "text": text, "lang": lang })))
         }
@@ -217,25 +220,25 @@ fn reply_from(body: &Value) -> Result<ConnectorReply, String> {
         .unwrap_or_default();
     match speech {
         Some(s) if !s.is_empty() => Ok(ConnectorReply { speech: s, items }),
-        _ => Err("The connection sent no answer I can read.".into()),
+        _ => Err(tr("The connection sent no answer I can read.", "Die Verbindung hat keine lesbare Antwort geschickt.").into()),
     }
 }
 
 /// A sentence the user can act on, never the response body.
 fn describe_status(status: u16) -> String {
     match status {
-        401 | 403 => "The connection rejected the key. Save a new one under Settings → Developer options.".into(),
-        404 => "The connection doesn't offer that.".into(),
-        409 | 422 => "The connection refused that (it may have changed meanwhile).".into(),
-        429 => "The connection is busy. Try again in a minute.".into(),
-        500..=599 => format!("The connection had a problem (HTTP {status}). Try again later."),
-        _ => format!("The connection didn't accept the request (HTTP {status})."),
+        401 | 403 => tr("The connection rejected the key. Save a new one under Settings → Developer options.", "Die Verbindung hat den Schlüssel abgelehnt. Speichere unter Einstellungen → Entwickleroptionen einen neuen.").into(),
+        404 => tr("The connection doesn't offer that.", "Das bietet die Verbindung nicht an.").into(),
+        409 | 422 => tr("The connection refused that (it may have changed meanwhile).", "Die Verbindung hat das abgelehnt (vielleicht hat es sich inzwischen geändert).").into(),
+        429 => tr("The connection is busy. Try again in a minute.", "Die Verbindung ist gerade ausgelastet. Versuch es in einer Minute nochmals.").into(),
+        500..=599 => trf!("The connection had a problem (HTTP {status}). Try again later.", "Bei der Verbindung gab es ein Problem (HTTP {status}). Versuch es später nochmals."),
+        _ => trf!("The connection didn't accept the request (HTTP {status}).", "Die Verbindung hat die Anfrage nicht angenommen (HTTP {status})."),
     }
 }
 
 #[tauri::command]
 pub async fn connector_call(app: AppHandle, request: ConnectorRequest) -> Result<ConnectorReply, String> {
-    let saved = read_saved(&app).ok_or(NOT_SET_UP)?;
+    let saved = read_saved(&app).ok_or(not_set_up())?;
     let plan = plan(&saved.base, &request)?;
     // No redirects: the key must not follow a 3xx to another host. A plain-http
     // address on this computer skips any system proxy, which would otherwise
@@ -246,7 +249,7 @@ pub async fn connector_call(app: AppHandle, request: ConnectorRequest) -> Result
     if !saved.base.starts_with("https://") {
         builder = builder.no_proxy();
     }
-    let client = builder.build().map_err(|_| "Couldn't start the request.".to_string())?;
+    let client = builder.build().map_err(|_| tr("Couldn't start the request.", "Die Anfrage liess sich nicht starten.").to_string())?;
     let builder = match plan {
         Plan::Get(url) => client.get(url),
         Plan::Post(url, body) => client.post(url).json(&body),
@@ -257,9 +260,9 @@ pub async fn connector_call(app: AppHandle, request: ConnectorRequest) -> Result
         .await
         .map_err(|e| {
             if e.is_timeout() {
-                "The connection took too long to answer.".to_string()
+                tr("The connection took too long to answer.", "Die Verbindung hat zu lange für die Antwort gebraucht.").to_string()
             } else {
-                "Couldn't reach the connection. Check your internet connection.".to_string()
+                tr("Couldn't reach the connection. Check your internet connection.", "Die Verbindung ist nicht erreichbar. Prüf deine Internetverbindung.").to_string()
             }
         })?;
     let status = res.status();
@@ -267,7 +270,7 @@ pub async fn connector_call(app: AppHandle, request: ConnectorRequest) -> Result
         log::warn!("Custom connection answered HTTP {}", status.as_u16());
         return Err(describe_status(status.as_u16()));
     }
-    let body: Value = res.json().await.map_err(|_| "The connection sent no answer I can read.".to_string())?;
+    let body: Value = res.json().await.map_err(|_| tr("The connection sent no answer I can read.", "Die Verbindung hat keine lesbare Antwort geschickt.").to_string())?;
     reply_from(&body)
 }
 

@@ -8,6 +8,7 @@ import { ollamaChat } from "../platform/platform";
 import { MAX_PLAN_STEPS } from "./intent";
 import { clockLine, intentRules, replyLanguageLine } from "./prompt";
 import type { VoiceLang } from "../i18n/voice";
+import { tr } from "../i18n/ui";
 
 const ACTION_TYPE_SCHEMA = { type: ["string", "null"], enum: ["launch_app", "open_url", "run_script", null] };
 const PARAMS_SCHEMA = { type: "object", additionalProperties: { type: "string" } };
@@ -127,7 +128,7 @@ export async function resolveIntent(
   lang: VoiceLang = "en",
 ): Promise<Intent> {
   if (!config.model_id) {
-    throw new Error("No local model selected — pick one in Settings → Model.");
+    throw new Error(tr("No local model selected — pick one in Settings → Model.", "Kein lokales Modell gewählt – wähle eines unter Einstellungen → Modell."));
   }
   const messages: { role: string; content: string }[] = [
     { role: "system", content: systemPrompt(skills, now, lang, activeConnectorName(config)) },
@@ -149,12 +150,12 @@ export async function resolveIntent(
   })) as OllamaChatResponse;
 
   const content = response.message?.content;
-  if (!content) throw new Error("The local model returned an empty response.");
+  if (!content) throw new Error(tr("The local model returned an empty response.", "Das lokale Modell hat leer geantwortet."));
   let parsed: unknown;
   try {
     parsed = JSON.parse(content);
   } catch {
-    throw new Error("The local model did not return structured output.");
+    throw new Error(tr("The local model did not return structured output.", "Das lokale Modell hat keine strukturierte Antwort geliefert."));
   }
   return coerceIntent(parsed);
 }

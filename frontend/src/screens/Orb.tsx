@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import OrbCanvas from "../orb/OrbCanvas";
 import { useJarvos } from "../state/useJarvos";
 import { useReducedMotion } from "../state/useReducedMotion";
-import { translator, uiLang } from "../i18n/ui";
+import { setUiLang, translator, uiLang } from "../i18n/ui";
 import { openSettingsWindow, setTrayLanguage } from "../platform/platform";
 
 // The orb's own labels follow Settings → Language; what JarvOS says (the
@@ -26,6 +26,7 @@ export default function Orb() {
   const j = useJarvos();
   const lang = uiLang(j.config.language);
   const tr = translator(lang);
+  setUiLang(lang);
   const stateLabel = tr(...STATE_LABEL[j.orb]);
   const reducedMotion = useReducedMotion(j.config.reduced_motion_override);
   const [typed, setTyped] = useState("");
@@ -82,6 +83,7 @@ export default function Orb() {
 
       <div className="orb-brand">
         <span className={`orb-brand-dot${dotOn ? " on" : ""}`} />
+        {/* i18n-ignore */}
         <span className="orb-brand-name">JARVOS</span>
       </div>
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DOCS, type DocId } from "./docs";
 import { renderMarkdown } from "./markdown";
+import { tr } from "../i18n/ui";
 
 type OpenResult = { ok: boolean; error?: string };
 
@@ -25,7 +26,7 @@ export default function DocViewer({
     (url: string) => {
       setLinkError("");
       void openLink(url).then((res) => {
-        if (!res.ok) setLinkError(res.error ?? "Couldn't open the link.");
+        if (!res.ok) setLinkError(res.error ?? tr("Couldn't open the link.", "Der Link liess sich nicht öffnen."));
       });
     },
     [openLink],
@@ -68,9 +69,9 @@ export default function DocViewer({
     <div className="doc-overlay" role="presentation" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={panelRef} className="doc-panel" role="dialog" aria-modal="true" aria-labelledby="doc-title">
         <div className="doc-header">
-          <h1 id="doc-title">{title}</h1>
+          <h1 id="doc-title">{tr(title.en, title.de)}</h1>
           <button ref={closeRef} type="button" onClick={onClose}>
-            Close
+            {tr("Close", "Schliessen")}
           </button>
         </div>
         {linkError && (

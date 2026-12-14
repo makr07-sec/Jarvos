@@ -81,7 +81,7 @@ export const BUILTIN_PACKS: SkillPack[] = [
   {
     id: "knowledge",
     name: "Knowledge",
-    description: "look things up and translate",
+    description: "look things up and translate", // i18n-ignore: German is in `de`
     de: { name: "Wissen", description: "nachschlagen und übersetzen" },
     skills: [
       web("wikipedia", "Wikipedia", "Look a topic up on Wikipedia", ["encyclopedia"], "https://en.wikipedia.org/w/index.php?search={topic}", ["topic"]),
@@ -114,7 +114,7 @@ export const BUILTIN_PACKS: SkillPack[] = [
   {
     id: "music",
     name: "Music",
-    description: "find a song, an artist or a playlist",
+    description: "find a song, an artist or a playlist", // i18n-ignore: German is in `de`
     de: { name: "Musik", description: "einen Song, eine Band oder eine Playlist finden" },
     skills: [
       web("spotify", "Spotify", "Search Spotify for a song, an artist or a playlist", ["play on Spotify"], "https://open.spotify.com/search/{query}", ["query"]),
@@ -124,7 +124,7 @@ export const BUILTIN_PACKS: SkillPack[] = [
   {
     id: "google",
     name: "Mail, calendar and files",
-    description: "your Google mail, calendar and Drive in the browser",
+    description: "your Google mail, calendar and Drive in the browser", // i18n-ignore: German is in `de`
     de: { name: "Mail, Kalender und Dateien", description: "dein Google-Mail, -Kalender und -Drive im Browser" },
     skills: [
       web("gmail", "Gmail", "Open Gmail, my email", ["my email", "E-Mails"], "https://mail.google.com/"),
@@ -135,7 +135,7 @@ export const BUILTIN_PACKS: SkillPack[] = [
   {
     id: "windows",
     name: "Windows tools",
-    description: "apps that come with Windows",
+    description: "apps that come with Windows", // i18n-ignore: German is in `de`
     de: { name: "Windows-Werkzeuge", description: "Apps, die mit Windows kommen" },
     windowsOnly: true,
     skills: [

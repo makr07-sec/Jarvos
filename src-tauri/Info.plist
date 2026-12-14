@@ -7,5 +7,13 @@
        so it is required even though the entitlement is already granted. -->
   <key>NSMicrophoneUsageDescription</key>
   <string>JarvOS listens for its wake word on this device. Audio is processed locally and never leaves your Mac.</string>
+  <!-- English is the text above; German is macos/de.lproj/InfoPlist.strings. -->
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
+  <key>CFBundleLocalizations</key>
+  <array>
+    <string>en</string>
+    <string>de</string>
+  </array>
 </dict>
 </plist>

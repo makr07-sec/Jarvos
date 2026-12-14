@@ -9,6 +9,7 @@ import { claudeIntent, type ClaudeMessage } from "../platform/platform";
 import { coerceIntent, type ClarifyContext } from "./ollama";
 import { clockLine, intentRules, replyLanguageLine } from "./prompt";
 import type { VoiceLang } from "../i18n/voice";
+import { tr } from "../i18n/ui";
 
 const NULLABLE_STRING = { anyOf: [{ type: "string" }, { type: "null" }] };
 const ACTION_TYPE = {
@@ -115,7 +116,7 @@ export async function resolveIntentClaude(
   try {
     parsed = JSON.parse(text);
   } catch {
-    throw new Error("Claude did not return structured output.");
+    throw new Error(tr("Claude did not return structured output.", "Claude hat keine strukturierte Antwort geliefert."));
   }
   return fromClaude(parsed);
 }

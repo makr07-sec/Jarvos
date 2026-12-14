@@ -1,0 +1,7 @@
+{
+  "bundle": {
+    "resources": {
+      "macos/de.lproj/InfoPlist.strings": "de.lproj/InfoPlist.strings"
+    }
+  }
+}

@@ -200,7 +200,7 @@ const THEME_SCRIPT = `      "use strict";
         var label = document.getElementById("theme-label");
         function apply(t) {
           root.setAttribute("data-theme", t);
-          label.textContent = t === "light" ? "☀ Light" : "☾ Dark";
+          label.textContent = t === "light" ? window.jarvosLang.t("☀ Light", "☀ Hell") : window.jarvosLang.t("☾ Dark", "☾ Dunkel");
         }
         var stored = null;
         try {
@@ -280,6 +280,7 @@ function render(page, parts) {
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>JarvOS · ${page.name}</title>
+    <script src="/lang.js"></script>
     <meta name="description" content="${escapeHtml(page.description)}" />
     <meta name="color-scheme" content="dark light" />
     <link rel="canonical" href="${url}" />
@@ -308,16 +309,17 @@ function render(page, parts) {
         </a>
         <nav class="top-links">
           <a href="/#download">Download</a>
-          <a href="${REPO}" rel="noopener" class="hide-xs">Source</a>
-          <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle color theme">
+          <a href="${REPO}" rel="noopener" class="hide-xs"><span data-l="en">Source</span><span data-l="de" lang="de-CH">Quellcode</span></a>
+          <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle color theme" data-de-aria-label="Hell oder Dunkel">
             <span id="theme-label">☾ Dark</span>
           </button>
         </nav>
       </div>
     </header>
 
-    <main class="wrap doc">
+    <main class="wrap doc" lang="en">
       <h1>${page.name}</h1>
+      <p data-l="de" lang="de-CH">Rechtstexte gibt es nur auf Englisch.</p>
 ${page.body().trimEnd()}
     </main>
 
@@ -335,6 +337,9 @@ ${THEME_SCRIPT}
 function verify(files) {
   const problems = [];
   for (const [name, html] of files) {
+    // Every English block has its German twin (the note on legal pages is German only).
+    const count = (lang) => html.split(`<span data-l="${lang}"`).length - 1;
+    if (count("en") !== count("de")) problems.push(`${name}: ${count("en")} English texts, ${count("de")} German`);
     for (const [, url] of html.matchAll(/<a\s[^>]*?href="([^"]+)"/g)) {
       if (/\.(md|txt)([?#]|$)/i.test(url)) problems.push(`${name}: link to a raw file: ${url}`);
       const [path, anchor] = url.split("#");

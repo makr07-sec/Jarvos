@@ -14,6 +14,7 @@
 //   never offered to other users: third-party apps may not offer claude.ai
 //   sign-in or its usage limits.
 
+use crate::lang::{tr, trf};
 use crate::storage;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -45,8 +46,10 @@ const MAX_MESSAGE_CHARS: usize = 4_000;
 const MAX_MESSAGES: usize = 6;
 const MAX_SCHEMA_CHARS: usize = 20_000;
 
-const NO_KEY_HINT: &str = "No Anthropic API key is set. Create one in the Anthropic Console under \
-API keys and paste it into JarvOS Settings under Claude.";
+fn no_key_hint() -> &'static str {
+    tr("No Anthropic API key is set. Create one in the Anthropic Console under \
+API keys and paste it into JarvOS Settings under Claude.", "Es ist kein Anthropic-API-Schlüssel gespeichert. Erstelle in der Anthropic Console unter API keys einen und füge ihn in den JarvOS-Einstellungen unter Claude ein.")
+}
 
 // ---------- API key ----------
 
@@ -108,8 +111,8 @@ pub fn claude_status(app: AppHandle) -> ClaudeStatus {
 pub fn claude_set_key(app: AppHandle, key: String) -> Result<(), String> {
     let key = key.trim();
     if !valid_key(key) {
-        return Err(format!(
-            "That doesn't look like an Anthropic API key (they start with {KEY_PREFIX})."
+        return Err(trf!(
+            "That doesn't look like an Anthropic API key (they start with {KEY_PREFIX}).", "Das sieht nicht nach einem Anthropic-API-Schlüssel aus (er beginnt mit {KEY_PREFIX})."
         ));
     }
     storage::write_private_json(&app, KEY_FILE, &json!({ "api_key": key }))
@@ -124,7 +127,7 @@ pub fn claude_clear_key(app: AppHandle) -> Result<(), String> {
 pub fn owner_unlock(app: AppHandle, code: String) -> Result<(), String> {
     let code = code.trim();
     if !code_matches(code, OWNER_CODE_SHA256) {
-        return Err("That code isn't right.".into());
+        return Err(tr("That code isn't right.", "Dieser Code stimmt nicht.").into());
     }
     storage::write_private_json(&app, OWNER_FILE, &json!({ "code": code }))
 }
@@ -180,7 +183,7 @@ fn check_request(req: &IntentRequest) -> Result<(), String> {
         || !req.schema.is_object()
         || req.schema.to_string().len() > MAX_SCHEMA_CHARS;
     if too_big {
-        Err("That request is too long for Claude.".into())
+        Err(tr("That request is too long for Claude.", "Diese Anfrage ist zu lang für Claude.").into())
     } else {
         Ok(())
     }
@@ -208,9 +211,9 @@ fn api_body(req: &IntentRequest) -> Value {
 /// response can start with thinking blocks), checked for a refusal or a cut.
 fn api_output(body: &Value) -> Result<String, String> {
     match body.get("stop_reason").and_then(Value::as_str) {
-        Some("refusal") => return Err("Claude declined that request.".into()),
+        Some("refusal") => return Err(tr("Claude declined that request.", "Claude hat diese Anfrage abgelehnt.").into()),
         Some("max_tokens") => {
-            return Err("Claude's answer was cut off. Try a shorter request.".into())
+            return Err(tr("Claude's answer was cut off. Try a shorter request.", "Claudes Antwort wurde abgeschnitten. Versuch es mit einer kürzeren Anfrage.").into())
         }
         _ => {}
     }
@@ -226,7 +229,7 @@ fn api_output(body: &Value) -> Result<String, String> {
         })
         .unwrap_or_default();
     if text.trim().is_empty() {
-        Err("Claude returned an empty answer.".into())
+        Err(tr("Claude returned an empty answer.", "Claude hat leer geantwortet.").into())
     } else {
         Ok(text)
     }
@@ -236,15 +239,15 @@ fn api_output(body: &Value) -> Result<String, String> {
 fn describe_status(status: u16, api_message: &str) -> String {
     match status {
         400 if api_message.to_lowercase().contains("credit balance") => {
-            "Your Anthropic credit balance is too low. Add credit in the Anthropic Console.".into()
+            tr("Your Anthropic credit balance is too low. Add credit in the Anthropic Console.", "Dein Anthropic-Guthaben reicht nicht. Lade in der Anthropic Console Guthaben nach.").into()
         }
-        401 | 403 => "Anthropic rejected the API key. Create a new one in the Anthropic Console \
-under API keys and paste it into JarvOS Settings under Claude."
+        401 | 403 => tr("Anthropic rejected the API key. Create a new one in the Anthropic Console \
+under API keys and paste it into JarvOS Settings under Claude.", "Anthropic hat den API-Schlüssel abgelehnt. Erstelle in der Anthropic Console unter API keys einen neuen und füge ihn in den JarvOS-Einstellungen unter Claude ein.")
             .into(),
-        429 => "Anthropic is rate limiting this key. Try again in a minute.".into(),
-        529 => "Claude is overloaded right now. Try again shortly.".into(),
-        500..=599 => format!("Anthropic had a problem (HTTP {status}). Try again later."),
-        _ => format!("Claude didn't accept the request (HTTP {status})."),
+        429 => tr("Anthropic is rate limiting this key. Try again in a minute.", "Anthropic bremst diesen Schlüssel gerade. Versuch es in einer Minute nochmals.").into(),
+        529 => tr("Claude is overloaded right now. Try again shortly.", "Claude ist gerade überlastet. Versuch es gleich nochmals.").into(),
+        500..=599 => trf!("Anthropic had a problem (HTTP {status}). Try again later.", "Bei Anthropic gab es ein Problem (HTTP {status}). Versuch es später nochmals."),
+        _ => trf!("Claude didn't accept the request (HTTP {status}).", "Claude hat die Anfrage nicht angenommen (HTTP {status})."),
     }
 }
 
@@ -252,7 +255,7 @@ async fn via_api(key: &str, req: &IntentRequest) -> Result<String, String> {
     let client = reqwest::Client::builder()
         .timeout(REQUEST_TIMEOUT)
         .build()
-        .map_err(|_| "Couldn't start the request to Claude.".to_string())?;
+        .map_err(|_| tr("Couldn't start the request to Claude.", "Die Anfrage an Claude liess sich nicht starten.").to_string())?;
     let res = client
         .post(API_URL)
         .header("x-api-key", key)
@@ -264,9 +267,9 @@ async fn via_api(key: &str, req: &IntentRequest) -> Result<String, String> {
         // key; still, only a fixed sentence goes back to the caller.
         .map_err(|e| {
             if e.is_timeout() {
-                "Claude took too long to answer.".to_string()
+                tr("Claude took too long to answer.", "Claude hat zu lange für die Antwort gebraucht.").to_string()
             } else {
-                "Couldn't reach Claude. Check your internet connection.".to_string()
+                tr("Couldn't reach Claude. Check your internet connection.", "Claude ist nicht erreichbar. Prüf deine Internetverbindung.").to_string()
             }
         })?;
     let status = res.status();
@@ -324,21 +327,21 @@ fn cli_args(schema: &str, system_file: &Path) -> Vec<String> {
 /// The structured answer from `claude -p --output-format json`.
 fn cli_output(stdout: &str) -> Result<String, String> {
     let v: Value = serde_json::from_str(stdout.trim())
-        .map_err(|_| "Claude Code didn't return an answer JarvOS can read.".to_string())?;
+        .map_err(|_| tr("Claude Code didn't return an answer JarvOS can read.", "Claude Code hat keine Antwort geliefert, die JarvOS lesen kann.").to_string())?;
     if v.get("is_error").and_then(Value::as_bool) == Some(true) {
         let result = v.get("result").and_then(Value::as_str).unwrap_or("");
         let lower = result.to_lowercase();
         if lower.contains("log in") || lower.contains("login") || lower.contains("logged in") {
             return Err(
-                "Claude Code isn't signed in. Run claude in a terminal and sign in.".into(),
+                tr("Claude Code isn't signed in. Run claude in a terminal and sign in.", "Claude Code ist nicht angemeldet. Starte claude in einem Terminal und melde dich an.").into(),
             );
         }
         let subtype = v.get("subtype").and_then(Value::as_str).unwrap_or("error");
-        return Err(format!("Claude Code couldn't answer ({subtype})."));
+        return Err(trf!("Claude Code couldn't answer ({subtype}).", "Claude Code konnte nicht antworten ({subtype})."));
     }
     match v.get("structured_output") {
         Some(out) if out.is_object() => Ok(out.to_string()),
-        _ => Err("Claude Code returned no structured answer.".into()),
+        _ => Err(tr("Claude Code returned no structured answer.", "Claude Code hat keine strukturierte Antwort geliefert.").into()),
     }
 }
 
@@ -371,7 +374,7 @@ fn system_file_name() -> String {
 fn run_cli(work_dir: &Path, req: &IntentRequest) -> Result<String, String> {
     let system_file = work_dir.join(system_file_name());
     std::fs::write(&system_file, format!("{}\n\n{}", req.system, req.context))
-        .map_err(|e| format!("Couldn't prepare the request for Claude Code: {e}"))?;
+        .map_err(|e| trf!("Couldn't prepare the request for Claude Code: {e}", "Die Anfrage an Claude Code liess sich nicht vorbereiten: {e}"))?;
     let result = spawn_cli(work_dir, &system_file, req);
     let _ = std::fs::remove_file(&system_file);
     result
@@ -410,7 +413,7 @@ fn spawn_cli(work_dir: &Path, system_file: &Path, req: &IntentRequest) -> Result
     let mut stdout = child
         .stdout
         .take()
-        .ok_or_else(|| "Couldn't read Claude Code's answer.".to_string())?;
+        .ok_or_else(|| tr("Couldn't read Claude Code's answer.", "Die Antwort von Claude Code liess sich nicht lesen.").to_string())?;
     let reader = std::thread::spawn(move || {
         let mut out = String::new();
         stdout.read_to_string(&mut out).map(|_| out)
@@ -423,20 +426,20 @@ fn spawn_cli(work_dir: &Path, system_file: &Path, req: &IntentRequest) -> Result
             Ok(None) if Instant::now() >= deadline => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err("Claude Code took too long to answer.".into());
+                return Err(tr("Claude Code took too long to answer.", "Claude Code hat zu lange für die Antwort gebraucht.").into());
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(100)),
             Err(_) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err("Couldn't wait for Claude Code.".into());
+                return Err(tr("Couldn't wait for Claude Code.", "Auf Claude Code liess sich nicht warten.").into());
             }
         }
     }
     let out = reader
         .join()
-        .map_err(|_| "Couldn't read Claude Code's answer.".to_string())?
-        .map_err(|_| "Couldn't read Claude Code's answer.".to_string())?;
+        .map_err(|_| tr("Couldn't read Claude Code's answer.", "Die Antwort von Claude Code liess sich nicht lesen.").to_string())?
+        .map_err(|_| tr("Couldn't read Claude Code's answer.", "Die Antwort von Claude Code liess sich nicht lesen.").to_string())?;
     cli_output(&out)
 }
 
@@ -449,23 +452,23 @@ pub async fn claude_intent(app: AppHandle, request: IntentRequest) -> Result<Str
     match request.via {
         Via::ApiKey => {
             let Some(key) = read_key(&app) else {
-                return Err(NO_KEY_HINT.into());
+                return Err(no_key_hint().into());
             };
             via_api(&key, &request).await
         }
         Via::ClaudeCode => {
             if !owner_unlocked(&app) {
                 return Err(
-                    "Claude through Claude Code is a developer option that isn't unlocked here."
+                    tr("Claude through Claude Code is a developer option that isn't unlocked here.", "Claude über Claude Code ist eine Entwickleroption, die hier nicht freigeschaltet ist.")
                         .into(),
                 );
             }
             let work_dir = storage::data_dir(&app)?.join("claude-code");
             std::fs::create_dir_all(&work_dir)
-                .map_err(|e| format!("Couldn't prepare the request for Claude Code: {e}"))?;
+                .map_err(|e| trf!("Couldn't prepare the request for Claude Code: {e}", "Die Anfrage an Claude Code liess sich nicht vorbereiten: {e}"))?;
             tauri::async_runtime::spawn_blocking(move || run_cli(&work_dir, &request))
                 .await
-                .map_err(|_| "Claude Code stopped unexpectedly.".to_string())?
+                .map_err(|_| tr("Claude Code stopped unexpectedly.", "Claude Code hat unerwartet aufgehört.").to_string())?
         }
     }
 }

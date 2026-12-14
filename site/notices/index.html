@@ -5,6 +5,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>JarvOS · Third-party licenses</title>
+    <script src="/lang.js"></script>
     <meta name="description" content="Licenses of the third-party components JarvOS bundles." />
     <meta name="color-scheme" content="dark light" />
     <link rel="canonical" href="https://www.jarvos.app/notices" />
@@ -795,6 +796,31 @@
       .foot-links a {
         color: var(--text-mid);
       }
+      .lang-pick {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        color: var(--text-mid);
+      }
+      .lang-pick[hidden] {
+        display: none;
+      }
+      .lang-pick select {
+        font-family: var(--font-mono);
+        font-size: 12.5px;
+        color: var(--text-hi);
+        background: var(--bg-1);
+        border: 1px solid var(--panel-brd);
+        border-radius: 8px;
+        padding: 4px 8px;
+      }
+
+      /* ---- English and German side by side (lang.js) ---- */
+      html:not([data-lang="de"]) [data-l="de"],
+      html[data-lang="de"] [data-l="en"] {
+        display: none !important;
+      }
 
       @media (prefers-reduced-motion: reduce) {
         .nebula,
@@ -878,16 +904,17 @@
         </a>
         <nav class="top-links">
           <a href="/#download">Download</a>
-          <a href="https://github.com/makr07-sec/Jarvos" rel="noopener" class="hide-xs">Source</a>
-          <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle color theme">
+          <a href="https://github.com/makr07-sec/Jarvos" rel="noopener" class="hide-xs"><span data-l="en">Source</span><span data-l="de" lang="de-CH">Quellcode</span></a>
+          <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle color theme" data-de-aria-label="Hell oder Dunkel">
             <span id="theme-label">☾ Dark</span>
           </button>
         </nav>
       </div>
     </header>
 
-    <main class="wrap doc">
+    <main class="wrap doc" lang="en">
       <h1>Third-party licenses</h1>
+      <p data-l="de" lang="de-CH">Rechtstexte gibt es nur auf Englisch.</p>
 <p>JarvOS itself is licensed under the PolyForm Noncommercial License 1.0.0, with commercial
 licenses on request (<a href="mailto:contact@helveticlabs.org" rel="noopener">contact@helveticlabs.org</a>; see <a href="/license" rel="noopener">LICENSE</a>). This file lists the
 licenses of production third-party components it bundles: npm packages
@@ -1013,16 +1040,24 @@ commercial deployment. <code>ollama show &lt;model&gt; --license</code> prints i
 
     <footer>
       <div class="wrap foot-inner">
-        <span class="note">JarvOS · one orb, nine states, zero clutter · runs on your machine · no trackers · source available · free for personal use; for business use, a commercial license: <a href="mailto:contact@helveticlabs.org">contact@helveticlabs.org</a></span>
+        <span class="note"><span data-l="en">JarvOS · one orb, nine states, zero clutter · runs on your machine · no trackers · source available · free for personal use; for business use, a commercial license: <a href="mailto:contact@helveticlabs.org">contact@helveticlabs.org</a></span><span data-l="de" lang="de-CH">JarvOS · ein Orb, neun Zustände, null Ballast · läuft auf deinem Computer · keine Tracker · Quellcode einsehbar · privat gratis; für den geschäftlichen Einsatz eine kommerzielle Lizenz: <a href="mailto:contact@helveticlabs.org">contact@helveticlabs.org</a></span></span>
         <nav class="foot-links">
-          <a href="https://github.com/makr07-sec/Jarvos" rel="noopener">Source code (GitHub)</a>
+          <a href="https://github.com/makr07-sec/Jarvos" rel="noopener"><span data-l="en">Source code (GitHub)</span><span data-l="de" lang="de-CH">Quellcode (GitHub)</span></a>
           <a href="https://github.com/makr07-sec/jarvos-downloads/releases" rel="noopener">Releases</a>
-          <a href="/privacy">Privacy</a>
-          <a href="/imprint">Imprint</a>
+          <a href="/privacy"><span data-l="en">Privacy</span><span data-l="de" lang="de-CH">Datenschutz</span></a>
+          <a href="/imprint"><span data-l="en">Imprint</span><span data-l="de" lang="de-CH">Impressum</span></a>
           <a href="/eula">EULA</a>
-          <a href="/license">License (PolyForm Noncommercial)</a>
-          <a href="/license#commercial-license">Commercial license</a>
-          <a href="/notices">Third-party licenses</a>
+          <a href="/license"><span data-l="en">License (PolyForm Noncommercial)</span><span data-l="de" lang="de-CH">Lizenz (PolyForm Noncommercial)</span></a>
+          <a href="/license#commercial-license"><span data-l="en">Commercial license</span><span data-l="de" lang="de-CH">Kommerzielle Lizenz</span></a>
+          <a href="/notices"><span data-l="en">Third-party licenses</span><span data-l="de" lang="de-CH">Lizenzen von Drittanbietern</span></a>
+          <label class="lang-pick" hidden>
+            <span data-l="en">Language</span><span data-l="de" lang="de-CH">Sprache</span>
+            <select id="lang">
+              <option value="auto" data-de-text="Automatisch">Automatic</option>
+              <option value="en">English</option>
+              <option value="de">Deutsch</option>
+            </select>
+          </label>
         </nav>
       </div>
     </footer>
@@ -1034,7 +1069,7 @@ commercial deployment. <code>ollama show &lt;model&gt; --license</code> prints i
         var label = document.getElementById("theme-label");
         function apply(t) {
           root.setAttribute("data-theme", t);
-          label.textContent = t === "light" ? "☀ Light" : "☾ Dark";
+          label.textContent = t === "light" ? window.jarvosLang.t("☀ Light", "☀ Hell") : window.jarvosLang.t("☾ Dark", "☾ Dunkel");
         }
         var stored = null;
         try {

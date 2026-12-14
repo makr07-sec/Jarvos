@@ -9,6 +9,7 @@
 // keys to another app needs no permission on Windows and X11, but macOS asks
 // for Accessibility access the first time (docs/USER_GUIDE.md).
 
+use crate::lang::{tr, trf};
 use arboard::{Clipboard, ImageData};
 use enigo::{Direction, Enigo, Key, Keyboard, Settings};
 use serde_json::{json, Value};
@@ -88,7 +89,7 @@ fn chat_request(model: &str, text: &str) -> Value {
 /// is pasted exactly as returned.
 fn reply_text(response: &Value, original: &str) -> Result<String, String> {
     if response.get("done_reason").and_then(|d| d.as_str()) == Some("length") {
-        return Err("The local model ran out of room, so your text was left as it was.".into());
+        return Err(tr("The local model ran out of room, so your text was left as it was.", "Dem lokalen Modell ging der Platz aus, darum blieb dein Text, wie er war.").into());
     }
     let text = response
         .get("message")
@@ -97,9 +98,9 @@ fn reply_text(response: &Value, original: &str) -> Result<String, String> {
         .map(str::trim)
         .unwrap_or("");
     if text.is_empty() {
-        Err("The local model returned nothing, so your text was left as it was.".into())
+        Err(tr("The local model returned nothing, so your text was left as it was.", "Das lokale Modell hat nichts geliefert, darum blieb dein Text, wie er war.").into())
     } else if text.chars().count() > original.chars().count() * 3 + 200 {
-        Err("The local model's answer looked wrong, so your text was left as it was.".into())
+        Err(tr("The local model's answer looked wrong, so your text was left as it was.", "Die Antwort des lokalen Modells sah falsch aus, darum blieb dein Text, wie er war.").into())
     } else {
         let lead = &original[..original.len() - original.trim_start().len()];
         let trail = &original[original.trim_end().len()..];
@@ -110,12 +111,12 @@ fn reply_text(response: &Value, original: &str) -> Result<String, String> {
 fn check_selection(text: &str) -> Result<(), String> {
     if text.trim().is_empty() {
         return Err(
-            "Nothing was copied. Select some text first, then press the rewrite hotkey.".into(),
+            tr("Nothing was copied. Select some text first, then press the rewrite hotkey.", "Es wurde nichts kopiert. Markiere zuerst Text und drück dann das Tastenkürzel zum Umschreiben.").into(),
         );
     }
     if text.chars().count() > MAX_SELECTION_CHARS {
-        return Err(format!(
-            "That selection is too long to rewrite (over {MAX_SELECTION_CHARS} characters)."
+        return Err(trf!(
+            "That selection is too long to rewrite (over {MAX_SELECTION_CHARS} characters).", "Diese Auswahl ist zu lang zum Umschreiben (über {MAX_SELECTION_CHARS} Zeichen)."
         ));
     }
     Ok(())
@@ -173,7 +174,7 @@ fn copy_marker() -> String {
 }
 
 fn open_clipboard() -> Result<Clipboard, String> {
-    Clipboard::new().map_err(|e| format!("Couldn't open the clipboard: {e}"))
+    Clipboard::new().map_err(|e| trf!("Couldn't open the clipboard: {e}", "Die Zwischenablage liess sich nicht öffnen: {e}"))
 }
 
 /// Clipboard text for a skill's {clipboard} placeholder. The webview asks for
@@ -184,7 +185,7 @@ pub fn read_clipboard_text() -> Result<String, String> {
     match open_clipboard()?.get_text() {
         Ok(text) => Ok(text),
         Err(arboard::Error::ContentNotAvailable) => Ok(String::new()),
-        Err(e) => Err(format!("Couldn't read the clipboard: {e}")),
+        Err(e) => Err(trf!("Couldn't read the clipboard: {e}", "Die Zwischenablage liess sich nicht lesen: {e}")),
     }
 }
 
@@ -203,7 +204,7 @@ fn chord_key(letter: char) -> Key {
 
 fn press_chord(letter: char) -> Result<(), String> {
     let mut enigo = Enigo::new(&Settings::default())
-        .map_err(|e| format!("Couldn't send keystrokes to the other app: {e}"))?;
+        .map_err(|e| trf!("Couldn't send keystrokes to the other app: {e}", "Die Tastendrücke kamen nicht bei der anderen App an: {e}"))?;
     let modifier = if cfg!(target_os = "macos") {
         Key::Meta
     } else {
@@ -214,7 +215,7 @@ fn press_chord(letter: char) -> Result<(), String> {
     for held in [Key::Control, Key::Shift, Key::Alt, Key::Meta] {
         let _ = enigo.key(held, Direction::Release);
     }
-    let fail = |e: enigo::InputError| format!("Couldn't send keystrokes to the other app: {e}");
+    let fail = |e: enigo::InputError| trf!("Couldn't send keystrokes to the other app: {e}", "Die Tastendrücke kamen nicht bei der anderen App an: {e}");
     enigo.key(modifier, Direction::Press).map_err(fail)?;
     let clicked = enigo.key(chord_key(letter), Direction::Click);
     let released = enigo.key(modifier, Direction::Release);
@@ -229,9 +230,9 @@ fn send_chord(app: &AppHandle, letter: char) -> Result<(), String> {
     app.run_on_main_thread(move || {
         let _ = tx.send(press_chord(letter));
     })
-    .map_err(|e| format!("Couldn't send keystrokes: {e}"))?;
+    .map_err(|e| trf!("Couldn't send keystrokes: {e}", "Die Tastendrücke liessen sich nicht senden: {e}"))?;
     rx.recv_timeout(Duration::from_secs(5))
-        .map_err(|_| "Sending keystrokes timed out.".to_string())?
+        .map_err(|_| tr("Sending keystrokes timed out.", "Das Senden der Tastendrücke hat zu lange gedauert.").to_string())?
 }
 
 // ---------- the two blocking halves ----------
@@ -246,7 +247,7 @@ fn capture_selection(app: &AppHandle) -> Result<(String, Saved), String> {
     let marker = copy_marker();
     if let Err(e) = quiet_set(&mut cb).text(marker.clone()) {
         restore(&mut cb, saved);
-        return Err(format!("Couldn't use the clipboard: {e}"));
+        return Err(trf!("Couldn't use the clipboard: {e}", "Die Zwischenablage liess sich nicht benutzen: {e}"));
     }
     std::thread::sleep(MODIFIER_SETTLE);
     if let Err(e) = send_chord(app, 'c') {
@@ -277,7 +278,7 @@ fn paste_and_restore(app: &AppHandle, text: String, saved: Saved) -> Result<(), 
     let mut cb = open_clipboard()?;
     if let Err(e) = quiet_set(&mut cb).text(text) {
         restore(&mut cb, saved);
-        return Err(format!("Couldn't put the result on the clipboard: {e}"));
+        return Err(trf!("Couldn't put the result on the clipboard: {e}", "Das Ergebnis liess sich nicht in die Zwischenablage legen: {e}"));
     }
     std::thread::sleep(Duration::from_millis(60));
     let sent = send_chord(app, 'v');
@@ -300,19 +301,19 @@ async fn ask_model(model: &str, text: &str) -> Result<String, String> {
         .await
         .map_err(|e| {
             if e.is_timeout() {
-                "The local model took too long, so your text was left as it was.".to_string()
+                tr("The local model took too long, so your text was left as it was.", "Das lokale Modell hat zu lange gebraucht, darum blieb dein Text, wie er war.").to_string()
             } else {
-                "I can't reach the local model. Is Ollama running?".to_string()
+                tr("I can't reach the local model. Is Ollama running?", "Ich erreiche das lokale Modell nicht. Läuft Ollama?").to_string()
             }
         })?;
     let status = res.status();
     if !status.is_success() {
-        return Err(format!("The local model answered with HTTP {status}."));
+        return Err(trf!("The local model answered with HTTP {status}.", "Das lokale Modell hat mit HTTP {status} geantwortet."));
     }
     let body: Value = res
         .json()
         .await
-        .map_err(|_| "The local model sent an unreadable answer.".to_string())?;
+        .map_err(|_| tr("The local model sent an unreadable answer.", "Das lokale Modell hat eine unlesbare Antwort geschickt.").to_string())?;
     reply_text(&body, text)
 }
 
@@ -321,7 +322,7 @@ async fn blocking<T: Send + 'static>(
 ) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(job)
         .await
-        .map_err(|e| format!("Rewrite task failed: {e}"))?
+        .map_err(|e| trf!("Rewrite task failed: {e}", "Das Umschreiben ist fehlgeschlagen: {e}"))?
 }
 
 async fn rewrite_selection(app: &AppHandle, model: String) -> Result<(), String> {
@@ -356,7 +357,7 @@ pub fn trigger(
     }
     let Some(model) = model.filter(|m| !m.is_empty()) else {
         state.busy.store(false, Ordering::SeqCst);
-        fail("Pick a local model in Settings, Model, before using the rewrite hotkey.");
+        fail(tr("Pick a local model in Settings, Model, before using the rewrite hotkey.", "Wähl unter Einstellungen, Modell, ein lokales Modell, bevor du das Tastenkürzel zum Umschreiben nutzt."));
         return;
     };
     let app = app.clone();

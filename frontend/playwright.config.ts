@@ -7,7 +7,8 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? "html" : "list",
-  use: { baseURL: "http://localhost:4173", trace: "on-first-retry" },
+  // The tests read English: the app follows the browser's language.
+  use: { baseURL: "http://localhost:4173", trace: "on-first-retry", locale: "en-GB" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
     command: "npm run build && npm run preview -- --port 4173 --strictPort",

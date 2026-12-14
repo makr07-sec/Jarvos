@@ -91,6 +91,8 @@ Productivity
 
 ## German (de-de)
 
+*Updated 2026-12-10 to the words the app uses (Orb, Weckwort); **not yet submitted**.*
+
 ### Produktname
 
 JarvOS
@@ -98,15 +100,15 @@ JarvOS
 ### Beschreibung
 
 JarvOS ist ein Sprachassistent, der auf deinem PC läuft, nicht in der Cloud. Die ganze Oberfläche
-ist eine einzige lebendige Kugel.
+ist ein einziger lebendiger Orb.
 
-Sag „Jarvis“ oder drück Ctrl+Shift+J, sprich deinen Wunsch, und ein lokales KI-Modell in Ollama
+Sag „Jarvis“ oder drück Ctrl+Shift+J, sag, was du brauchst, und ein lokales KI-Modell in Ollama
 versteht, was du willst: eine App öffnen, eine Website oder ein Dashboard öffnen, eines deiner
-eigenen Skripte starten. JarvOS erledigt es und antwortet laut. Spracherkennung, Aktivierungswort,
+eigenen Skripte starten. JarvOS erledigt es und antwortet laut. Spracherkennung, Weckwort,
 Modell und Stimme laufen alle auf deinem PC.
 
 Was JarvOS darf, bestimmst du: Einstellungen → Skills listet jede App, jeden Link und jedes Skript,
-das es starten darf. Der strenge Modus lehnt alles andere ab, der Nachfrage-Modus fragt dich zuerst.
+das es starten darf. Der Freigabemodus „strict“ lehnt alles andere ab, „prompt“ fragt dich zuerst.
 
 Privat von Grund auf: kein Konto, keine Telemetrie, kein Chatverlauf. Die Sprachschleife schickt
 nichts ins Internet. Optionale Extras schaltest du selbst ein: eine SignalForge-Inbox („merk dir,
@@ -117,7 +119,7 @@ JarvOS braucht Ollama (gratis, ollama.com) mit einem Modell wie llama3.2. Die Ei
 und hilft beim Laden eines Modells.
 
 Lizenz: gratis für private Nutzung, Studium, Forschung, Hobbyprojekte und nicht-kommerzielle
-Organisationen (PolyForm Noncommercial 1.0.0). Die mitgelieferten Aktivierungswort-Modelle sind nur
+Organisationen (PolyForm Noncommercial 1.0.0). Die mitgelieferten Weckwort-Modelle sind nur
 für nicht-kommerzielle Nutzung. Vollständige Bedingungen: https://www.jarvos.app/eula
 
 ### Neuerungen in dieser Version
@@ -125,14 +127,19 @@ für nicht-kommerzielle Nutzung. Vollständige Bedingungen: https://www.jarvos.a
 Bei der ersten Einreichung leer (Partner Center erlaubt dort keinen Text). Ab der nächsten
 Einreichung: was sich in dieser Version geändert hat, in einfachen Worten.
 
+Für 1.16.0:
+
+Mit JarvOS auf Deutsch sind jetzt auch Fehlermeldungen und Mitteilungen deutsch, ebenso die Titel
+der Anleitungen und die Art jedes Skills.
+
 ### Produktfunktionen (eine pro Zeile)
 
 Sprachassistent, der ganz auf deinem PC mit einem lokalen KI-Modell läuft
-Aktivierungswort („Jarvis“) oder globale Tastenkombination, Push-to-Talk möglich
+Weckwort („Jarvis“) oder globales Tastenkürzel, Push-to-Talk möglich
 Öffnet Apps, Websites und eigene Skripte per Sprache
 Du bestimmst, was es starten darf: eine Liste erlaubter Skills
 Antwortet laut mit einer Stimme direkt auf dem PC
-Eine Kugel mit neun Zuständen zeigt, was gerade passiert
+Ein Orb mit neun Zuständen zeigt, was gerade passiert
 Deutsch und Englisch
 Kein Konto, keine Telemetrie, kein Chatverlauf
 Startet auf Wunsch mit Windows und wartet im Infobereich
@@ -140,11 +147,11 @@ Startet auf Wunsch mit Windows und wartet im Infobereich
 ### Kurzbeschreibung (Short description)
 
 JarvOS ist ein Sprachassistent, der auf deinem PC läuft, nicht in der Cloud. Die ganze Oberfläche
-ist eine einzige lebendige Kugel.
+ist ein einziger lebendiger Orb.
 
 ### Screenshot-Untertitel (in dieser Reihenfolge)
 
-1. Eine Kugel zeigt, was JarvOS gerade tut
+1. Ein Orb zeigt, was JarvOS gerade tut
 2. Hört zu: sag, was du brauchst
 3. Denkt nach: ein lokales KI-Modell versteht die Bitte
 4. Spricht: JarvOS antwortet laut
@@ -153,12 +160,12 @@ ist eine einzige lebendige Kugel.
 ### Zusätzliche Lizenzbedingungen (Additional license terms)
 
 Gratis für nicht-kommerzielle Nutzung unter der PolyForm Noncommercial License 1.0.0. Die
-mitgelieferten Aktivierungswort-Modelle sind nur für nicht-kommerzielle Nutzung. Vollständige
+mitgelieferten Weckwort-Modelle sind nur für nicht-kommerzielle Nutzung. Vollständige
 Bedingungen: https://www.jarvos.app/eula
 
 ### Suchbegriffe (7 Felder, je einer)
 
-Sprachassistent, lokale KI, Ollama, offline, Aktivierungswort, Datenschutz, Tastenkombination
+Sprachassistent, lokale KI, Ollama, offline, Weckwort, Datenschutz, Tastenkürzel
 
 ### Zusätzliche Systemanforderungen
 
