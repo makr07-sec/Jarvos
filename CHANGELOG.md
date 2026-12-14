@@ -1,3 +1,10 @@
+# [1.16.0](https://github.com/makr07-sec/Jarvos/compare/v1.15.0...v1.16.0) (2026-12-14)
+
+
+### Features
+
+* German and English in the shell and on jarvos.app ([#88](https://github.com/makr07-sec/Jarvos/issues/88)) ([253b8c1](https://github.com/makr07-sec/Jarvos/commit/253b8c1edb2b4e8f68ad8d159f1c98f544b2ef3d))
+
 # [1.15.0](https://github.com/makr07-sec/Jarvos/compare/v1.14.2...v1.15.0) (2026-12-03)
 
 
