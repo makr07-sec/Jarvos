@@ -175,6 +175,10 @@ fn set_tray_language(app: AppHandle, lang: String) -> Result<(), String> {
             item.set_text(if german { *de } else { *en }).map_err(|e| e.to_string())?;
         }
     }
+    // An open Settings window keeps its title in step.
+    if let Some(w) = app.get_webview_window("settings") {
+        let _ = w.set_title(lang::tr("JarvOS Settings", "JarvOS Einstellungen"));
+    }
     Ok(())
 }
 

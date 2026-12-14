@@ -2,7 +2,7 @@
 
 What changed in each version of JarvOS, newest first. Each download on the public download page carries its entry.
 
-## 1.16.0 (2026-12-10)
+## 1.16.0 (2026-12-14)
 
 ### New
 

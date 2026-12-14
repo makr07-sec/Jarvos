@@ -237,7 +237,7 @@ fn load_session(env: &Environment, path: &Path) -> Result<Session, String> {
         .with_intra_threads(1)
         .map_err(|e| e.to_string())?
         .commit_from_file(path)
-        .map_err(|e| format!("couldn't load {}: {e}", path.display()))
+        .map_err(|e| trf!("Couldn't load {}: {e}", "{} liess sich nicht laden: {e}", path.display()))
 }
 
 fn run_capture(app: &AppHandle, models: PhraseModels, stop_rx: Receiver<()>) -> Result<(), String> {

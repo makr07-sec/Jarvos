@@ -131,7 +131,7 @@ mod windows {
             .args(["/C", "start", "", target])
             .creation_flags(CREATE_NO_WINDOW)
             .spawn()
-            .map_err(|e| format!("Couldn't start \"{target}\": {e}"))?;
+            .map_err(|e| trf!("Couldn't start \"{target}\": {e}", "„{target}“ liess sich nicht starten: {e}"))?;
         Ok(())
     }
 
@@ -154,7 +154,7 @@ mod windows {
                 .args(["url.dll,FileProtocolHandler", url])
                 .creation_flags(CREATE_NO_WINDOW)
                 .spawn()
-                .map_err(|e| format!("Couldn't open \"{url}\": {e}"))?;
+                .map_err(|e| trf!("Couldn't open \"{url}\": {e}", "„{url}“ liess sich nicht öffnen: {e}"))?;
             Ok(())
         }
 
@@ -181,7 +181,7 @@ mod windows {
                 .arg(path)
                 .creation_flags(CREATE_NO_WINDOW)
                 .spawn()
-                .map_err(|e| format!("Couldn't open {}: {e}", path.display()))?;
+                .map_err(|e| trf!("Couldn't open {}: {e}", "{} liess sich nicht öffnen: {e}", path.display()))?;
             Ok(())
         }
     }
@@ -204,7 +204,7 @@ mod macos {
         Command::new("open")
             .args(args)
             .spawn()
-            .map_err(|e| format!("Couldn't start \"{context}\": {e}"))?;
+            .map_err(|e| trf!("Couldn't start \"{context}\": {e}", "„{context}“ liess sich nicht starten: {e}"))?;
         Ok(())
     }
 
@@ -242,7 +242,7 @@ mod macos {
             Command::new("open")
                 .arg(path)
                 .spawn()
-                .map_err(|e| format!("Couldn't open {}: {e}", path.display()))?;
+                .map_err(|e| trf!("Couldn't open {}: {e}", "{} liess sich nicht öffnen: {e}", path.display()))?;
             Ok(())
         }
     }
@@ -270,7 +270,7 @@ mod linux {
             Command::new("sh")
                 .args(["-c", target])
                 .spawn()
-                .map_err(|e| format!("Couldn't start \"{target}\": {e}"))?;
+                .map_err(|e| trf!("Couldn't start \"{target}\": {e}", "„{target}“ liess sich nicht starten: {e}"))?;
             Ok(())
         }
 
@@ -279,7 +279,7 @@ mod linux {
             Command::new("xdg-open")
                 .arg(url)
                 .spawn()
-                .map_err(|e| format!("Couldn't start \"{url}\": {e}"))?;
+                .map_err(|e| trf!("Couldn't start \"{url}\": {e}", "„{url}“ liess sich nicht starten: {e}"))?;
             Ok(())
         }
 
@@ -303,7 +303,7 @@ mod linux {
             Command::new("xdg-open")
                 .arg(path)
                 .spawn()
-                .map_err(|e| format!("Couldn't open {}: {e}", path.display()))?;
+                .map_err(|e| trf!("Couldn't open {}: {e}", "{} liess sich nicht öffnen: {e}", path.display()))?;
             Ok(())
         }
     }
@@ -311,6 +311,8 @@ mod linux {
 
 #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
 mod stub {
+    use crate::lang::tr;
+
     /// Desktop targets are windows/macos/linux; anything else (e.g. other
     /// Unix variants) gets honest errors instead of silent no-ops (spec §11
     /// reliability) rather than a half-guessed adapter.

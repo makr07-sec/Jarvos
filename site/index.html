@@ -1253,7 +1253,7 @@
               var d = new Date(release.published_at);
               pub.textContent = window.jarvosLang.german
                 ? "veröffentlicht am " + d.toLocaleDateString("de-CH", { year: "numeric", month: "numeric", day: "numeric" })
-                : "released " + d.toLocaleDateString("en-GB", { year: "numeric", month: "short", day: "numeric" });
+                : "released " + d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
             }
           } else {
             verBadge.textContent = t("no published release yet", "noch keine Version veröffentlicht");

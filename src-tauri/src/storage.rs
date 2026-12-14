@@ -47,7 +47,7 @@ fn read_json_at(dir: &Path, name: &str) -> Result<Option<Value>, String> {
     if !path.exists() {
         return Ok(None);
     }
-    let text = fs::read_to_string(&path).map_err(|e| format!("Couldn't read {name}: {e}"))?;
+    let text = fs::read_to_string(&path).map_err(|e| trf!("Couldn't read {name}: {e}", "{name} liess sich nicht lesen: {e}"))?;
     serde_json::from_str(&text)
         .map(Some)
         .map_err(|e| trf!("{name} is corrupt: {e}", "{name} ist beschädigt: {e}"))
@@ -57,8 +57,8 @@ fn write_json_at(dir: &Path, name: &str, value: &Value) -> Result<(), String> {
     let path = dir.join(name);
     let tmp = dir.join(format!("{name}.tmp"));
     let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
-    fs::write(&tmp, text).map_err(|e| format!("Couldn't write {name}: {e}"))?;
-    fs::rename(&tmp, &path).map_err(|e| format!("Couldn't save {name}: {e}"))?;
+    fs::write(&tmp, text).map_err(|e| trf!("Couldn't write {name}: {e}", "{name} liess sich nicht schreiben: {e}"))?;
+    fs::rename(&tmp, &path).map_err(|e| trf!("Couldn't save {name}: {e}", "{name} liess sich nicht speichern: {e}"))?;
     Ok(())
 }
 
@@ -78,11 +78,11 @@ fn write_private_json_at(dir: &Path, name: &str, value: &Value) -> Result<(), St
     }
     let mut file = options
         .open(&tmp)
-        .map_err(|e| format!("Couldn't write {name}: {e}"))?;
+        .map_err(|e| trf!("Couldn't write {name}: {e}", "{name} liess sich nicht schreiben: {e}"))?;
     file.write_all(text.as_bytes())
-        .map_err(|e| format!("Couldn't write {name}: {e}"))?;
+        .map_err(|e| trf!("Couldn't write {name}: {e}", "{name} liess sich nicht schreiben: {e}"))?;
     drop(file);
-    fs::rename(&tmp, &path).map_err(|e| format!("Couldn't save {name}: {e}"))?;
+    fs::rename(&tmp, &path).map_err(|e| trf!("Couldn't save {name}: {e}", "{name} liess sich nicht speichern: {e}"))?;
     Ok(())
 }
 
@@ -90,7 +90,7 @@ fn remove_file_at(dir: &Path, name: &str) -> Result<(), String> {
     match fs::remove_file(dir.join(name)) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(format!("Couldn't delete {name}: {e}")),
+        Err(e) => Err(trf!("Couldn't delete {name}: {e}", "{name} liess sich nicht löschen: {e}")),
     }
 }
 
