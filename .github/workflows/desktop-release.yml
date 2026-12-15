@@ -297,7 +297,7 @@ jobs:
       # package's startup task for "start at sign-in" (store.rs, autostart.rs).
       # Skipped until the Partner Center identity is stored as repository variables
       # MSSTORE_IDENTITY_NAME, MSSTORE_PUBLISHER and MSSTORE_PUBLISHER_DISPLAY_NAME.
-      # Kept as a workflow artifact for the upload in Partner Center, not published
+      # Kept as a workflow artifact for msstore.yml (the Store submission), not published
       # with the release (outside the Store an unsigned MSIX does not install), and
       # never able to fail the release legs.
       - name: Package for the Microsoft Store (MSIX)
