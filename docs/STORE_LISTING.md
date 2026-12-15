@@ -1,15 +1,20 @@
 # Microsoft Store listing — JarvOS
 
-Copy these into Partner Center → JarvOS → submission → Store listings: English (en-us) and German
-(de-de). Keep them in step with README.md, PRIVACY.md and the EULA. Package: the `jarvos-msix`
-artifact of the release run (docs/CODE_SIGNING.md → "The Microsoft Store signs it for free").
-Screenshots: `docs/store/*.png` (1366 px wide, made from the orb captures in `docs/media/`), the
-same five in both languages.
+The Store listing follows this file by itself: `.github/workflows/msstore.yml` runs
+`scripts/msstore.py`, which compares the Store with this file, `docs/store/` (screenshots) and
+`docs/RELEASE_NOTES.md`, and submits the difference through the Microsoft Store submission API,
+with the `jarvos-msix` package of the latest published release (docs/CODE_SIGNING.md → "The
+Microsoft Store signs it for free"). It runs on a change to this file, on a published release and
+weekly; nothing is submitted before 2026-12-19. A change here reaches the Store once the app it
+describes is released: while main holds unreleased features, the Store keeps the text of the
+latest published release. Keep the headings: the script reads them. Keep the texts in step with
+README.md, PRIVACY.md and the EULA. Screenshots: `docs/store/*.png` (1366 px wide, made from the
+orb captures in `docs/media/`), the same five in both languages (a `docs/store/de/` folder would
+give German its own).
 
 **Live since 2026-12-06:** https://apps.microsoft.com/detail/9NZF23LG77QC (Store ID 9NZF23LG77QC,
-package family `HelveticLabs.JarvOS_cy01t7rbh76ra`). This file is the listing as submitted on
-2026-12-05; a change goes in as a new submission in Partner Center (a text-only change needs no
-new package).
+package family `HelveticLabs.JarvOS_cy01t7rbh76ra`). The English listing went in by hand on
+2026-12-05; from 2026-12-19 on, the script submits every change.
 
 ## English (en-us)
 
@@ -43,8 +48,7 @@ Full terms: https://www.jarvos.app/eula
 
 ### What's new in this version
 
-Blank in the first submission (Partner Center allows no text there). From the next submission on:
-what changed in this version, in plain words, from docs/RELEASE_NOTES.md.
+Filled in by the script: the docs/RELEASE_NOTES.md entry of the version in the Store package.
 
 ### Product features (one per line)
 
@@ -91,7 +95,10 @@ Productivity
 
 ## German (de-de)
 
-*Updated 2026-12-10 to the words the app uses (Orb, Weckwort); **not yet submitted**.*
+*Updated 2026-12-10 to the words the app uses (Orb, Weckwort). Not in the Store yet: the script
+adds it with the first submission from 2026-12-19 on, once 1.16.0 (the release that brings German)
+is published. It starts as a copy of the English listing (website, support, privacy policy) and
+then gets the texts and captions below.*
 
 ### Produktname
 
@@ -124,8 +131,8 @@ für nicht-kommerzielle Nutzung. Vollständige Bedingungen: https://www.jarvos.a
 
 ### Neuerungen in dieser Version
 
-Bei der ersten Einreichung leer (Partner Center erlaubt dort keinen Text). Ab der nächsten
-Einreichung: was sich in dieser Version geändert hat, in einfachen Worten.
+The script uses the paragraph after a "Für x.y.z:" line for the version in the Store package;
+for a version without one, the English text from docs/RELEASE_NOTES.md.
 
 Für 1.16.0:
 

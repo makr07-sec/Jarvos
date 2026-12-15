@@ -167,6 +167,31 @@ How it is built and shipped:
   `MSSTORE_PUBLISHER_DISPLAY_NAME` hold the values from Partner Center → Product management →
   Product identity (they must match exactly). `msix.yml` packs a test-identity build on changes
   to the packaging and compiles the Windows-only Store code.
+- Submission: automatic. `.github/workflows/msstore.yml` runs `scripts/msstore.py` on a
+  published release, on a change to `docs/STORE_LISTING.md` or `docs/store/`, weekly and once
+  on 2026-12-19. It compares the last published Store submission with the repo (listing texts
+  in English and German, screenshots, "What's new" from `docs/RELEASE_NOTES.md`, the package
+  of the latest published release) and, when something differs, creates a submission through
+  the Microsoft Store submission API, uploads the new files, commits it and waits for the
+  commit. Microsoft certifies it and publishes it. Nothing is submitted before 2026-12-19
+  (owner's rule). Texts wait for the release gate too: while main holds feat/fix/perf/revert/
+  breaking commits after the latest published tag, the listing and screenshots of that tag are
+  used, so the Store never describes a feature the installed app lacks (a tag whose listing the
+  script cannot read yet, such as v1.15.0, makes the run wait for the next release). A field the
+  listing leaves empty is never blanked in the Store. A submission still in certification makes
+  the run wait for the next one. An open submission the script did not just make is never
+  deleted, as it may be a draft made by hand: if it is unsent (`PendingCommit`, `CommitFailed`)
+  or failed (`CertificationFailed` and the like), the run fails and says so; deal with it in
+  Partner Center. A submission the run made itself and could not send is deleted again. The
+  package comes from the newest finished `desktop-release.yml` run of the tag that kept it, even
+  when a non-Windows leg failed; without it, texts of a version newer than the Store's wait
+  (from 2026-12-19 the run fails unless that release is already in certification: rerun the
+  Windows leg). A submission state the script does not know makes it wait. Secrets: `MSSTORE_TENANT_ID`, `MSSTORE_CLIENT_ID`,
+  `MSSTORE_CLIENT_SECRET` (Partner Center → Account settings → User management → Microsoft
+  Entra applications, role Manager). A screenshot added or removed is picked up by itself; a
+  changed picture with the same count needs a run by hand with "Upload all screenshots again".
+  `python3 scripts/msstore.py check` validates the listing locally; the tests are
+  `scripts/test_msstore.py`. The same script runs in codescry.
 - A Store copy (`store::is_store_package()`, the process has a package identity) never updates
   itself: no update check at launch, Settings → About reads "Updates come through the Microsoft
   Store". "Start at sign-in" switches the package's startup task instead of the Run key, whose
