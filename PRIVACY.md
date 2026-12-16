@@ -8,7 +8,7 @@ enforced in code.
 
 | Data | What happens to it | Where it lives |
 | --- | --- | --- |
-| **Microphone audio** | Captured only while listening (wake word / hotkey press). While idle, wake-word detection (`frontend/src/audio/wakeword.ts` → `src-tauri/src/wakeword.rs`) runs an on-device ONNX model against the mic stream directly in the Rust process. Once summoned, JarvOS's speech-to-text engine (`frontend/src/audio/stt.ts`) produces a text transcript — the on-device `whisper.cpp` engine (`src-tauri/src/stt.rs`) that the Windows installer includes, falling back to the webview's built-in recognizer only when that isn't installed (the macOS/Linux previews, or a damaged install). JarvOS's own code never uploads the raw audio anywhere. | Not persisted. The wake-word engine never writes audio to disk at all; the STT engine writes a temp WAV file for the `whisper.cpp` process to read and deletes it immediately after transcription, win or lose (`stt_transcribe`, `src-tauri/src/stt.rs`). |
+| **Microphone audio** | Captured only while listening (wake word / hotkey press). While idle, wake-word detection (`frontend/src/audio/wakeword.ts` → `src-tauri/src/wakeword.rs`) runs an on-device ONNX model against the mic stream directly in the Rust process. Once summoned, JarvOS's speech-to-text engine (`frontend/src/audio/stt.ts`) produces a text transcript — the on-device `whisper.cpp` engine (`src-tauri/src/stt.rs`) that every installer includes, falling back to the webview's built-in recognizer only when that isn't installed (a macOS/Linux preview whose engine build failed, or a damaged install). JarvOS's own code never uploads the raw audio anywhere. | Not persisted. The wake-word engine never writes audio to disk at all; the STT engine writes a temp WAV file for the `whisper.cpp` process to read and deletes it immediately after transcription, win or lose (`stt_transcribe`, `src-tauri/src/stt.rs`). |
 | **Transcript** | The recognized text is sent to your local Ollama instance for intent resolution, and shown transiently in the orb overlay as a command echo. Only if you switch on Claude in Settings is it also sent to Anthropic (see [Claude](#claude-optional)). | Held **in memory only** for the duration of that turn. Never written to disk, never logged. Closing the app or moving to the next turn clears it. There is no chat log or history. |
 | **Config** (wake word, hotkey, devices, language, model, allowlist/script policy, accessibility) | Read and written locally. | A single local JSON file (`config.json`) in the app's local data directory. |
 | **SignalForge API key** (optional) | Only if you paste one in Settings. Used as the bearer token for the SignalForge inbox and notes search requests; never shown again, never logged, never part of backups. | A separate local file (`signalforge.json`) in the data directory, readable only by your user (mode 0600 on macOS/Linux; the per-user folder on Windows). |
@@ -159,8 +159,9 @@ refuses an update whose signature does not verify against the key built into the
 Speech-to-text tries two engines in order (`frontend/src/audio/stt.ts`'s `sttEngine`; see
 `docs/STT.md`):
 
-1. **A bundled `whisper.cpp` binary, run locally.** The Windows installer includes the
-   binary and its English model (`docs/STT.md`), so this is the engine a normal Windows
+1. **A bundled `whisper.cpp` binary, run locally.** Every installer (Windows, and the
+   macOS and Linux previews) includes the binary, an English model and a multilingual
+   one for German (`docs/STT.md`), so this is the engine a normal
    install uses. `src-tauri/src/stt.rs`'s `stt_transcribe`
    Tauri command is the only thing that touches the recording: it writes a temp WAV file,
    runs `whisper-cli` against it, and deletes that file immediately after — win or lose —
@@ -172,8 +173,8 @@ Speech-to-text tries two engines in order (`frontend/src/audio/stt.ts`'s `sttEng
    JarvOS-controlled endpoint — but whether the underlying OS/webview recognizer processes
    speech entirely on-device is a property of that platform's speech stack, not something
    JarvOS's code can enforce. (WebView2's recognizer on Windows is an online service.)
-   The macOS/Linux preview builds don't bundle the local engine yet; installing it by hand
-   (`docs/STT.md`) removes this uncertainty there.
+   The macOS/Linux preview builds bundle the local engine too; if a preview went out
+   without it, installing it by hand (`docs/STT.md`) removes this uncertainty there.
 
 Wake-word listening (`frontend/src/audio/wakeword.ts` → `src-tauri/src/wakeword.rs`) is
 separate from both STT tiers above and isn't a webview API at all: it's an on-device ONNX
