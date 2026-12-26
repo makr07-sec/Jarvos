@@ -1,7 +1,7 @@
 // The orb overlay — the product. Layout, palette, and timing are a
 // pixel-faithful port of handoff/Design/JarvOS App.dc.html.
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import OrbCanvas from "../orb/OrbCanvas";
 import { useJarvos } from "../state/useJarvos";
 import { useReducedMotion } from "../state/useReducedMotion";
@@ -21,6 +21,29 @@ const STATE_LABEL: Record<string, [string, string]> = {
   error: ["Error", "Fehler"],
   awaiting: ["Awaiting", "Wartet"],
 };
+
+/** What a yes would set off, all of it: when it doesn't fit, it says so. */
+function Detail({ text, label, more }: { text: string; label: string; more: string }) {
+  const box = useRef<HTMLPreElement>(null);
+  const [below, setBelow] = useState(false);
+  const measure = useCallback(() => {
+    const el = box.current;
+    if (el) setBelow(el.scrollHeight - el.scrollTop - el.clientHeight > 4);
+  }, []);
+  useEffect(() => {
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [measure, text]);
+  return (
+    <>
+      <pre ref={box} className="orb-question-detail" tabIndex={0} aria-label={label} onScroll={measure}>
+        {text}
+      </pre>
+      {below && <p className="orb-question-more">{more}</p>}
+    </>
+  );
+}
 
 export default function Orb() {
   const j = useJarvos();
@@ -67,7 +90,7 @@ export default function Orb() {
 
   return (
     <div
-      className="orb-root"
+      className={`orb-root${j.question ? " asking" : ""}`}
       onClick={(e) => {
         if ((e.target as HTMLElement).tagName === "INPUT") return;
         j.clickAt(e.clientX / window.innerWidth, e.clientY / window.innerHeight);
@@ -119,7 +142,7 @@ export default function Orb() {
         {j.question && (
           // Not part of the orb: a click here neither summons nor dismisses.
           <div className="orb-question" onClick={(e) => e.stopPropagation()}>
-            <pre className="orb-question-detail" tabIndex={0} aria-label={tr("What JarvOS would do", "Was JarvOS tun würde")}>{j.question.detail}</pre>
+            {j.question.detail && <Detail key={j.question.id} text={j.question.detail} label={tr("What JarvOS would do", "Was JarvOS tun würde")} more={tr("There is more below: scroll down.", "Unten geht es weiter: scroll nach unten.")} />}
             <div className="orb-question-buttons">
               <button type="button" onClick={() => j.answerQuestion(true)}>
                 {tr("Yes", "Ja")}

@@ -440,6 +440,7 @@ describe("helpers", () => {
     expect(parseConfirmation("Januar")).toBeNull();
     expect(parseConfirmation("mach")).toBeNull();
     expect(parseConfirmation("okay, don't")).toBe("no");
+    for (const taken of ["Ja… nein, stopp!", "Ja, stopp", "Okay, nein", "OK, cancel", "yes no", "ja, vergiss es"]) expect(parseConfirmation(taken)).toBe("no");
     expect(parseConfirmation("yes, actually not now")).toBe("no");
     expect(parseConfirmation("Ja…")).toBe("yes");
     expect(parseConfirmation("ok; go")).toBe("yes");

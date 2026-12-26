@@ -47,6 +47,11 @@ fn collect(pipe: Option<impl Read + Send + 'static>) -> std::sync::mpsc::Receive
 pub fn run(command: &str, folder: &Path, limit: Duration) -> Result<String, String> {
     let mut cmd = shell(command);
     cmd.current_dir(folder).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    for (name, _) in std::env::vars_os() {
+        if super::guard::secret_variable(&name.to_string_lossy()) {
+            cmd.env_remove(name);
+        }
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

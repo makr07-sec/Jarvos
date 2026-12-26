@@ -120,6 +120,8 @@ export class Speaker {
       this.clip = null;
     }
     this.running = false;
+    // Somebody spoke just as the last sentence ended: nothing is left to hold.
+    this.paused = false;
     this.on.idle();
   }
 }

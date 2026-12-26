@@ -124,8 +124,12 @@ function assemble(config: () => Config, onView: (view: TalkView) => void, onMic:
 
   let unlisten: (() => void) | undefined;
   void onAssistant((e) => talk.event(e)).then((off) => {
-    if (stopped) off();
-    else unlisten = off;
+    if (stopped) {
+      off();
+      return;
+    }
+    unlisten = off;
+    assistant.listening(true);
   });
 
   return {
@@ -135,7 +139,9 @@ function assemble(config: () => Config, onView: (view: TalkView) => void, onMic:
       stopped = true;
       clearTimeout(retry);
       unlisten?.();
+      assistant.listening(false);
       talk.dismiss();
+      talk.dispose();
       ear.stop();
       speaker.cut();
       capture?.stop();
@@ -151,7 +157,7 @@ export interface TalkHandle {
   view: TalkView;
   /** Why there is no microphone, or null. */
   micProblem: string | null;
-  summon: (byVoice: boolean) => void;
+  summon: (byVoice: boolean, held?: boolean) => void;
   finish: () => void;
   dismiss: () => void;
   typed: (text: string) => void;
@@ -201,7 +207,7 @@ export function useTalk(config: Config): TalkHandle {
     ready,
     view,
     micProblem,
-    summon: useCallback((byVoice: boolean) => parts.current?.talk.summon(byVoice), []),
+    summon: useCallback((byVoice: boolean, held?: boolean) => parts.current?.talk.summon(byVoice, held), []),
     finish: useCallback(() => parts.current?.talk.finish(), []),
     dismiss: useCallback(() => parts.current?.talk.dismiss(), []),
     typed: useCallback((text: string) => parts.current?.talk.typed(text), []),

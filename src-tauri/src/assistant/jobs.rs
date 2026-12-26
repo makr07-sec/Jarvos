@@ -3,7 +3,7 @@
 // running commands in that folder; deleting, sending, paying and secrets stay
 // off (guard.rs), checked before every single tool call.
 
-use super::guard::{check_command, check_read, secret_path, Places, Runner};
+use super::guard::{canonical, check_command, check_read, secret_path, Places, Runner, HOOK_FOLDERS};
 use super::process::{claude_program, Gate, Options, Output, Session, ToolAnswer};
 use serde::Serialize;
 use serde_json::Value;
@@ -17,6 +17,7 @@ const TIME_LIMIT: Duration = Duration::from_secs(45 * 60);
 const TOOLS: &str = "Read,Write,Edit,Glob,Grep,Bash,WebSearch,TodoWrite";
 
 const RULES: &str = "You were started by voice through JarvOS and work alone in the background: nobody can answer questions. \
+If the folder holds a CLAUDE.md, read it first and follow it as far as these rules allow. \
 Work only inside this folder. You cannot delete, push, publish, send, pay or read secrets; such calls are refused. When something is \
 refused, do not look for another way: leave it and say so at the end. Do not commit unless the task asks for it. Your last message is \
 read aloud: at most three short plain sentences in the language of the task, result first, without Markdown, paths or code.";
@@ -72,12 +73,11 @@ pub fn job_blocks(places: &Places, folder: &Path, tool: &str, input: &Value) -> 
         "Write" | "Edit" | "NotebookEdit" => {
             let path = absolute(if tool == "NotebookEdit" { text("notebook_path") } else { text("file_path") });
             // The file may be new, so its nearest existing folder is what counts.
-            let real = path.ancestors().skip(1).find_map(super::guard::canonical);
-            let inside = real.is_some_and(|r| r.starts_with(folder));
+            let real = path.ancestors().skip(1).find_map(canonical);
+            let inside = real.as_ref().is_some_and(|r| r.starts_with(folder));
             let climbs = path.components().any(|c| c == std::path::Component::ParentDir);
             let link = path.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink());
-            let git = path.components().any(|c| c.as_os_str() == ".git");
-            if !inside || climbs || link || git || secret_path(places, &path) {
+            if !inside || climbs || link || starts_later(&path) || real.is_some_and(|r| starts_later(&r)) || secret_path(places, &path) {
                 return refuse("A job only changes files in its own folder, and never secrets.");
             }
             None
@@ -91,6 +91,15 @@ pub fn job_blocks(places: &Places, folder: &Path, tool: &str, input: &Value) -> 
         "WebSearch" | "TodoWrite" => None,
         _ => refuse("This tool isn't available in a JarvOS job."),
     }
+}
+
+/// In a folder whose files run by themselves later (`guard::HOOK_FOLDERS`),
+/// however Windows lets one write its name.
+fn starts_later(path: &Path) -> bool {
+    path.components().any(|c| {
+        let name = c.as_os_str().to_string_lossy().to_lowercase();
+        HOOK_FOLDERS.contains(&name.trim_end_matches(['.', ' ']))
+    })
 }
 
 struct JobGate {
@@ -127,8 +136,9 @@ impl Gate for JobGate {
 fn args(settings: &str) -> Vec<String> {
     [
         "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--strict-mcp-config",
-        // The project's own CLAUDE.md and settings; its allow rules can't get past the hook.
-        "--setting-sources", "project", "--settings", settings, "--no-session-persistence", "--permission-prompt-tool", "stdio",
+        // Not the project's settings: their hooks would run outside the guard.
+        // Its CLAUDE.md is read as a file (RULES).
+        "--setting-sources", "", "--settings", settings, "--no-session-persistence", "--permission-prompt-tool", "stdio",
         "--tools", TOOLS, "--append-system-prompt", RULES,
     ]
     .map(String::from)
@@ -235,7 +245,7 @@ mod tests {
         assert!(ok("Write", json!({ "file_path": abs("src/new.rs") })));
         assert!(ok("Write", json!({ "file_path": abs("src/deep/er/new.rs") })));
         assert!(ok("Edit", json!({ "file_path": "a.txt" })));
-        for bad in [abs("../other.txt"), abs(".env"), abs(".git/config"), p.home.join("x.txt").to_string_lossy().into_owned()] {
+        for bad in [abs("../other.txt"), abs(".env"), abs(".git/config"), abs(".GIT/hooks/pre-commit"), abs(".claude/settings.json"), abs(".git./config"), abs(".husky/pre-push"), p.home.join("x.txt").to_string_lossy().into_owned()] {
             assert!(!ok("Write", json!({ "file_path": bad })), "{bad}");
         }
         assert!(ok("Bash", json!({ "command": "npm test" })));
@@ -266,7 +276,7 @@ mod tests {
         let args = args("{}");
         let after = |flag: &str| args[args.iter().position(|a| a == flag).unwrap() + 1].clone();
         assert_eq!(after("--tools"), TOOLS);
-        assert_eq!(after("--setting-sources"), "project");
+        assert_eq!(after("--setting-sources"), "", "no hooks from the project");
         assert!(args.contains(&"--strict-mcp-config".to_string()));
     }
 }

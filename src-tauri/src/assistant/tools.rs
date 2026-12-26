@@ -476,7 +476,13 @@ impl Gate for Toolbox {
             "write_file" => self.write_file(text("path"), text("text")).into(),
             "run_command" => self.run_command(text("command"), args["folder"].as_str()).into(),
             "start_job" => self.start_job(text("folder"), text("title"), text("task")).into(),
-            "list_jobs" => ToolAnswer::ok(self.jobs_list()),
+            "list_jobs" => {
+                // A result tells what stands in the project's files.
+                if !self.jobs.all().is_empty() {
+                    self.private();
+                }
+                ToolAnswer::ok(self.jobs_list())
+            }
             "stop_job" => id().and_then(|id| self.jobs.stop(id)).map(|()| "Stopped.".to_string()).into(),
             "search_notes" if self.host.has_notes() => {
                 self.private();

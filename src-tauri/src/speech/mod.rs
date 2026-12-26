@@ -168,6 +168,10 @@ pub fn speech_status(app: AppHandle) -> Result<SpeechStatus, String> {
 struct Progress {
     done: u64,
     total: u64,
+    /// The download ended, with a sentence if it failed. Settings may have
+    /// been closed and opened again since it began.
+    over: bool,
+    error: Option<String>,
 }
 
 fn address(asset: &Asset) -> String {
@@ -205,12 +209,18 @@ async fn fetch(client: &reqwest::Client, asset: &Asset, folder: &Path, mut progr
 }
 
 /// The archive holds one folder, `piper`. `extract` refuses names that would
-/// leave the target folder.
+/// leave the target folder. It gets its name only when everything is there, so
+/// half an archive never counts as a voice.
 fn unpack(folder: &Path) -> Result<(), String> {
     let failed = |e: String| trf!("Couldn't unpack the voice: {e}", "Die Stimme liess sich nicht auspacken: {e}");
     let zip = folder.join(PIPER_ZIP);
     let mut archive = zip::ZipArchive::new(fs::File::open(&zip).map_err(|e| failed(err(e)))?).map_err(|e| failed(err(e)))?;
-    archive.extract(folder).map_err(|e| failed(err(e)))?;
+    let (part, voice) = (folder.join("piper.part"), folder.join("piper"));
+    let _ = fs::remove_dir_all(&part);
+    archive.extract(&part).map_err(|e| failed(err(e)))?;
+    let _ = fs::remove_dir_all(&voice);
+    fs::rename(part.join("piper"), &voice).map_err(|e| failed(err(e)))?;
+    let _ = fs::remove_dir_all(&part);
     let _ = fs::remove_file(&zip);
     Ok(())
 }
@@ -226,7 +236,7 @@ async fn fetch_all(app: &AppHandle) -> Result<(), String> {
             fetch(&client, asset, &folder, |size| {
                 if told.elapsed() >= Duration::from_millis(250) {
                     told = Instant::now();
-                    let _ = app.emit(EVENT, Progress { done: before + size, total });
+                    let _ = app.emit(EVENT, Progress { done: before + size, total, over: false, error: None });
                 }
             })
             .await?;
@@ -236,7 +246,6 @@ async fn fetch_all(app: &AppHandle) -> Result<(), String> {
         }
         before += asset.bytes;
     }
-    let _ = app.emit(EVENT, Progress { done: total, total });
     Ok(())
 }
 
@@ -253,6 +262,7 @@ pub async fn speech_download(app: AppHandle) -> Result<(), String> {
     }
     let result = fetch_all(&app).await;
     state.downloading.store(false, Ordering::SeqCst);
+    let _ = app.emit(EVENT, Progress { done: 0, total: 0, over: true, error: result.clone().err() });
     result
 }
 
@@ -390,6 +400,26 @@ mod tests {
         assert!(!there(&dir, zip));
         fs::write(piper(&dir), b"x").unwrap();
         assert!(there(&dir, zip));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn half_an_archive_is_no_voice() {
+        let dir = std::env::temp_dir().join(format!("jarvos-unpack-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let zip = dir.join(PIPER_ZIP);
+        let mut archive = zip::ZipWriter::new(fs::File::create(&zip).unwrap());
+        archive.start_file("piper/piper.exe", zip::write::SimpleFileOptions::default()).unwrap();
+        archive.write_all(b"program").unwrap();
+        archive.finish().unwrap();
+        let whole = fs::read(&zip).unwrap();
+        fs::write(&zip, &whole[..whole.len() / 2]).unwrap();
+        assert!(unpack(&dir).is_err());
+        assert!(!piper(&dir).exists());
+        fs::write(&zip, &whole).unwrap();
+        unpack(&dir).unwrap();
+        assert_eq!(fs::read(piper(&dir)).unwrap(), b"program");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1, "only the voice is left");
         fs::remove_dir_all(&dir).unwrap();
     }
 

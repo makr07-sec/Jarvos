@@ -62,6 +62,16 @@ fn write_json_at(dir: &Path, name: &str, value: &Value) -> Result<(), String> {
     Ok(())
 }
 
+/// Writes a whole file so that a crash leaves the old one or the new one,
+/// never half of it.
+pub fn write_whole(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(".tmp");
+    let failed = |e: std::io::Error| trf!("Couldn't write {}: {e}", "{} liess sich nicht schreiben: {e}", path.display());
+    fs::write(&tmp, bytes).map_err(failed)?;
+    fs::rename(&tmp, path).map_err(failed)
+}
+
 fn write_private_json_at(dir: &Path, name: &str, value: &Value) -> Result<(), String> {
     let path = dir.join(name);
     let tmp = dir.join(format!("{name}.tmp"));

@@ -27,7 +27,7 @@ use process::{claude_program, Options, Output, Session};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -85,9 +85,51 @@ impl Asks {
     }
 }
 
+/// The conversation's instructions with everything the user asked JarvOS to
+/// remember. Claude Code reads the file once at its start; it goes with the
+/// first answer, and at the latest with the conversation.
+struct PromptFile(PathBuf);
+
+impl PromptFile {
+    fn remove(&self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+impl Drop for PromptFile {
+    fn drop(&mut self) {
+        self.remove();
+    }
+}
+
+/// A name of its own for every conversation: an old one that is still ending
+/// must not take the new one's file with it.
+fn prompt_file(folder: &Path) -> PathBuf {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    folder.join(format!("{PROMPT_NAME}-{}-{}.md", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)))
+}
+
+const PROMPT_NAME: &str = "assistant-prompt";
+
+/// What a crash left behind.
+fn remove_prompt_files(folder: &Path) {
+    for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        if entry.file_name().to_string_lossy().starts_with(PROMPT_NAME) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
+/// Where the Claude Code processes of JarvOS start.
+fn work_folder(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(storage::data_dir(app)?.join("claude-code"))
+}
+
 struct Shell {
     app: AppHandle,
     asks: Arc<Asks>,
+    prompt: PromptFile,
+    answered: AtomicBool,
 }
 
 impl Shell {
@@ -98,6 +140,9 @@ impl Shell {
 
 impl Host for Shell {
     fn output(&self, out: Output) {
+        if !self.answered.swap(true, Ordering::SeqCst) {
+            self.prompt.remove();
+        }
         self.emit(match out {
             Output::Text(text) => Event::Text { text },
             Output::Tool(name) => Event::Tool { name },
@@ -243,12 +288,15 @@ fn parts(app: &AppHandle, state: &AssistantState) -> Result<Parts, String> {
 
 fn timer_due(app: &AppHandle, timer: &Timer) {
     let late = chrono::Utc::now().timestamp() - timer.due > 90;
-    crate::toast(app, &if timer.text.is_empty() { tr("Your timer is over.", "Dein Timer ist abgelaufen.").to_string() } else { timer.text.clone() });
+    // With nobody to say it, the notification comes even when they are off:
+    // the user asked for this one.
+    let heard = app.state::<AssistantState>().parts.get().and_then(Option::as_ref).is_some_and(|p| p.timers.is_listened());
+    crate::toast(app, &if timer.text.is_empty() { tr("Your timer is over.", "Dein Timer ist abgelaufen.").to_string() } else { timer.text.clone() }, !heard);
     let _ = app.emit(EVENT, Event::Timer { text: timer.text.clone(), late });
 }
 
 fn job_ended(app: &AppHandle, job: Job) {
-    crate::toast(app, &format!("{}: {}", job.title, job.result));
+    crate::toast(app, &format!("{}: {}", job.title, job.result), false);
     let _ = app.emit(EVENT, Event::Job { job });
 }
 
@@ -274,13 +322,14 @@ fn args(system_file: &Path) -> Vec<String> {
 
 fn begin(app: &AppHandle, state: &AssistantState) -> Result<Talk, String> {
     let parts = parts(app, state)?;
-    let work = storage::data_dir(app)?.join("claude-code");
+    let work = work_folder(app)?;
     let failed = |e: std::io::Error| trf!("Couldn't prepare the request for Claude Code: {e}", "Die Anfrage an Claude Code liess sich nicht vorbereiten: {e}");
     std::fs::create_dir_all(&work).map_err(failed)?;
-    let host = Arc::new(Shell { app: app.clone(), asks: state.asks.clone() });
     // A file, not an argument: other programs can see a process's arguments,
     // and this holds what the user asked JarvOS to remember.
-    let system_file = work.join("assistant-prompt.md");
+    remove_prompt_files(&work);
+    let system_file = prompt_file(&work);
+    let host = Arc::new(Shell { app: app.clone(), asks: state.asks.clone(), prompt: PromptFile(system_file.clone()), answered: AtomicBool::new(false) });
     std::fs::write(&system_file, prompt::instructions(&parts.memory.all(), &host.skills(), &parts.places.home.to_string_lossy())).map_err(failed)?;
     let toolbox = Arc::new(Toolbox {
         places: parts.places.clone(),
@@ -353,6 +402,14 @@ pub async fn assistant_close(app: AppHandle) {
     drop(ended);
 }
 
+/// The orb window hears timers and jobs from now on, or no longer.
+#[tauri::command]
+pub fn assistant_listening(app: AppHandle, on: bool) -> Result<(), String> {
+    owner_only(&app)?;
+    parts(&app, &app.state::<AssistantState>())?.timers.listening(on);
+    Ok(())
+}
+
 /// Timers run from the app's start, not from the first conversation.
 pub fn start_timers(app: &AppHandle) {
     if owner_only(app).is_ok() {
@@ -379,7 +436,9 @@ pub fn assistant_overview(app: AppHandle) -> Result<Overview, String> {
 #[tauri::command]
 pub fn assistant_forget(app: AppHandle, text: String) -> Result<(), String> {
     owner_only(&app)?;
-    parts(&app, &app.state::<AssistantState>())?.memory.remove(&text)
+    parts(&app, &app.state::<AssistantState>())?.memory.remove(&text)?;
+    remove_prompt_files(&work_folder(&app)?);
+    Ok(())
 }
 
 #[cfg(test)]
@@ -399,6 +458,21 @@ mod tests {
         assert!(!args.iter().any(|a| a.contains("dangerously")));
         let deny: Value = serde_json::from_str(DENY_SETTINGS).unwrap();
         assert!(deny["permissions"]["deny"].as_array().unwrap().len() > 10);
+    }
+
+    #[test]
+    fn the_instructions_leave_with_the_conversation() {
+        let folder = std::env::temp_dir().join(format!("jarvos-prompt-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let (old, new) = (prompt_file(&folder), prompt_file(&folder));
+        std::fs::write(&old, "x").unwrap();
+        std::fs::write(&new, "x").unwrap();
+        drop(PromptFile(old.clone()));
+        assert!(!old.exists() && new.exists());
+        std::fs::write(folder.join("other.md"), "x").unwrap();
+        remove_prompt_files(&folder);
+        assert!(!new.exists() && folder.join("other.md").exists());
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

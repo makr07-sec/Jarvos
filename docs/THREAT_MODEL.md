@@ -133,19 +133,21 @@ file, note or picture of the screen can carry words meant for Claude.
 - **The gate is outside Claude.** Claude Code asks JarvOS before every tool call (a `PreToolUse`
   hook over the open pipe); `guard.rs` decides from what would happen. The process has three
   built-in tools (Read, WebSearch, WebFetch) and JarvOS's own; no shell, no MCP servers, no user
-  settings or hooks, no API key from the environment. Its own deny rules leave secrets out a
-  second time.
+  settings or hooks, no API key and nothing else that sounds like a secret from the environment.
+  Its own deny rules leave secrets out a second time.
 - **A yes is given in Rust's terms.** The question text is built in `tools.rs`, never by Claude,
   and comes with the exact command, path or content. The webview only carries the answer back by
-  number; a second answer to the same question does nothing. Silence, "stop", a new request or
-  closing the orb is a no.
+  number; a second answer to the same question does nothing. Silence, "stop", a yes taken back, a
+  new request or closing the orb is a no. A command is refused when it is too long to read or
+  pushes a part of itself out of sight.
 - **Getting data out.** Reading anything private marks the conversation; from then on a web
   address asks first and shows itself in full. Addresses with much in them always ask; addresses
   of this computer or the home network are refused. Commands that send are refused.
 - **Paths are resolved before they are judged**, so a link, a short name or `..` doesn't hide a
   secret, and network paths are refused before Windows would sign in to them.
-- **Jobs** keep the same gate with the project folder as their border; git's own folder is off
-  limits, so no hook can be planted there.
+- **Jobs** keep the same gate with the project folder as their border. The folders whose files run
+  later by themselves are off limits (`.git`, `.husky`, `.claude`), so no hook can be planted
+  there, and the project's own Claude settings and hooks are not loaded.
 - **Downloads** (speech files) come from addresses in the code, are checked against SHA-256
   hashes in the code and only then unpacked and used.
 

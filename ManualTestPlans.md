@@ -16,7 +16,7 @@ runs locally and nothing is kept as history. Most cases need a **real microphone
    `frontend/src/screens` and the tray menu in `src-tauri/src/main.rs`.
 2. **Update the plan in the same change that changes the UI.** A UI change without a plan change is
    incomplete.
-3. **IDs are stable.** New cases take the next free number (currently **TC-149**) and go in their
+3. **IDs are stable.** New cases take the next free number (currently **TC-151**) and go in their
    topical section. Numbers are never reused. A case retired while its code still exists is marked
    `**RETIRED —** reason`; a case whose code is deleted is removed.
 4. **Tauri commands with no UI caller** are marked `[IPC only]`.
@@ -50,7 +50,7 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | `site/` (jarvos.app landing and legal pages), `frontend/scripts/build-site-pages.mjs` | TC-124 – TC-126, TC-128 – TC-132 |
 | Privacy and failure handling | TC-070 – TC-074 |
 | `screens/Settings.tsx` (Claude, Developer options), `llm/brain.ts`, `llm/claude.ts`, `llm/prompt.ts`, `src-tauri/src/claude.rs` | TC-097 – TC-102 |
-| `screens/TalkSettings.tsx`, `screens/Orb.tsx` (question), `conversation/*`, `src-tauri/src/assistant/*`, `src-tauri/src/speech/*` | TC-138 – TC-148 |
+| `screens/TalkSettings.tsx`, `screens/Orb.tsx` (question), `conversation/*`, `src-tauri/src/assistant/*`, `src-tauri/src/speech/*` | TC-138 – TC-150 |
 | `screens/Settings.tsx` (Developer options → Custom connection), `src-tauri/src/connector.rs`, `useJarvos.runConnector` | TC-108 – TC-111 |
 
 ---
@@ -275,6 +275,8 @@ add a German voice; without one, German replies are shown but not spoken).
 | TC-146 | "Lass Claude im Projekt … die Tests laufen"; answer "Ja", then go on talking about something else, then rest | It starts after the yes only; the conversation goes on meanwhile; the result is spoken when nobody is talking and stands in Settings → Conversation → **Claude jobs** |
 | TC-147 | With a web page on the screen: "Was siehst du auf meinem Bildschirm?" | It describes the page, not JarvOS' own orb |
 | TC-148 | "Merk dir, dass ich Kaffee ohne Zucker trinke", "Ja"; quit and start JarvOS; "Wie trinke ich meinen Kaffee?"; then **Forget** in Settings and ask again after starting JarvOS anew | It asks first; it knows it after the restart; after **Forget** it doesn't |
+| TC-149 | Settings → **Push to talk** on: hold the hotkey, ask something, let go; after the answer hold it again and ask the next thing. Then switch it off and press the hotkey twice without a word | Holding it again goes on with the same conversation; without push to talk the second press ends it |
+| TC-150 | "Schreib ein Rezept für Brot mit allen Schritten in eine neue Datei auf dem Desktop"; look at the question in a small window; scroll its text to the end. Answer "Ja, nein, stopp" | Below the text stands that it goes on; the note is gone at the end. The two buttons are visible all the time. Nothing is written |
 
 ---
 

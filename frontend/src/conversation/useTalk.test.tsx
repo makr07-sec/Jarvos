@@ -21,6 +21,8 @@ const shell = vi.hoisted(() => ({
   wakeWord: null as (() => void) | null,
   microphone: (_: Float32Array) => {},
   microphones: 0,
+  /** Whether timers may be told here. */
+  listening: false,
   /** Ends the sentence being spoken. */
   spoken: () => {},
 }));
@@ -70,6 +72,7 @@ vi.mock("./bridge", () => ({
     interrupt: () => shell.log.push("interrupt"),
     answer: (id: number, yes: boolean) => shell.log.push(`answer ${id} ${yes}`),
     close: () => shell.log.push("close"),
+    listening: (yes: boolean) => (shell.listening = yes),
   },
 }));
 vi.mock("./capture", () => ({
@@ -170,10 +173,26 @@ describe("the conversation in the orb window", () => {
     expect(shell.wakeWord).not.toBeNull();
   });
 
-  it("ends when the window goes: no microphone, no Claude", async () => {
+  it("push to talk: the next press goes on, the hotkey alone ends it", async () => {
+    await openOrb({ ...ON, push_to_talk: true });
+    act(() => shell.hotkey("pressed"));
+    await act(async () => shell.hotkey("released"));
+    act(() => shell.hotkey("pressed"));
+    expect(caption()).toBe("Ich höre…");
+    cleanup();
     await openOrb();
     act(() => shell.hotkey("pressed"));
+    expect(caption()).toBe("Ich höre…");
+    act(() => shell.hotkey("pressed"));
+    expect(caption()?.trim()).toBe("");
+  });
+
+  it("ends when the window goes: no microphone, no Claude", async () => {
+    await openOrb();
+    expect(shell.listening).toBe(true);
+    act(() => shell.hotkey("pressed"));
     cleanup();
+    expect(shell.listening).toBe(false);
     expect(shell.microphones).toBe(0);
     expect(shell.log).toContain("close");
   });

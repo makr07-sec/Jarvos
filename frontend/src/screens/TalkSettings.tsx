@@ -51,13 +51,48 @@ export default function TalkSettings({ cfg, persist, tr, locale }: Props) {
     }
   }, []);
 
+  const save = useRef(persist);
+  useEffect(() => {
+    save.current = persist;
+  }, [persist]);
+  const turn = useCallback(
+    (on: boolean) => save.current({ ...latest.current, claude_mode: on ? "always" : "off", claude_via: on ? "claude_code" : "api_key" }),
+    [],
+  );
+
+  /** The download ended, whether this window or an earlier one began it. */
+  const ended = useCallback(
+    async (failure: string | null) => {
+      setProgress(null);
+      try {
+        const now = await speechStatus();
+        setStatus(now);
+        if (failure) setError(failure);
+        else if (now.installed) await turn(true);
+      } catch (e) {
+        setError(message(e));
+      }
+    },
+    [turn],
+  );
+
+  const setUp = () => {
+    setError("");
+    setStatus((s) => s && { ...s, downloading: true });
+    // The end comes as an event; a refusal before it began only here.
+    speechDownload().catch((e: unknown) => void ended(message(e)));
+  };
+
   useEffect(() => {
     let off: (() => void)[] = [];
     let gone = false;
     const keep = (fn: () => void) => (gone ? fn() : void off.push(fn));
     speechStatus().then(setStatus, (e: unknown) => setError(message(e)));
     void refresh();
-    void onSpeechDownload(setProgress).then(keep);
+    void onSpeechDownload((p) => {
+      if (p.over) void ended(p.error);
+      else setProgress(p);
+    }).then(keep);
     // Something was remembered, started or finished.
     void onAssistant((e) => {
       if (["done", "timer", "job"].includes(e.kind)) void refresh();
@@ -69,22 +104,7 @@ export default function TalkSettings({ cfg, persist, tr, locale }: Props) {
       player.current?.close();
       player.current = null;
     };
-  }, [refresh]);
-
-  const turn = (on: boolean) => persist({ ...latest.current, claude_mode: on ? "always" : "off", claude_via: on ? "claude_code" : "api_key" });
-
-  const setUp = async () => {
-    setError("");
-    setStatus((s) => s && { ...s, downloading: true });
-    try {
-      await speechDownload();
-      await turn(true);
-    } catch (e) {
-      setError(message(e));
-    }
-    setProgress(null);
-    setStatus(await speechStatus().catch(() => null));
-  };
+  }, [refresh, ended]);
 
   const tryVoice = async () => {
     setError("");
@@ -158,7 +178,7 @@ export default function TalkSettings({ cfg, persist, tr, locale }: Props) {
       )}
       {status?.supported && !status.installed && (
         <div className="settings-row settings-talk-row">
-          <button type="button" onClick={() => void setUp()} disabled={loading !== null}>
+          <button type="button" onClick={setUp} disabled={loading !== null}>
             {tr(`Set up the conversation (${mb(status.total)} MB)`, `Gespräch einrichten (${mb(status.total)} MB)`)}
           </button>
         </div>

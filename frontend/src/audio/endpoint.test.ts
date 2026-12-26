@@ -28,6 +28,10 @@ it("ends a command that began at once", () => {
   expect(endsAfter([[0.08, 1500], [0.003, 5000]])).toBeLessThan(3200);
 });
 
+it("isn't misled by a microphone that starts with pure silence", () => {
+  expect(endsAfter([[0, 200], [0.012, 800], [0.12, 1500], [0.012, 5000]])).toBeLessThan(2500 + 1500);
+});
+
 it("lets a sentence breathe", () => {
   expect(endsAfter([[0.1, 1000], [0.002, 700], [0.1, 1000], [0.002, 600]])).toBeNull();
 });

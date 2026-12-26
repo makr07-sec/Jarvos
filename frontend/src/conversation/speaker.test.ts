@@ -81,6 +81,19 @@ describe("Speaker", () => {
     expect(events).toEqual(["eins", "zwei"]);
   });
 
+  it("isn't held any more once the last sentence is over", async () => {
+    const { speaker, played, events } = studio();
+    speaker.say("eins");
+    await settle();
+    speaker.pause();
+    played[0].end();
+    await settle();
+    expect(speaker.busy).toBe(false);
+    speaker.say("zwei");
+    await settle();
+    expect(events).toEqual(["eins", "idle", "zwei"]);
+  });
+
   it("is quiet at once when cut, and can speak again", async () => {
     const { speaker, played, events } = studio();
     speaker.say("eins");

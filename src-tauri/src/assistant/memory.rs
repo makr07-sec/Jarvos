@@ -2,6 +2,7 @@
 // part of every conversation's instructions. JarvOS only adds to it (after a
 // yes); taking something out is a click in Settings.
 
+use crate::storage;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -23,12 +24,23 @@ impl Memory {
     }
 
     pub fn all(&self) -> Vec<Fact> {
-        std::fs::read(&self.0).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+        self.load().unwrap_or_default()
+    }
+
+    /// An unreadable file is an error, not an empty memory: the next fact
+    /// would otherwise replace everything in it.
+    fn load(&self) -> Result<Vec<Fact>, String> {
+        let bytes = match std::fs::read(&self.0) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
+            Err(e) => return Err(e.to_string()),
+        };
+        serde_json::from_slice(&bytes).map_err(|e| format!("The memory file {} is damaged: {e}", self.0.display()))
     }
 
     fn save(&self, facts: &[Fact]) -> Result<(), String> {
         let json = serde_json::to_vec_pretty(facts).map_err(|e| e.to_string())?;
-        std::fs::write(&self.0, json).map_err(|e| e.to_string())
+        storage::write_whole(&self.0, &json)
     }
 
     /// One line, whitespace collapsed; `None` when there is nothing to keep.
@@ -39,7 +51,7 @@ impl Memory {
 
     pub fn add(&self, text: &str) -> Result<(), String> {
         let text = Self::tidy(text).ok_or(format!("Keep it to one sentence, at most {MAX_FACT_CHARS} characters."))?;
-        let mut facts = self.all();
+        let mut facts = self.load()?;
         if facts.iter().any(|f| f.text.eq_ignore_ascii_case(&text)) {
             return Ok(());
         }
@@ -52,7 +64,7 @@ impl Memory {
 
     /// Removed by the user in Settings.
     pub fn remove(&self, text: &str) -> Result<(), String> {
-        let mut facts = self.all();
+        let mut facts = self.load()?;
         facts.retain(|f| f.text != text);
         self.save(&facts)
     }
@@ -75,6 +87,9 @@ mod tests {
         assert!(memory.add(&"x".repeat(301)).is_err());
         memory.remove("Ich trinke Kaffee schwarz.").unwrap();
         assert!(memory.all().is_empty());
+        std::fs::write(&file, "[{\"text\": \"halb").unwrap();
+        assert!(memory.add("Neu.").is_err(), "a damaged file is kept, not replaced");
+        assert!(std::fs::read_to_string(&file).unwrap().contains("halb"));
         let _ = std::fs::remove_file(file);
     }
 }

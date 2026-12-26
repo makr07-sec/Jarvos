@@ -117,8 +117,8 @@ export class Talk {
   private doing: { en: string; de: string } | null = null;
   /** Timers and jobs that wait until the current answer is over. */
   private news: string[] = [];
-  /** A timer that comes right after the current sentence. */
-  private urgent: string | null = null;
+  /** Timers that come right after the current sentence. */
+  private urgent: string[] = [];
   private opening: Promise<void> = Promise.resolve();
   private quiet: ReturnType<typeof setTimeout> | undefined;
   private forget: ReturnType<typeof setTimeout> | undefined;
@@ -138,8 +138,13 @@ export class Talk {
 
   // ---------- what the user does ----------
 
-  /** Wake word, hotkey, space or a click on the orb. */
-  summon(byVoice: boolean): void {
+  /** Wake word, hotkey, space or a click on the orb. `held`: push to talk,
+   *  the key stays down while they speak. */
+  summon(byVoice: boolean, held = false): void {
+    if (this.mode === "listening" && held) {
+      this.waitForWords();
+      return;
+    }
     if (this.mode === "listening") {
       // Pressed again: what was said is all, or it wasn't meant.
       if (this.deps.ear.hearing) this.deps.ear.finish();
@@ -177,6 +182,16 @@ export class Talk {
     this.end();
   }
 
+  /** This conversation is replaced by another one; nothing of it may happen
+   *  later. */
+  dispose(): void {
+    this.mode = "closed";
+    this.pending = false;
+    this.turn++;
+    clearTimeout(this.quiet);
+    clearTimeout(this.forget);
+  }
+
   /** A typed request, or an answer to the question. */
   typed(text: string): void {
     if (this.mode === "closed" || this.mode === "ending") return;
@@ -193,6 +208,7 @@ export class Talk {
     this.question = null;
     this.deps.assistant.answer(q.id, yes);
     this.deps.speaker.cut();
+    this.keepTimers();
     this.think();
   }
 
@@ -268,7 +284,7 @@ export class Talk {
 
   /** This sentence starts now: its text is the caption. */
   sentence(text: string): void {
-    if (text === this.urgent) this.urgent = null;
+    this.urgent = this.urgent.filter((t) => t !== text);
     if (this.question && this.askedAt === 0 && text === this.question[this.view.lang]) this.askedAt = this.deps.now();
     if (this.mode === "closed") return;
     if (this.mode !== "ending") this.mode = "speaking";
@@ -380,14 +396,18 @@ export class Talk {
   /** Drops the current answer, spoken and unspoken. An open question is a no. */
   private stopAnswer(): void {
     this.deps.speaker.cut();
-    // The timer wasn't heard yet: it comes after the next answer.
-    if (this.urgent !== null) this.news.unshift(this.urgent);
-    this.urgent = null;
+    this.keepTimers();
     this.turn++;
     if (this.pending) this.deps.assistant.interrupt();
     this.pending = false;
     this.question = null;
     this.show({ question: null });
+  }
+
+  /** Timers nobody has heard yet come after the next answer. */
+  private keepTimers(): void {
+    this.news.unshift(...this.urgent);
+    this.urgent = [];
   }
 
   /** The sound was nothing: go on where we were. */
@@ -458,7 +478,7 @@ export class Talk {
    *  between two sentences of an answer. */
   private tell(text: string, now = false): void {
     if (now && !this.question && (this.mode === "speaking" || this.mode === "thinking")) {
-      this.urgent = text;
+      this.urgent.push(text);
       this.deps.speaker.next(text);
       return;
     }

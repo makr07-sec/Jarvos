@@ -307,9 +307,10 @@ fn notifications_enabled(app: &AppHandle) -> bool {
 }
 
 /// A timer or a job of the assistant is over: shown even when the orb is
-/// open, because the user may be looking somewhere else.
-fn toast(app: &AppHandle, message: &str) {
-    if notifications_enabled(app) {
+/// open, because the user may be looking somewhere else. `always`: even with
+/// notifications turned off.
+fn toast(app: &AppHandle, message: &str, always: bool) {
+    if always || notifications_enabled(app) {
         let _ = app.notification().builder().title("JarvOS").body(message).show();
     }
 }
@@ -600,6 +601,7 @@ fn main() {
             assistant::assistant_answer,
             assistant::assistant_close,
             assistant::assistant_overview,
+            assistant::assistant_listening,
             assistant::assistant_forget,
             speech::speech_status,
             speech::speech_download,

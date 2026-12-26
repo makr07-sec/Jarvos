@@ -1,11 +1,13 @@
 // Timers and reminders. They are kept in a file, so one that falls due while
 // JarvOS is closed is still announced at the next start.
 
+use crate::storage;
 use chrono::{DateTime, Local, NaiveDateTime, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const MAX_TIMERS: usize = 50;
 const MAX_TEXT_CHARS: usize = 200;
@@ -13,6 +15,8 @@ const MAX_AHEAD_SECONDS: i64 = 366 * 24 * 3600;
 /// The clock is looked at again at least this often: the computer may have
 /// slept, and waiting doesn't count that time.
 const LOOK_AGAIN: Duration = Duration::from_secs(20);
+/// After the start, due timers wait this long for the orb window to listen.
+const WINDOW_TIME: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Timer {
@@ -29,6 +33,9 @@ pub struct Timers {
     list: Mutex<Vec<Timer>>,
     changed: Condvar,
     on_due: OnDue,
+    /// The orb window can announce something.
+    listened: AtomicBool,
+    started: Instant,
 }
 
 fn now() -> i64 {
@@ -58,16 +65,42 @@ fn local_time(text: &str) -> Option<i64> {
 
 impl Timers {
     pub fn start(file: PathBuf, on_due: OnDue) -> Arc<Self> {
-        let list = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        let timers = Arc::new(Self { file, list: Mutex::new(list), changed: Condvar::new(), on_due });
+        let list = std::fs::read(&file).ok().map_or_else(Vec::new, |bytes| {
+            serde_json::from_slice(&bytes).unwrap_or_else(|_| {
+                // Damaged: kept next to the new one.
+                let _ = std::fs::rename(&file, file.with_extension("damaged.json"));
+                vec![]
+            })
+        });
+        let timers = Arc::new(Self { file, list: Mutex::new(list), changed: Condvar::new(), on_due, listened: AtomicBool::new(false), started: Instant::now() });
         let running = timers.clone();
         std::thread::spawn(move || running.run());
         timers
     }
 
+    /// The orb window started or stopped listening for timers.
+    pub fn listening(&self, on: bool) {
+        self.listened.store(on, Ordering::SeqCst);
+        self.changed.notify_all();
+    }
+
+    pub fn is_listened(&self) -> bool {
+        self.listened.load(Ordering::SeqCst)
+    }
+
     fn run(&self) {
         let Ok(mut list) = self.list.lock() else { return };
         loop {
+            // One that fell due while JarvOS was closed would otherwise be
+            // announced before anybody can hear it.
+            let patience = WINDOW_TIME.saturating_sub(self.started.elapsed());
+            if !self.is_listened() && !patience.is_zero() {
+                match self.changed.wait_timeout(list, patience) {
+                    Ok((l, _)) => list = l,
+                    Err(_) => return,
+                }
+                continue;
+            }
             let (due, rest): (Vec<Timer>, Vec<Timer>) = list.drain(..).partition(|t| t.due <= now());
             *list = rest;
             if !due.is_empty() {
@@ -91,7 +124,7 @@ impl Timers {
 
     fn save(&self, list: &[Timer]) {
         if let Ok(json) = serde_json::to_vec(list) {
-            let _ = std::fs::write(&self.file, json);
+            let _ = storage::write_whole(&self.file, &json);
         }
     }
 
@@ -156,6 +189,7 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         let path = file("fire");
         let timers = Timers::start(path.clone(), Box::new(move |t| tx.send(t.text).unwrap()));
+        timers.listening(true);
         timers.after(1, " Pasta ").unwrap();
         assert_eq!(timers.all().len(), 1);
         assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), "Pasta");
@@ -169,10 +203,22 @@ mod tests {
         let path = file("missed");
         std::fs::write(&path, r#"[{"id":3,"text":"Zahnarzt","due":1000}]"#).unwrap();
         let (tx, rx) = mpsc::channel();
-        let _timers = Timers::start(path.clone(), Box::new(move |t| tx.send(t).unwrap()));
+        let timers = Timers::start(path.clone(), Box::new(move |t| tx.send(t).unwrap()));
+        assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "nobody listens yet");
+        timers.listening(true);
         let missed = rx.recv_timeout(Duration::from_secs(5)).unwrap();
         assert_eq!((missed.id, missed.due), (3, 1000));
         let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn a_damaged_file_is_kept_aside() {
+        let path = file("damaged");
+        std::fs::write(&path, "[{").unwrap();
+        assert!(Timers::start(path.clone(), Box::new(|_| {})).all().is_empty());
+        let aside = path.with_extension("damaged.json");
+        assert_eq!(std::fs::read_to_string(&aside).unwrap(), "[{");
+        let _ = std::fs::remove_file(aside);
     }
 
     #[test]

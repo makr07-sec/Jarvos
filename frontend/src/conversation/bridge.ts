@@ -46,7 +46,15 @@ export async function speechStatus(): Promise<SpeechStatus> {
 /** Resolves when everything is there; rejects with a sentence. */
 export const speechDownload = () => invoke<void>("speech_download");
 
-export const onSpeechDownload = (cb: (p: { done: number; total: number }) => void) => on("jarvos://speech-download", cb);
+export interface SpeechProgress {
+  done: number;
+  total: number;
+  /** It ended; `error` says why it failed. */
+  over: boolean;
+  error: string | null;
+}
+
+export const onSpeechDownload = (cb: (p: SpeechProgress) => void) => on("jarvos://speech-download", cb);
 
 // ---------- the assistant ----------
 
@@ -56,6 +64,8 @@ export const assistant = {
   interrupt: () => void invoke("assistant_interrupt").catch(() => undefined),
   answer: (id: number, yes: boolean) => void invoke("assistant_answer", { id, yes }).catch(() => undefined),
   close: () => void invoke("assistant_close").catch(() => undefined),
+  /** Timers wait for this after JarvOS started, so none is lost. */
+  listening: (yes: boolean) => void invoke("assistant_listening", { on: yes }).catch(() => undefined),
 };
 
 export const onAssistant = (cb: (e: AssistantEvent) => void) => on("jarvos://assistant", cb);

@@ -1,6 +1,6 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { assistantForget, assistantOverview, onAssistant, onSpeechDownload, speech, speechDownload, speechStatus, type Overview } from "../conversation/bridge";
+import { assistantForget, assistantOverview, onAssistant, onSpeechDownload, speech, speechDownload, speechStatus, type Overview, type SpeechProgress } from "../conversation/bridge";
 import type { AssistantEvent } from "../conversation/talk";
 import { translator } from "../i18n/ui";
 import { normalizeConfig } from "../platform/platform";
@@ -26,11 +26,12 @@ vi.mock("../conversation/player", () => ({
 
 const NOTHING: Overview = { memory: [], timers: [], jobs: [] };
 const READY = { supported: true, installed: true, downloading: false, present: 748e6, total: 748e6 };
+const OVER: SpeechProgress = { done: 0, total: 0, over: true, error: null };
 const EMPTY = { ...READY, installed: false, present: 0 };
 
 let persist: ReturnType<typeof vi.fn<(next: Config) => Promise<void>>>;
 let assistantEvent: (e: AssistantEvent) => void;
-let progress: (p: { done: number; total: number }) => void;
+let progress: (p: SpeechProgress) => void;
 
 function open(config: Partial<Config> = {}, lang: "en" | "de" = "en") {
   const cfg = normalizeConfig({ dev_options: true, ...config });
@@ -69,20 +70,29 @@ describe("Settings: conversation", () => {
 
   it("loads the speech files once, shows how far it is, then switches the conversation on", async () => {
     vi.mocked(speechStatus).mockResolvedValueOnce(EMPTY);
-    let finish = () => {};
-    vi.mocked(speechDownload).mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    vi.mocked(speechDownload).mockResolvedValue(undefined);
     open();
     const button = await screen.findByRole("button", { name: "Set up the conversation (748 MB)" });
     expect(screen.queryByLabelText("Talk with Claude")).toBeNull();
     fireEvent.click(button);
     expect(button).toHaveProperty("disabled", true);
-    progress({ done: 210e6, total: 748e6 });
+    act(() => progress({ done: 210e6, total: 748e6, over: false, error: null }));
     expect(await screen.findByText("Loading speech recognition and voice: 210 of 748 MB")).toBeDefined();
     expect(persist).not.toHaveBeenCalled();
-    finish();
+    act(() => progress(OVER));
     await waitFor(() => expect(persist).toHaveBeenCalledTimes(1));
     expect(persist.mock.calls[0][0]).toMatchObject({ claude_mode: "always", claude_via: "claude_code" });
     expect(await screen.findByLabelText("Talk with Claude")).toBeDefined();
+  });
+
+  it("notices the end of a download that began before it was opened", async () => {
+    vi.mocked(speechStatus).mockResolvedValueOnce({ ...EMPTY, downloading: true });
+    open();
+    expect(await screen.findByRole("button", { name: /^Set up/ })).toHaveProperty("disabled", true);
+    act(() => progress(OVER));
+    expect(await screen.findByLabelText("Talk with Claude")).toBeDefined();
+    expect(persist).toHaveBeenCalledTimes(1);
+    expect(speechDownload).not.toHaveBeenCalled();
   });
 
   it("a failed download says why, stays off and can be tried again", async () => {

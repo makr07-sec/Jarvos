@@ -12,6 +12,7 @@
 //
 // A gate may wait for the user's yes, so each of these runs in its own thread.
 
+use super::guard::secret_variable;
 use crate::lang::tr;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
@@ -115,11 +116,12 @@ pub struct Session {
 }
 
 /// The CLI must use its own sign-in, not an API key from the environment, and
-/// must not think it runs inside another Claude Code.
+/// must not think it runs inside another Claude Code. Keys of other programs
+/// are none of its business either.
 fn clean_env(cmd: &mut Command) {
     for (name, _) in std::env::vars_os() {
         let name = name.to_string_lossy().into_owned();
-        if name.starts_with("CLAUDE") || name.starts_with("ANTHROPIC_") {
+        if name.starts_with("CLAUDE") || name.starts_with("ANTHROPIC_") || secret_variable(&name) {
             cmd.env_remove(name);
         }
     }

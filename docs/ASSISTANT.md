@@ -27,9 +27,11 @@ Decided by the owner. The rules are code (`src-tauri/src/assistant/guard.rs`), n
   it read can have put words in its mouth.
 - **A yes counts only for what is on the screen.** The exact command, path or text is shown before
   the question is spoken, and nothing said before the question is taken for an answer. No answer
-  within a minute is a no. A knock is no yes either: it takes about 0.2 s of voice.
+  within a minute is a no. A knock is no yes either: it takes about 0.2 s of voice. Whatever
+  takes a yes back in the same breath ("ja, nein, stopp") is a no.
 - **Secrets**: every `.env`, key and password files, `AppData`, and every dot-folder in the user
-  folder are off limits, under any name or link. Whatever still looks like a key is cut out of a
+  folder are off limits, under any name or link. Environment variables that sound like a key are
+  taken away from Claude and from every command. Whatever still looks like a key is cut out of a
   command's output.
 - **Web addresses**: only public ones. Once something private was read in a conversation (a file,
   the screen, a command's output), a new address asks first, because the address itself could carry
@@ -37,10 +39,13 @@ Decided by the owner. The rules are code (`src-tauri/src/assistant/guard.rs`), n
 - **Files** are only ever created, never overwritten, and never as something that runs.
 - **Commands** that delete, overwrite, send, hide what they do or change the system are refused
   before there is a question. That is a list of known words, not a sandbox, which is why every
-  command is shown in full and needs a yes.
+  command is shown in full and needs a yes. It has to be short enough to read (600 characters,
+  8 lines); when a text goes on below, the orb says so.
 - **Jobs** are a second Claude Code working in one project folder in the background, at most two
   at once and 45 minutes each. The yes covers changing files and running commands in that folder;
-  deleting, pushing, sending and secrets stay off. The result is announced.
+  deleting, pushing, sending and secrets stay off, and so do the folders whose files run later by
+  themselves (`.git`, `.husky`, `.claude`). The project's own Claude settings and hooks are not
+  used. The result is announced.
 - **What it remembers** (`assistant-memory.json` in the app data folder) is listed in Settings and
   is forgotten there with one click.
 
@@ -83,7 +88,7 @@ speech/voice.rs       text → sound                         Piper
 - **Languages.** It answers in the language it was spoken to. German has its own voice; English
   uses the Windows voice from Settings.
 - **Timers** survive a restart (`assistant-timers.json`). One that ends while JarvOS talks is
-  announced between two sentences.
+  announced between two sentences. After a start they wait until the orb window can tell them.
 
 ## Speech files
 

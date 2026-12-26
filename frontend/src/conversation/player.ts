@@ -3,7 +3,7 @@
 // voice, or with spoken replies turned off, the sentence is shown for as long
 // as it takes to read.
 
-import { speak } from "../audio/tts";
+import { speak, ttsEngineKind } from "../audio/tts";
 import type { VoiceLang } from "../i18n/voice";
 import type { Clip } from "./speaker";
 
@@ -62,7 +62,7 @@ export class Player {
    *  spoken is shown. */
   async prepare(text: string, lang: VoiceLang, voice: { on: boolean; english: string }): Promise<() => Clip> {
     if (!voice.on) return () => silentClip(text);
-    if (lang === "en") return () => englishClip(text, voice.english);
+    if (lang === "en") return ttsEngineKind() === "none" ? () => silentClip(text) : () => englishClip(text, voice.english);
     try {
       const wav = await this.german(text);
       return wav.byteLength === 0 ? () => silentClip(text) : await this.prepareSound(wav);

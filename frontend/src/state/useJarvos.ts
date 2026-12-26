@@ -684,10 +684,11 @@ export function useJarvos(): JarvosView & JarvosActions {
 
   // ---------- summon ----------
 
-  const summon = useCallback((byVoice = false) => {
+  /** `held`: push to talk, the key is down while they speak. */
+  const summon = useCallback((byVoice = false, held = false) => {
     if (talkRef.current.ready) {
       setHintVisible(false);
-      talkRef.current.summon(byVoice);
+      talkRef.current.summon(byVoice, held);
       return;
     }
     if (machine.state === "listening") {
@@ -776,7 +777,7 @@ export function useJarvos(): JarvosView & JarvosActions {
     void onShellEvent({
       onHotkey: (phase) => {
         if (phase === "pressed") {
-          summon();
+          summon(false, configRef.current.push_to_talk);
         } else if (phase === "released" && configRef.current.push_to_talk) {
           if (talkRef.current.ready) talkRef.current.finish();
           else sttRef.current?.stop();

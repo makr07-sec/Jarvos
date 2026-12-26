@@ -369,6 +369,9 @@ const NO =
 /** "mach das nicht", "ja nicht", "okay, don't": a negation anywhere means no. */
 const NEGATED = /(^|\s)(nicht|not|don't|dont)(\s|$)/;
 
+/** "ja … nein, stopp": taken back in the same breath. */
+const WITHDRAWN = /(^|\s)(no|nope|nah|nein|nei|nö|nee|stop|stopp|halt|cancel|abbrechen|abbruch|never mind|nevermind|vergiss es)(\s|$)/;
+
 /** Voice yes/no for the hands-free confirmation loop (§6.4), in English or
  *  German, whatever the request was in. When in doubt it's no: that only
  *  cancels. */
@@ -380,6 +383,6 @@ export function parseConfirmation(text: string): "yes" | "no" | null {
     .replace(/\s+/g, " ")
     .trim();
   if (NO.test(t) || NEGATED.test(t)) return "no";
-  if (YES.test(t)) return "yes";
+  if (YES.test(t)) return WITHDRAWN.test(t) ? "no" : "yes";
   return null;
 }

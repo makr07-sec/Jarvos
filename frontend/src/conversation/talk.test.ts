@@ -367,8 +367,48 @@ describe("Talk", () => {
     await s.says("Etwas anderes bitte");
     expect(s.speaker.queue).toEqual([]);
     s.answers("Gut.");
+    // Nobody has heard either of them yet.
+    await s.spoken();
+    expect(s.speaker.queue).toEqual(["Es ist so weit: Tee."]);
     await s.spoken();
     expect(s.speaker.queue).toEqual(["Es ist so weit: Ei."]);
+  });
+
+  it("keeps a timer that came while a question is answered with a button", async () => {
+    const s = stage();
+    s.talk.summon(false);
+    await s.says("Schreib Milch in eine Liste");
+    s.talk.event({ kind: "text", text: "Ich lege sie an. Moment. Und" });
+    s.talk.event({ kind: "timer", text: "Tee", late: false });
+    s.talk.event({ kind: "ask", id: 7, question: QUESTION });
+    s.talk.answer(true);
+    expect(s.speaker.queue).toEqual([]);
+    s.answers("Gespeichert.");
+    await s.spoken();
+    expect(s.speaker.queue).toEqual(["Es ist so weit: Tee."]);
+    await s.spoken();
+    expect(s.view().orb).toBe("listening");
+  });
+
+  it("push to talk again goes on with the conversation", async () => {
+    const s = stage();
+    s.talk.summon(false, true);
+    s.talk.finish();
+    s.ear.hearing = false;
+    s.talk.summon(false, true);
+    expect(s.view()).toMatchObject({ open: true, orb: "listening" });
+    await s.wait(LISTEN_MS + 10);
+    expect(s.view().open).toBe(false);
+  });
+
+  it("does nothing any more once it was replaced", async () => {
+    const s = stage();
+    s.talk.summon(false);
+    s.talk.dismiss();
+    s.talk.dispose();
+    const before = [...s.log];
+    await s.wait(FORGET_MS * 2);
+    expect(s.log).toEqual(before);
   });
 
   it("the key ends a sentence, an answer or the silence", async () => {

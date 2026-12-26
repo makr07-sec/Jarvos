@@ -9,6 +9,8 @@ const LOUDER = 3;
 /** The room counts as at most this loud: a command that starts at once would
  *  otherwise be taken for its noise. */
 const LOUDEST_ROOM = 0.012;
+/** No room is quieter: a microphone that starts up, or noise suppression. */
+const NO_SOUND = 0.0002;
 /** A short "ja" counts, a click doesn't. */
 const SPOKEN_MS = 200;
 const PAUSE_MS = 1_100;
@@ -24,7 +26,7 @@ export class Endpoint {
     const ms = (sound.length / rate) * 1000;
     const level = Math.sqrt(sound.reduce((sum, s) => sum + s * s, 0) / sound.length);
     // Follows a quieter room at once, a louder one within seconds.
-    this.room = Math.min(level, this.room * (1 + ms / 3000), LOUDEST_ROOM);
+    if (level > NO_SOUND) this.room = Math.min(level, this.room * (1 + ms / 3000), LOUDEST_ROOM);
     if (level > Math.max(QUIET, this.room * LOUDER)) {
       this.spoken += ms;
       this.silent = 0;

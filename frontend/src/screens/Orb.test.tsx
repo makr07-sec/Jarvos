@@ -85,6 +85,20 @@ describe("Orb question of the conversation", () => {
     expect(clickAt).not.toHaveBeenCalled();
   });
 
+  it("says when the details go on below", () => {
+    const height = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(900);
+    const shown = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(300);
+    view.question = { id: 7, en: "May I save this file?", de: "Darf ich diese Datei speichern?", detail: "one\ntwo" };
+    render(<Orb />);
+    expect(screen.getByText("There is more below: scroll down.")).toBeTruthy();
+    const box = screen.getByLabelText("What JarvOS would do");
+    box.scrollTop = 600;
+    fireEvent.scroll(box);
+    expect(screen.queryByText("There is more below: scroll down.")).toBeNull();
+    height.mockRestore();
+    shown.mockRestore();
+  });
+
   it("has no buttons without a question", () => {
     render(<Orb />);
     expect(screen.queryByRole("button", { name: "Yes" })).toBeNull();
