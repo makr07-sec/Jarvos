@@ -2,6 +2,12 @@
 
 What changed in each version of JarvOS, newest first. Each download on the public download page carries its entry.
 
+## 1.17.0 (2026-12-26)
+
+### Changed
+
+- JarvOS answers sooner: it stops listening as soon as you have finished talking. Before, it always listened for nine seconds.
+
 ## 1.16.0 (2026-12-14)
 
 ### New

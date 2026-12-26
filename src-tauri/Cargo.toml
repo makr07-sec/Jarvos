@@ -42,6 +42,11 @@ log = "0.4.33"
 # yet, so it's pinned to an exact rc rather than left as a caret range.
 cpal = "0.18"
 ort = "=2.0.0-rc.15"
+# The assistant (src/assistant, src/speech): a picture of the screen as a PNG
+# for Claude, and unpacking the voice that Settings downloads.
+base64 = "0.22"
+png = "0.18"
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [target.'cfg(windows)'.dependencies]
 # "Start JarvOS when I sign in" (src/autostart.rs): one value in the user's
@@ -49,7 +54,7 @@ ort = "=2.0.0-rc.15"
 winreg = "0.55"
 # Microsoft Store copy (src/autostart.rs): the package's startup task replaces
 # the Run key. Same windows version tauri already builds; only these features.
-windows = { version = "0.61", features = ["ApplicationModel", "Foundation"] }
+windows = { version = "0.61", features = ["ApplicationModel", "Foundation", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
 
 [features]
 # Enabled by tauri CLI; do not change manually.

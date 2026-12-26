@@ -123,6 +123,32 @@ independently of whatever the webview already decided:
   hooks, in an empty folder, with `ANTHROPIC_API_KEY` removed from its environment, the prompt
   on stdin, and is killed after 60 s.
 
+### The conversation (owner only) — `src-tauri/src/assistant/`
+
+Here Claude does have tools ([`ASSISTANT.md`](ASSISTANT.md)), so attacker B grows: any web page,
+file, note or picture of the screen can carry words meant for Claude.
+
+- **Owner code on every command**, checked in Rust as above; without it the conversation neither
+  starts nor takes a request, and the speech commands answer with an error.
+- **The gate is outside Claude.** Claude Code asks JarvOS before every tool call (a `PreToolUse`
+  hook over the open pipe); `guard.rs` decides from what would happen. The process has three
+  built-in tools (Read, WebSearch, WebFetch) and JarvOS's own; no shell, no MCP servers, no user
+  settings or hooks, no API key from the environment. Its own deny rules leave secrets out a
+  second time.
+- **A yes is given in Rust's terms.** The question text is built in `tools.rs`, never by Claude,
+  and comes with the exact command, path or content. The webview only carries the answer back by
+  number; a second answer to the same question does nothing. Silence, "stop", a new request or
+  closing the orb is a no.
+- **Getting data out.** Reading anything private marks the conversation; from then on a web
+  address asks first and shows itself in full. Addresses with much in them always ask; addresses
+  of this computer or the home network are refused. Commands that send are refused.
+- **Paths are resolved before they are judged**, so a link, a short name or `..` doesn't hide a
+  secret, and network paths are refused before Windows would sign in to them.
+- **Jobs** keep the same gate with the project folder as their border; git's own folder is off
+  limits, so no hook can be planted there.
+- **Downloads** (speech files) come from addresses in the code, are checked against SHA-256
+  hashes in the code and only then unpacked and used.
+
 ### Custom connection (developer option) — `src-tauri/src/connector.rs`
 
 - **The key can't be sent elsewhere.** Address and key are saved together in one owner-only
@@ -166,6 +192,15 @@ independently of whatever the webview already decided:
 - **Prompt injection now also reaches Claude** (attacker B), when it is on: skill
   descriptions and the transcript go into its prompt. The mitigations are the same as for the
   local model, since nothing Claude says runs without passing `decide()`.
+- **The conversation's command check is a word list.** A program that deletes under a harmless
+  name, or a script that was in the folder before, gets past it once the owner says yes to it. A job
+  can run the project's own scripts (its tests, for example), and those can do whatever the user
+  can. The yes and the visible text are the real border there.
+- **A compromised webview (attacker C) could answer the conversation's questions itself**, once
+  the owner code is saved: `assistant_answer` can't tell a click from a script. The refusals in
+  `guard.rs` hold all the same.
+- **Anyone in the room can talk to it**, like to the rest of JarvOS (no speaker verification,
+  below), and so hear what is in the owner's files.
 - **A compromised webview could spend the owner's Anthropic key** (attacker C's
   precondition): it can call `claude_intent` with any prompt, though it can never read the key.
 

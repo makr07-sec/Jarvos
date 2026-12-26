@@ -219,7 +219,7 @@ fn missing_models_error(dirs: &[PathBuf], stem: &str) -> String {
 /// the capture thread starts again after every command.
 static ORT_ENV: Mutex<Option<Environment>> = Mutex::new(None);
 
-fn ort_env() -> Result<Environment, String> {
+pub(crate) fn ort_env() -> Result<Environment, String> {
     let mut slot = ORT_ENV.lock().map_err(|e| e.to_string())?;
     if let Some(env) = slot.as_ref() {
         return Ok(env.clone());

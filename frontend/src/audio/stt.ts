@@ -10,6 +10,7 @@
 
 import { isTauri } from "../platform/platform";
 import { tr, type Tr } from "../i18n/ui";
+import { Endpoint } from "./endpoint";
 
 export interface SttSession {
   /** Resolves with the final transcript ("" = nothing intelligible). */
@@ -28,8 +29,10 @@ export type SttEngineKind = "local" | "web-speech" | "none";
 export interface SttEngine {
   readonly available: boolean;
   readonly kind: SttEngineKind;
-  /** `lang` is a language code, or "auto" (English or German, detected per command). */
-  start(lang: string): SttSession;
+  /** `lang` is a language code, or "auto" (English or German, detected per
+   *  command). The session ends by itself once the user has finished talking;
+   *  while `mayEnd` says no, only stop() ends it. */
+  start(lang: string, mayEnd?: () => boolean): SttSession;
 }
 
 async function invokeCmd<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
@@ -168,7 +171,7 @@ class LocalSttEngine implements SttEngine {
     }
   }
 
-  start(lang: string): SttSession {
+  start(lang: string, mayEnd: () => boolean = () => true): SttSession {
     if (!this.available) throw new Error(tr("The local speech recognizer is not installed.", "Die lokale Spracherkennung ist nicht installiert."));
 
     let settle: (text: string) => void = () => {};
@@ -184,6 +187,7 @@ class LocalSttEngine implements SttEngine {
     let ctx: AudioContext | null = null;
     let processor: ScriptProcessorNode | null = null;
     const chunks: Float32Array[] = [];
+    const endpoint = new Endpoint();
 
     const cleanupAudio = () => {
       processor?.disconnect();
@@ -230,6 +234,12 @@ class LocalSttEngine implements SttEngine {
       }
     };
 
+    const stop = () => {
+      if (stopped || cancelled) return;
+      stopped = true;
+      void finish();
+    };
+
     void (async () => {
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -251,7 +261,9 @@ class LocalSttEngine implements SttEngine {
       silent.gain.value = 0;
       processor = ctx.createScriptProcessor(4096, 1, 1);
       processor.onaudioprocess = (e) => {
-        chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+        const sound = new Float32Array(e.inputBuffer.getChannelData(0));
+        chunks.push(sound);
+        if (mayEnd() && endpoint.feed(sound, ctxSampleRate)) stop();
       };
       source.connect(processor);
       processor.connect(silent);
@@ -261,11 +273,7 @@ class LocalSttEngine implements SttEngine {
     return {
       result,
       language: () => heard,
-      stop: () => {
-        if (stopped || cancelled) return;
-        stopped = true;
-        void finish();
-      },
+      stop,
       abort: () => {
         if (stopped || cancelled) return;
         cancelled = true;
@@ -293,8 +301,8 @@ export const sttEngine: SttEngine = {
   get available(): boolean {
     return local.available || webSpeech.available;
   },
-  start(lang: string): SttSession {
-    return local.available ? local.start(lang) : webSpeech.start(lang);
+  start(lang: string, mayEnd?: () => boolean): SttSession {
+    return local.available ? local.start(lang, mayEnd) : webSpeech.start(lang);
   },
 };
 

@@ -12,7 +12,10 @@ OS action dispatch (launch app / open URL / run registered script) → TTS reply
 No chat log, no history persistence, zero network egress (Ollama is localhost) except the opt-in SignalForge inbox
 and notes search (`src-tauri/src/inbox.rs`, only with a user-supplied API key), the opt-in Claude reasoning core
 (`src-tauri/src/claude.rs`: the user's own Anthropic key, or the owner-only Claude Code path in the
-hidden developer options; no tools, every action still passes `decide()`), the custom connection in
+hidden developer options; no tools, every action still passes `decide()`), the owner-only spoken
+conversation (`src-tauri/src/assistant/`, `src-tauri/src/speech/`, `frontend/src/conversation/`:
+Claude Code with tools, every call checked in `assistant/guard.rs`; **what it may do is an owner
+decision, listed in `docs/ASSISTANT.md`: change it only on the owner's word**), the custom connection in
 the developer options (`src-tauri/src/connector.rs`: the user's own service at a saved address,
 contract in `docs/CONNECTOR.md`) and the update check (at launch and on request). Also: opt-in "rewrite selected
 text" global hotkey (`src-tauri/src/rewrite.rs`) and opt-in start at Windows sign-in (one HKCU Run
@@ -35,7 +38,8 @@ scripts/     release helpers (speech-model fetch, Windows runtime check, downloa
              Microsoft Store submission: msstore.py)
 site/        static landing page, deployed to Vercel by pages.yml; its legal pages are generated
              from the documents and committed (`npm run site:pages` in frontend/, CI checks)
-docs/        ARCHITECTURE, RUNBOOK, DEPLOYMENT, USER_GUIDE, IMPRINT, STT/TTS/WAKEWORD, CODE_SIGNING
+docs/        ARCHITECTURE, RUNBOOK, DEPLOYMENT, USER_GUIDE, IMPRINT, STT/TTS/WAKEWORD,
+             ASSISTANT (owner-only conversation), CODE_SIGNING
 .github/     workflows/ (ci, desktop-release, dl-publish, hub-sync, keep-dependabot-branch,
              msix, msstore, pages, release, security), dependabot.yml
 ```

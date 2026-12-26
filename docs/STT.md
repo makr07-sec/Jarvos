@@ -17,6 +17,11 @@ JarvOS's speech-to-text has three tiers, tried in order by
 3. **Typed input** — when neither exists, `useJarvos` shows a typed command field
    instead (spec: keyboard fallback).
 
+The local tier stops recording by itself about a second after the last word
+([`endpoint.ts`](../frontend/src/audio/endpoint.ts)); nine seconds is the most it records.
+The owner-only conversation doesn't use these tiers but has its own recogniser
+([`ASSISTANT.md`](ASSISTANT.md)).
+
 Settings → About and the Diagnostics panel report which tier is active
 (`sttEngineLabel()`). On a normal install it reads "On-device (whisper.cpp)".
 

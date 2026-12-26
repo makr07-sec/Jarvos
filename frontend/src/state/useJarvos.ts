@@ -14,6 +14,8 @@ import { startMicMonitor, MicUnavailableError, type MicMonitor } from "../audio/
 import { sttEngine, sttEngineReady, type SttSession } from "../audio/stt";
 import { speak, type TtsPlayback } from "../audio/tts";
 import { startWakeWordListener, wakeWordAvailable, type WakeWordListener } from "../audio/wakeword";
+import { useTalk } from "../conversation/useTalk";
+import type { Question } from "../conversation/talk";
 import { guessLang, startLang, voiceLang, voiceText, type VoiceLang } from "../i18n/voice";
 import {
   hideOverlay,
@@ -70,6 +72,8 @@ export interface JarvosView {
   /** True when no speech recognizer exists — typed fallback input is shown. */
   typedFallback: boolean;
   awaitingTyped: boolean;
+  /** A yes/no question of the conversation, with what exactly would be done. */
+  question: Question | null;
   config: Config;
   skills: Skill[];
 }
@@ -78,6 +82,8 @@ export interface JarvosActions {
   summon: () => void;
   dismiss: () => void;
   submitTyped: (text: string) => void;
+  /** The buttons below `question`. */
+  answerQuestion: (yes: boolean) => void;
   /** Click within the orb activates; click-away dismisses (§8.5 + design). */
   clickAt: (xFrac: number, yFrac: number) => void;
   levelSource: () => number;
@@ -122,7 +128,15 @@ export function useJarvos(): JarvosView & JarvosActions {
   // handlers below that call it. They reach it through this ref instead.
   const armReplyRef = useRef<() => void>(() => {});
 
-  const typedFallback = !sttEngine.available;
+  /** The spoken conversation with Claude (owner only). While it is ready, the
+   *  one-command loop below rests: only the wake word and the hotkey are shared. */
+  const talk = useTalk(config);
+  const talkRef = useRef(talk);
+  useEffect(() => {
+    talkRef.current = talk;
+  });
+
+  const typedFallback = talk.ready ? talk.micProblem !== null : !sttEngine.available;
 
   useEffect(() => {
     machine.subscribe(setOrb);
@@ -165,6 +179,7 @@ export function useJarvos(): JarvosView & JarvosActions {
   }, [reloadSettings]);
 
   const levelSource = useCallback((): number => {
+    if (talkRef.current.ready) return talkRef.current.level();
     const state = machineRef.current?.state;
     if (state === "speaking") return ttsRef.current?.level ?? 0;
     if (state === "listening" || state === "awaiting") return micRef.current?.level ?? 0;
@@ -199,6 +214,10 @@ export function useJarvos(): JarvosView & JarvosActions {
   );
 
   const dismiss = useCallback(() => {
+    if (talkRef.current.ready) {
+      talkRef.current.dismiss();
+      return;
+    }
     if (machine.state === "idle") {
       if (isTauri()) void hideOverlay();
       return;
@@ -631,7 +650,11 @@ export function useJarvos(): JarvosView & JarvosActions {
         return;
       }
       const session = sessionRef.current;
-      const stt = sttEngine.start(configRef.current.language);
+      // JarvOS's own question isn't the user's answer, and with push-to-talk
+      // letting go of the key ends the command.
+      let mayEnd = asReply ? ttsRef.current === null : !configRef.current.push_to_talk;
+      if (asReply) void ttsRef.current?.done.then(() => (mayEnd = true));
+      const stt = sttEngine.start(configRef.current.language, () => mayEnd);
       sttRef.current = stt;
       after(asReply ? AWAITING_TIMEOUT_MS : LISTEN_TIMEOUT_MS, () => {
         if (sttRef.current === stt) stt.stop();
@@ -661,7 +684,12 @@ export function useJarvos(): JarvosView & JarvosActions {
 
   // ---------- summon ----------
 
-  const summon = useCallback(() => {
+  const summon = useCallback((byVoice = false) => {
+    if (talkRef.current.ready) {
+      setHintVisible(false);
+      talkRef.current.summon(byVoice);
+      return;
+    }
     if (machine.state === "listening") {
       // Second activation while listening = end-of-speech (push-to-talk feel).
       sttRef.current?.stop();
@@ -681,6 +709,10 @@ export function useJarvos(): JarvosView & JarvosActions {
 
   const submitTyped = useCallback(
     (text: string) => {
+      if (talkRef.current.ready) {
+        talkRef.current.typed(text);
+        return;
+      }
       if (machine.state !== "listening" && machine.state !== "awaiting") return;
       setAwaitingTyped(false);
       handleTranscript(text);
@@ -722,18 +754,20 @@ export function useJarvos(): JarvosView & JarvosActions {
 
   // ---------- wake word (idle only) ----------
 
+  const resting = talk.ready ? !talk.view.open : orb === "idle";
+  const noMic = talk.ready ? talk.micProblem : micUnavailable;
   useEffect(() => {
-    if (orb !== "idle" || !config.wake_word_enabled || !wakeWordAvailable()) return;
-    if (micUnavailable) return;
+    if (!resting || !config.wake_word_enabled || !wakeWordAvailable()) return;
+    if (noMic) return;
     const listener = startWakeWordListener(config.wake_word, config.language, () => {
-      summon();
+      summon(true);
     });
     wakeRef.current = listener;
     return () => {
       listener.stop();
       wakeRef.current = null;
     };
-  }, [orb, config.wake_word, config.wake_word_enabled, config.language, micUnavailable, summon]);
+  }, [resting, config.wake_word, config.wake_word_enabled, config.language, noMic, summon]);
 
   // ---------- shell events (global hotkey, tray summon) ----------
 
@@ -744,7 +778,8 @@ export function useJarvos(): JarvosView & JarvosActions {
         if (phase === "pressed") {
           summon();
         } else if (phase === "released" && configRef.current.push_to_talk) {
-          sttRef.current?.stop();
+          if (talkRef.current.ready) talkRef.current.finish();
+          else sttRef.current?.stop();
         }
       },
       onSummon: () => summon(),
@@ -757,21 +792,25 @@ export function useJarvos(): JarvosView & JarvosActions {
   // ---------- mic probe at startup (mic-unavailable is a first-class state) ----------
 
   useEffect(() => {
+    // The conversation has its own microphone, with echo cancellation.
+    if (talk.ready) return;
     void ensureMic();
     return () => {
       micRef.current?.stop();
       micRef.current = null;
     };
-  }, [ensureMic]);
+  }, [ensureMic, talk.ready]);
 
   return {
-    orb,
-    caption,
-    echo,
-    hintVisible,
-    micUnavailable,
+    orb: talk.ready ? talk.view.orb : orb,
+    caption: talk.ready ? talk.view.caption : caption,
+    echo: talk.ready ? talk.view.echo : echo,
+    hintVisible: talk.ready ? !talk.view.open : hintVisible,
+    micUnavailable: noMic,
     typedFallback,
-    awaitingTyped,
+    awaitingTyped: talk.ready ? talk.view.open && talk.micProblem !== null : awaitingTyped,
+    question: talk.ready ? talk.view.question : null,
+    answerQuestion: talk.answer,
     config,
     skills,
     summon,

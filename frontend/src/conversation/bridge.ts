@@ -1,0 +1,72 @@
+// The conversation's side of src-tauri/src/assistant and src-tauri/src/speech.
+
+import { isTauri } from "../platform/platform";
+import type { AssistantEvent } from "./talk";
+
+async function invoke<T>(cmd: string, args?: Record<string, unknown> | Uint8Array, headers?: Record<string, string>): Promise<T> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<T>(cmd, args, headers ? { headers } : undefined);
+}
+
+async function on<T>(event: string, cb: (payload: T) => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<T>(event, (e) => cb(e.payload));
+}
+
+// ---------- hearing and speaking ----------
+
+const bytes = (sound: Float32Array) => new Uint8Array(sound.buffer, sound.byteOffset, sound.byteLength);
+
+export const speech = {
+  feed: (sound: Float32Array, fresh: boolean) => invoke<number[]>("ear_feed", bytes(sound), { "x-reset": fresh ? "1" : "0" }),
+  transcribe: (sound: Float32Array) => invoke<string>("ear_transcribe", bytes(sound)),
+  say: (text: string) => invoke<ArrayBuffer>("voice_say", { text }),
+  /** Loads the models before they are needed. */
+  warm: () => invoke<void>("speech_warm"),
+  /** Gives their memory back. */
+  rest: () => invoke<void>("speech_rest"),
+};
+
+export interface SpeechStatus {
+  /** Only Windows so far. */
+  supported: boolean;
+  installed: boolean;
+  downloading: boolean;
+  /** Bytes. */
+  present: number;
+  total: number;
+}
+
+export async function speechStatus(): Promise<SpeechStatus> {
+  if (!isTauri()) return { supported: false, installed: false, downloading: false, present: 0, total: 0 };
+  return invoke<SpeechStatus>("speech_status");
+}
+
+/** Resolves when everything is there; rejects with a sentence. */
+export const speechDownload = () => invoke<void>("speech_download");
+
+export const onSpeechDownload = (cb: (p: { done: number; total: number }) => void) => on("jarvos://speech-download", cb);
+
+// ---------- the assistant ----------
+
+export const assistant = {
+  open: () => invoke<void>("assistant_open"),
+  say: (text: string) => invoke<void>("assistant_say", { text }),
+  interrupt: () => void invoke("assistant_interrupt").catch(() => undefined),
+  answer: (id: number, yes: boolean) => void invoke("assistant_answer", { id, yes }).catch(() => undefined),
+  close: () => void invoke("assistant_close").catch(() => undefined),
+};
+
+export const onAssistant = (cb: (e: AssistantEvent) => void) => on("jarvos://assistant", cb);
+
+export interface Overview {
+  memory: { text: string; since: string }[];
+  timers: { id: number; due: number; text: string }[];
+  jobs: { id: number; title: string; folder: string; state: "running" | "done" | "failed" | "stopped"; result: string }[];
+}
+
+/** What JarvOS remembers and what is running, for Settings. */
+export const assistantOverview = () => invoke<Overview>("assistant_overview");
+
+export const assistantForget = (text: string) => invoke<void>("assistant_forget", { text });

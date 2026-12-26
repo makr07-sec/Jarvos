@@ -35,6 +35,9 @@ API key, and sends one note, or the topic words of a notes search, to `api.signa
 fetches a manifest from GitHub at launch and on request. Its entries are signed, and the request
 carries no user data beyond the IP address.
 
+The spoken conversation with Claude is behind the owner code and has its own document:
+[`ASSISTANT.md`](ASSISTANT.md).
+
 ## Conventions
 
 TypeScript strict, Conventional Commits, semantic-release driving platform builds via tags.

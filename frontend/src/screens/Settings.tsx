@@ -60,6 +60,7 @@ import {
 } from "../platform/platform";
 import { listAudioDevices, startMicMonitor } from "../audio/mic";
 import OnboardingStepper from "./OnboardingStepper";
+import TalkSettings from "./TalkSettings";
 import { hasOfflineVoice, listVoices, speak, ttsAvailable, ttsEngineKind, ttsEngineLabel, ttsEngineReady } from "../audio/tts";
 import {
   checkWakeWordPhrase,
@@ -1663,6 +1664,8 @@ export default function Settings() {
               "Claude runs through Claude Code on this computer, signed in to your own Claude account. No API key is used.",
               "Claude läuft über Claude Code auf diesem Computer, angemeldet mit deinem eigenen Claude-Konto. Es wird kein API-Schlüssel verwendet.",
             )}
+            {cfg.claude_mode === "always" &&
+              tr(" What Claude may do in a conversation is listed under Conversation.", " Was Claude in einem Gespräch darf, steht unter „Gespräch“.")}
           </div>
         ) : (
           <>
@@ -2468,6 +2471,9 @@ export default function Settings() {
           <div className="settings-note">{tr("Update checks need the desktop app.", "Die Suche nach Updates braucht die Desktop-App.")}</div>
         )}
       </fieldset>
+
+      {/* -------- Conversation with Claude (owner code only) -------- */}
+      {cfg.dev_options && claude.owner && <TalkSettings cfg={cfg} persist={persist} tr={tr} locale={voiceText(lang).locale} />}
 
       {/* -------- Developer options (hidden: tap the version 7 times) -------- */}
       {cfg.dev_options && (

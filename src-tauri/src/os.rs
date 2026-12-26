@@ -12,6 +12,11 @@ pub trait OsAdapter: Send + Sync {
     /// folder"). Not voice-dispatched, so it doesn't go through
     /// script_policy / allowlist checks like the other three methods.
     fn reveal_path(&self, path: &std::path::Path) -> Result<(), String>;
+    /// Starts a program of the Windows start menu by its AppID, desktop and
+    /// Store apps alike (src/assistant).
+    fn launch_installed(&self, _id: &str) -> Result<(), String> {
+        Err(tr("Launching apps isn't implemented on this OS yet.", "Apps starten geht auf diesem Betriebssystem noch nicht.").into())
+    }
 }
 
 fn validate_url(url: &str) -> Result<(), String> {
@@ -182,6 +187,16 @@ mod windows {
                 .creation_flags(CREATE_NO_WINDOW)
                 .spawn()
                 .map_err(|e| trf!("Couldn't open {}: {e}", "{} liess sich nicht öffnen: {e}", path.display()))?;
+            Ok(())
+        }
+
+        /// No shell: Explorer opens the entry of its own list of programs.
+        fn launch_installed(&self, id: &str) -> Result<(), String> {
+            Command::new("explorer")
+                .arg(format!("shell:AppsFolder\\{id}"))
+                .creation_flags(CREATE_NO_WINDOW)
+                .spawn()
+                .map_err(|e| trf!("Couldn't start \"{id}\": {e}", "„{id}“ liess sich nicht starten: {e}"))?;
             Ok(())
         }
     }

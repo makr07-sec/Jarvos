@@ -1,8 +1,10 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 const clickAt = vi.fn();
 const openSettingsWindow = vi.fn(() => Promise.resolve());
+const answerQuestion = vi.fn();
+const view = vi.hoisted(() => ({ question: null as null | { id: number; en: string; de: string; detail: string }, language: "en" }));
 
 vi.mock("../state/useJarvos", () => ({
   useJarvos: () => ({
@@ -13,7 +15,9 @@ vi.mock("../state/useJarvos", () => ({
     micUnavailable: null,
     awaitingTyped: false,
     typedFallback: false,
-    config: { language: "en", onboarding_completed: false, reduced_motion_override: null },
+    question: view.question,
+    answerQuestion,
+    config: { language: view.language, onboarding_completed: false, reduced_motion_override: null },
     levelSource: () => 0,
     clickAt,
     summon: vi.fn(),
@@ -53,5 +57,36 @@ describe("Orb settings button", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await Promise.resolve();
     expect(openSettingsWindow).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Orb question of the conversation", () => {
+  beforeEach(() => {
+    cleanup();
+    clickAt.mockClear();
+    answerQuestion.mockClear();
+  });
+  afterEach(() => {
+    view.question = null;
+    view.language = "en";
+  });
+
+  it("shows exactly what would be done, and the buttons answer it", () => {
+    view.question = { id: 7, en: "May I run the command on the screen?", de: "Darf ich den Befehl auf dem Bildschirm ausführen?", detail: "Get-Date\n\nC:\\Users" };
+    view.language = "de";
+    render(<Orb />);
+    expect(screen.getByLabelText("Was JarvOS tun würde").textContent).toBe("Get-Date\n\nC:\\Users");
+    fireEvent.click(screen.getByRole("button", { name: "Ja" }));
+    expect(answerQuestion).toHaveBeenLastCalledWith(true);
+    fireEvent.click(screen.getByRole("button", { name: "Nein" }));
+    expect(answerQuestion).toHaveBeenLastCalledWith(false);
+    // Reading the details neither summons nor dismisses the orb.
+    fireEvent.click(screen.getByLabelText("Was JarvOS tun würde"));
+    expect(clickAt).not.toHaveBeenCalled();
+  });
+
+  it("has no buttons without a question", () => {
+    render(<Orb />);
+    expect(screen.queryByRole("button", { name: "Yes" })).toBeNull();
   });
 });

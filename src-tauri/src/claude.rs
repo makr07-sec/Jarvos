@@ -85,7 +85,7 @@ fn code_matches(code: &str, expected_sha256: &str) -> bool {
 
 /// The code itself is kept (owner-only file) and checked on every use, so a
 /// hand-made file without it unlocks nothing.
-fn owner_unlocked(app: &AppHandle) -> bool {
+pub(crate) fn owner_unlocked(app: &AppHandle) -> bool {
     storage::read_json(app, OWNER_FILE)
         .ok()
         .flatten()

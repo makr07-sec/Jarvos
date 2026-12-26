@@ -314,6 +314,10 @@ export async function setTrayLanguage(lang: "en" | "de"): Promise<void> {
 
 // ---------- overlay / window control ----------
 
+export async function showOverlay(): Promise<void> {
+  if (isTauri()) await invoke("show_overlay");
+}
+
 export async function hideOverlay(): Promise<void> {
   if (isTauri()) await invoke("hide_overlay");
 }

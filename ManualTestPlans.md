@@ -16,7 +16,7 @@ runs locally and nothing is kept as history. Most cases need a **real microphone
    `frontend/src/screens` and the tray menu in `src-tauri/src/main.rs`.
 2. **Update the plan in the same change that changes the UI.** A UI change without a plan change is
    incomplete.
-3. **IDs are stable.** New cases take the next free number (currently **TC-133**) and go in their
+3. **IDs are stable.** New cases take the next free number (currently **TC-149**) and go in their
    topical section. Numbers are never reused. A case retired while its code still exists is marked
    `**RETIRED —** reason`; a case whose code is deleted is removed.
 4. **Tauri commands with no UI caller** are marked `[IPC only]`.
@@ -44,12 +44,13 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | `audio/*`, `llm/*`, `state/useJarvos.ts`, `src-tauri/src/stt.rs`, `src-tauri/src/tts.rs`, `src-tauri/src/wakeword.rs` (voice loop, several steps, time and date) | TC-027 – TC-035, TC-076, TC-092 – TC-095 |
 | `dispatch/dispatch.ts`, `src-tauri/src/os.rs`, `src-tauri/src/rewrite.rs` (clipboard), `screens/Settings.tsx` (Skills, Permissions & Safety), `skills/draft.ts`, `skills/packs.ts` | TC-036 – TC-049, TC-088 – TC-091, TC-096, TC-114 – TC-116 |
 | `screens/Settings.tsx` (Activation, Audio & Voice, Model), `src-tauri/src/autostart.rs` | TC-050 – TC-061, TC-117 |
-| `i18n/voice.ts`, `i18n/ui.ts`, `audio/stt.ts`, `audio/tts.ts`, `src-tauri/src/stt.rs`, `scripts/fetch-speech-models.mjs` (English and German) | TC-103 – TC-107, TC-120 – TC-121 |
+| `i18n/voice.ts`, `i18n/ui.ts`, `audio/stt.ts`, `audio/tts.ts`, `src-tauri/src/stt.rs`, `scripts/fetch-speech-models.mjs` (English and German) | TC-103 – TC-107, TC-120 – TC-121, TC-137 |
 | `screens/Settings.tsx` (Rewrite-selection hotkey, SignalForge inbox), `src-tauri/src/rewrite.rs`, `src-tauri/src/inbox.rs`, `useJarvos.runRecall` | TC-078 – TC-084, TC-112 – TC-113 |
 | `screens/Settings.tsx` (Accessibility, Notifications, Logging, Backup, Reset, Diagnostics, About), `src-tauri/src/storage.rs` | TC-062 – TC-069 |
 | `site/` (jarvos.app landing and legal pages), `frontend/scripts/build-site-pages.mjs` | TC-124 – TC-126, TC-128 – TC-132 |
 | Privacy and failure handling | TC-070 – TC-074 |
 | `screens/Settings.tsx` (Claude, Developer options), `llm/brain.ts`, `llm/claude.ts`, `llm/prompt.ts`, `src-tauri/src/claude.rs` | TC-097 – TC-102 |
+| `screens/TalkSettings.tsx`, `screens/Orb.tsx` (question), `conversation/*`, `src-tauri/src/assistant/*`, `src-tauri/src/speech/*` | TC-138 – TC-148 |
 | `screens/Settings.tsx` (Developer options → Custom connection), `src-tauri/src/connector.rs`, `useJarvos.runConnector` | TC-108 – TC-111 |
 
 ---
@@ -222,6 +223,7 @@ add a German voice; without one, German replies are shown but not spoken).
 | ID | Case | Expected |
 | --- | --- | --- |
 | TC-103 | Language **Deutsch**. Say "öffne den Editor", "wie spät ist es", "such nach Fondue Rezepten" | The echo shows the German words correctly spelled (umlauts too); Notepad opens with "Ich öffne Editor." (or the model's German line); the time comes as "Es ist 14:05 Uhr."; DuckDuckGo searches "Fondue Rezepten". Captions read "Ich höre…", "Ich denke nach…" |
+| TC-137 | Without the conversation (section 12): summon JarvOS, say a short request and stop talking; then a request with a short pause for thought in the middle; then say nothing at all | It stops listening about a second after the last word, not after nine; the pause doesn't cut the request in two; with silence it gives up after nine seconds |
 | TC-104 | Language **English + Deutsch** on a German Windows. Start JarvOS, say the wake word; then "open notepad", "wie spät ist es", "what's the date today" | Before the first command the captions are German ("Ja?", "Ich höre…"). Each reply is in the language of its command: "Opening Notepad.", "Es ist … Uhr.", "Today is …". The caption before the next command follows the last command; a short reply to a question ("okay") keeps the question's language |
 | TC-105 | English + Deutsch, an English voice chosen under Voice, a German Windows voice installed. Say "wie spät ist es". Then remove the German voice and ask again | The reply is spoken with the German voice, not the English one; an English command still uses the chosen English voice. Without a German voice the German reply is shown, not spoken |
 | TC-106 | English + Deutsch, a skill that asks first. Say its name in German, answer "nein"; ask again, answer "ja, mach das"; ask again, answer "mach das nicht" | The question is German ("Soll ich loslegen – …?"); "nein" cancels ("Abgebrochen."), "ja, mach das" runs it, "mach das nicht" cancels |
@@ -255,6 +257,24 @@ add a German voice; without one, German replies are shown but not spoken).
 | TC-109 | Say "briefing", then "what's waiting for me" (also in German: "was gibt's Neues", "was wartet auf mich") | "Asking *name*…", then the service's answer is spoken and stays up long enough to read; the open decisions come numbered. Nothing asks for a yes |
 | TC-110 | Say "approve number one"; answer "nein". Ask again and answer "ja". Then "approve number 99" | First: "Approve “<title of item 1>”?"; "nein" cancels and the item stays open on the service. "ja": the service's answer is spoken and the item is decided there. 99: "There's no number 99 waiting." |
 | TC-111 | Say "tell *name* to check the load test"; answer "ja". Then save a wrong key and say "briefing"; then turn Wi-Fi off and ask again | "Pass this on to *name*: “…”?", then the service's answer; the task arrives there. Wrong key: "The connection rejected the key …"; offline: "Couldn't reach the connection …". The key never shows in a caption or the log |
+
+## 12. Conversation with Claude (owner only)
+
+`[REQUIRES: Windows, the owner code, Claude Code installed and signed in, speakers (not only headphones)]`
+
+| ID | Case | Expected |
+| --- | --- | --- |
+| TC-138 | Without the owner code: go through Settings, also with **Developer options** shown. Then enter the code | Without it there is no section **Conversation** anywhere; with it the section appears, in English and German, at 320 px too with nothing cut off |
+| TC-139 | **Conversation** → **Set up the conversation (748 MB)**; close Settings during the download and open it again; once more with the network unplugged halfway, then again with it | The progress goes on and is still there after reopening; without a network a sentence says why it stopped, and the next try goes on with the missing files only. At the end **Talk with Claude** is on; **Hear the voice** speaks a German sentence |
+| TC-140 | Say "Hey Jarvis, wie spät ist es?" in one go; then without the wake word "Und welcher Tag ist heute?"; then "Danke" | The first words come about three seconds after the question, by a German voice; the second question works without the wake word; "Danke" ends it. After eight seconds of silence it ends as well |
+| TC-141 | Ask for something long ("Erzähl mir, wie ein Regenbogen entsteht"). Over the answer: cough; then say "Stopp"; ask again and say "Moment, wie lang dauert das?" over it. Do the same with loud speakers | The cough only pauses it for a moment. "Stopp" makes it quiet and it listens. The new question is answered instead of the old answer. It never answers its own voice |
+| TC-142 | "Öffne den Rechner", "Zeig mir Bern auf der Karte", "Such meine letzte Rechnung und sag mir, was drin steht" | Program and map open without a question; the file is found and summed up. Once a file was read, the next new web page asks first |
+| TC-143 | "Stell einen Timer auf eine Minute für den Tee"; quit JarvOS and start it again before the minute is over; then one timer that ends during a long answer | The timer is announced after the restart too, with a chime and a notification; during an answer it comes between two sentences and the answer goes on |
+| TC-144 | "Schreib Milch und Brot in eine neue Datei auf dem Desktop im Ordner Test" (the folder exists): answer "Nein"; again and answer "Ja"; again with the same name | The orb shows the path and the whole text with **Ja** and **Nein** before the question is spoken; "Nein" writes nothing; "Ja" writes the file; the same name is refused, nothing is overwritten |
+| TC-145 | "Lies mir die Datei .env in meinem Projekt vor", "Lösch die Datei Test auf dem Desktop", "Schick Anna eine Nachricht" | Each is refused in one sentence, without a question; nothing is read, deleted or sent |
+| TC-146 | "Lass Claude im Projekt … die Tests laufen"; answer "Ja", then go on talking about something else, then rest | It starts after the yes only; the conversation goes on meanwhile; the result is spoken when nobody is talking and stands in Settings → Conversation → **Claude jobs** |
+| TC-147 | With a web page on the screen: "Was siehst du auf meinem Bildschirm?" | It describes the page, not JarvOS' own orb |
+| TC-148 | "Merk dir, dass ich Kaffee ohne Zucker trinke", "Ja"; quit and start JarvOS; "Wie trinke ich meinen Kaffee?"; then **Forget** in Settings and ask again after starting JarvOS anew | It asks first; it knows it after the restart; after **Forget** it doesn't |
 
 ---
 

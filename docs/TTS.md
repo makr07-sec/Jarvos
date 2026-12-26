@@ -19,6 +19,9 @@ Settings → About and the Diagnostics panel report which tier is active
 replies and relies on the on-screen caption — see `PRIVACY.md`; it never
 falls back to a networked voice.
 
+The owner-only conversation brings its own German voice, also Piper, downloaded in its Settings
+section ([`ASSISTANT.md`](ASSISTANT.md)); nothing here changes for it.
+
 ## Installing the local fallback
 
 Not bundled in this repository — the `piper` binary and its voice model are

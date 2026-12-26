@@ -73,6 +73,16 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "msiexec /a exited with $($p.ExitCode)" }
           ./scripts/build-msix.ps1 -SourceDir $out
 
+      # Started by hand on a branch: the installer itself, to try the branch on a
+      # real computer before it is released.
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: jarvos-installer-test
+          path: src-tauri/target/release/bundle/msi/*.msi
+          if-no-files-found: error
+          retention-days: 7
+
       - uses: actions/upload-artifact@v7
         with:
           name: jarvos-msix-test

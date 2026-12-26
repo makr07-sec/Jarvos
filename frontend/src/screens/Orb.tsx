@@ -37,7 +37,7 @@ export default function Orb() {
       if (e.code === "Escape") {
         e.preventDefault();
         j.dismiss();
-      } else if (e.code === "Space" && document.activeElement?.tagName !== "INPUT") {
+      } else if (e.code === "Space" && !["INPUT", "BUTTON"].includes(document.activeElement?.tagName ?? "")) {
         e.preventDefault();
         j.summon();
       }
@@ -111,11 +111,25 @@ export default function Orb() {
         </button>
       </div>
 
-      <div className="orb-caption-zone">
+      <div className={`orb-caption-zone${j.question ? " asking" : ""}`}>
         <div className="orb-caption-live" aria-live="polite">
           <div className={`orb-caption${caption ? " visible" : ""}`}>{caption || " "}</div>
           <div className={`orb-echo${j.echo ? " visible" : ""}`}>{j.echo || " "}</div>
         </div>
+        {j.question && (
+          // Not part of the orb: a click here neither summons nor dismisses.
+          <div className="orb-question" onClick={(e) => e.stopPropagation()}>
+            <pre className="orb-question-detail" tabIndex={0} aria-label={tr("What JarvOS would do", "Was JarvOS tun würde")}>{j.question.detail}</pre>
+            <div className="orb-question-buttons">
+              <button type="button" onClick={() => j.answerQuestion(true)}>
+                {tr("Yes", "Ja")}
+              </button>
+              <button type="button" onClick={() => j.answerQuestion(false)}>
+                {tr("No", "Nein")}
+              </button>
+            </div>
+          </div>
+        )}
         {j.awaitingTyped && (
           <form
             className="orb-typed-form"

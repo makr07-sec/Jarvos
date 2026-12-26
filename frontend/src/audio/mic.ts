@@ -17,6 +17,23 @@ export class MicUnavailableError extends Error {
   }
 }
 
+/** Why getUserMedia failed, as a sentence the user can act on. */
+export function microphoneError(e: unknown): MicUnavailableError {
+  const err = e as DOMException;
+  if (err.name === "NotAllowedError") {
+    return new MicUnavailableError(
+      tr(
+        "Microphone access is blocked — allow it in your system privacy settings.",
+        "Der Mikrofonzugriff ist gesperrt – erlaube ihn in den Datenschutzeinstellungen deines Systems.",
+      ),
+    );
+  }
+  if (err.name === "NotFoundError" || err.name === "OverconstrainedError") {
+    return new MicUnavailableError(tr("No microphone found — plug one in and try again.", "Kein Mikrofon gefunden – schliess eines an und versuch es nochmals."));
+  }
+  return new MicUnavailableError(tr("Couldn't open the microphone.", "Das Mikrofon liess sich nicht öffnen."));
+}
+
 export async function startMicMonitor(deviceId?: string): Promise<MicMonitor> {
   if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
     throw new MicUnavailableError(tr("No microphone access in this environment.", "Hier gibt es keinen Zugriff auf ein Mikrofon."));
@@ -27,19 +44,7 @@ export async function startMicMonitor(deviceId?: string): Promise<MicMonitor> {
       audio: deviceId ? { deviceId: { exact: deviceId } } : true,
     });
   } catch (e) {
-    const err = e as DOMException;
-    if (err.name === "NotAllowedError") {
-      throw new MicUnavailableError(
-        tr(
-          "Microphone access is blocked — allow it in your system privacy settings.",
-          "Der Mikrofonzugriff ist gesperrt – erlaube ihn in den Datenschutzeinstellungen deines Systems.",
-        ),
-      );
-    }
-    if (err.name === "NotFoundError" || err.name === "OverconstrainedError") {
-      throw new MicUnavailableError(tr("No microphone found — plug one in and try again.", "Kein Mikrofon gefunden – schliess eines an und versuch es nochmals."));
-    }
-    throw new MicUnavailableError(tr("Couldn't open the microphone.", "Das Mikrofon liess sich nicht öffnen."));
+    throw microphoneError(e);
   }
 
   const ctx = new AudioContext();
