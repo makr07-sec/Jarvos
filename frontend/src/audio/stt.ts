@@ -11,6 +11,7 @@
 import { isTauri } from "../platform/platform";
 import { tr, type Tr } from "../i18n/ui";
 import { Endpoint } from "./endpoint";
+import { openMicrophone } from "./mic";
 
 export interface SttSession {
   /** Resolves with the final transcript ("" = nothing intelligible). */
@@ -242,7 +243,7 @@ class LocalSttEngine implements SttEngine {
 
     void (async () => {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stream = await openMicrophone(true);
       } catch {
         settle("");
         return;

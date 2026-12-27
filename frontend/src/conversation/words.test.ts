@@ -14,10 +14,10 @@ describe("withoutWakeWord", () => {
 
 describe("command", () => {
   it.each(["Stopp!", "Halt.", "Stop", "Sei still.", "Stopp, Jarvis"])("%s is a stop", (t) => expect(command(t)).toBe("stop"));
-  it.each(["Danke.", "Okay, danke!", "Das war's.", "Das wars", "Nein, danke.", "That's all", "Perfekt, danke dir"])("%s ends it", (t) =>
+  it.each(["Danke.", "Okay, danke!", "Das war's.", "Das wars", "Nein, danke.", "That's all", "Perfekt, danke dir", "Danke, das wars.", "Okay, danke, tschüss", "Super, danke und gute Nacht!"])("%s ends it", (t) =>
     expect(command(t)).toBe("bye"),
   );
-  it.each(["Danke, und wie wird das Wetter?", "Stopp den Timer", "Das war das Wetter, und morgen?", "Halt mir den Platz frei"])(
+  it.each(["Danke, und wie wird das Wetter?", "Fertig und dann?", "Danke, schreib das auf", "Stopp den Timer", "Das war das Wetter, und morgen?", "Halt mir den Platz frei"])(
     "%s is a request",
     (t) => expect(command(t)).toBeNull(),
   );

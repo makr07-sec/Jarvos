@@ -24,8 +24,10 @@ export function withoutWakeWord(text: string): string {
 }
 
 const STOP = /^(?:stop|stopp|halt|ruhe|sei still|still|pause|psst|hör auf|be quiet|quiet|enough|genug)$/;
-const BYE =
-  /^(?:(?:ok|okay|gut|super|perfekt|perfect|great|nein|no) )?(?:danke|dankeschön|danke dir|danke schön|vielen dank|merci|thanks|thank you|das wars|das war's|das war es|das war alles|das ist alles|schluss|fertig|tschüss|ciao|bis später|gute nacht|that's all|that's it|that is all|never mind|nevermind|vergiss es|goodbye|good night|bye)$/;
+const BYE_WORDS =
+  "(?:danke(?:schön| dir| schön| vielmals)?|vielen dank|merci|thanks|thank you|das wars|das war's|das war es|das war alles|das ist alles|schluss|fertig|tschüss|ciao|bis später|bis bald|gute nacht|that's all|that's it|that is all|never mind|nevermind|vergiss es|goodbye|good night|bye)";
+/** "Danke", "Okay, danke, das wars", "Super, danke und gute Nacht". */
+const BYE = new RegExp(`^(?:(?:ok|okay|gut|super|perfekt|perfect|great|nein|no) )*${BYE_WORDS}(?: (?:und |and )?${BYE_WORDS})*$`);
 
 /** "stop": be quiet, but keep listening. "bye": the conversation is over. */
 export function command(text: string): "stop" | "bye" | null {

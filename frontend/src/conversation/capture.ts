@@ -3,7 +3,7 @@
 // the level meter in audio/mic.ts, and keeps the last two seconds in memory:
 // what is said right after the wake word isn't lost.
 
-import { microphoneError } from "../audio/mic";
+import { microphoneError, openMicrophone } from "../audio/mic";
 import { RATE, STEP } from "./ear";
 
 const KEEP = Math.round((2 * RATE) / STEP);
@@ -24,15 +24,13 @@ export async function startCapture(
 ): Promise<Capture> {
   let stream: MediaStream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
-        channelCount: 1,
-        echoCancellation: true,
-        noiseSuppression: true,
-        // It would turn the microphone up and down for every other program too.
-        autoGainControl: false,
-      },
+    stream = await openMicrophone({
+      ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
+      channelCount: 1,
+      echoCancellation: true,
+      noiseSuppression: true,
+      // It would turn the microphone up and down for every other program too.
+      autoGainControl: false,
     });
   } catch (e) {
     throw microphoneError(e);

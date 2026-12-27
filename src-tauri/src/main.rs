@@ -11,6 +11,7 @@ mod claude;
 mod connector;
 mod inbox;
 mod lang;
+mod microphone;
 mod os;
 mod pull;
 mod rewrite;
@@ -527,7 +528,10 @@ fn install_tls_provider() {
 
 fn main() {
     install_tls_provider();
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder.on_permission_request(microphone::permission);
+    builder
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             // Second launch: summon the existing overlay, don't spawn anew.
             summon_overlay(app);
@@ -619,6 +623,7 @@ fn main() {
             set_file_logging,
             set_tray_language,
             log_frontend_error,
+            microphone::microphone_allow,
             reveal_log_folder,
             stt::stt_status,
             stt::stt_transcribe,
@@ -632,6 +637,7 @@ fn main() {
         .manage(rewrite::RewriteState::default())
         .manage(assistant::AssistantState::default())
         .manage(speech::SpeechState::default())
+        .manage(microphone::MicrophoneState::default())
         .setup(|app| {
             let handle = app.handle().clone();
 

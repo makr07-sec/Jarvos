@@ -664,7 +664,7 @@ export default function Settings() {
   const testMic = async () => {
     setMicError("");
     try {
-      const mon = await startMicMonitor(cfg.mic_device_id || undefined);
+      const mon = await startMicMonitor(cfg.mic_device_id || undefined, true);
       const start = Date.now();
       const id = setInterval(() => {
         setMicLevel(mon.level);
@@ -1068,7 +1068,7 @@ export default function Settings() {
   const verifyOnboardingMic = async () => {
     setOnboardingMicError("");
     try {
-      const mon = await startMicMonitor(cfg.mic_device_id || undefined);
+      const mon = await startMicMonitor(cfg.mic_device_id || undefined, true);
       mon.stop();
       setOnboardingMicVerified(true);
     } catch (e) {

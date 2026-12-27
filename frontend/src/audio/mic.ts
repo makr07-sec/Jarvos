@@ -3,6 +3,7 @@
 // spec requires mic-unavailable to be a first-class, explained state.
 
 import { tr } from "../i18n/ui";
+import { microphoneAllow } from "../platform/platform";
 
 export interface MicMonitor {
   /** Current smoothed level, 0..1. Safe to read every frame. */
@@ -17,9 +18,36 @@ export class MicUnavailableError extends Error {
   }
 }
 
-/** Why getUserMedia failed, as a sentence the user can act on. */
+/** The user said no to JarvOS's own question. */
+const REFUSED = "MicrophoneRefused";
+
+async function alreadyAllowed(): Promise<boolean> {
+  try {
+    return (await navigator.permissions.query({ name: "microphone" as PermissionName })).state === "granted";
+  } catch {
+    return false;
+  }
+}
+
+/** getUserMedia for sound, but JarvOS asks first, in its own name: the web
+ *  view would ask for "http://tauri.localhost". `again` after a click on a
+ *  microphone button. */
+export async function openMicrophone(audio: MediaTrackConstraints | true, again = false): Promise<MediaStream> {
+  if (!(await alreadyAllowed()) && !(await microphoneAllow(again))) throw new DOMException("", REFUSED);
+  return navigator.mediaDevices.getUserMedia({ audio });
+}
+
+/** Why the microphone didn't open, as a sentence the user can act on. */
 export function microphoneError(e: unknown): MicUnavailableError {
   const err = e as DOMException;
+  if (err.name === REFUSED) {
+    return new MicUnavailableError(
+      tr(
+        "JarvOS may not use the microphone. To allow it, open Settings and click “Test mic”.",
+        "JarvOS darf das Mikrofon nicht benutzen. Um es zu erlauben, öffne die Einstellungen und klick auf „Mikrofon testen“.",
+      ),
+    );
+  }
   if (err.name === "NotAllowedError") {
     return new MicUnavailableError(
       tr(
@@ -34,15 +62,13 @@ export function microphoneError(e: unknown): MicUnavailableError {
   return new MicUnavailableError(tr("Couldn't open the microphone.", "Das Mikrofon liess sich nicht öffnen."));
 }
 
-export async function startMicMonitor(deviceId?: string): Promise<MicMonitor> {
+export async function startMicMonitor(deviceId?: string, again = false): Promise<MicMonitor> {
   if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
     throw new MicUnavailableError(tr("No microphone access in this environment.", "Hier gibt es keinen Zugriff auf ein Mikrofon."));
   }
   let stream: MediaStream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: deviceId ? { deviceId: { exact: deviceId } } : true,
-    });
+    stream = await openMicrophone(deviceId ? { deviceId: { exact: deviceId } } : true, again);
   } catch (e) {
     throw microphoneError(e);
   }

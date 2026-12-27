@@ -16,7 +16,7 @@ runs locally and nothing is kept as history. Most cases need a **real microphone
    `frontend/src/screens` and the tray menu in `src-tauri/src/main.rs`.
 2. **Update the plan in the same change that changes the UI.** A UI change without a plan change is
    incomplete.
-3. **IDs are stable.** New cases take the next free number (currently **TC-151**) and go in their
+3. **IDs are stable.** New cases take the next free number (currently **TC-152**) and go in their
    topical section. Numbers are never reused. A case retired while its code still exists is marked
    `**RETIRED —** reason`; a case whose code is deleted is removed.
 4. **Tauri commands with no UI caller** are marked `[IPC only]`.
@@ -277,6 +277,7 @@ add a German voice; without one, German replies are shown but not spoken).
 | TC-148 | "Merk dir, dass ich Kaffee ohne Zucker trinke", "Ja"; quit and start JarvOS; "Wie trinke ich meinen Kaffee?"; then **Forget** in Settings and ask again after starting JarvOS anew | It asks first; it knows it after the restart; after **Forget** it doesn't |
 | TC-149 | Settings → **Push to talk** on: hold the hotkey, ask something, let go; after the answer hold it again and ask the next thing. Then switch it off and press the hotkey twice without a word | Holding it again goes on with the same conversation; without push to talk the second press ends it |
 | TC-150 | "Schreib ein Rezept für Brot mit allen Schritten in eine neue Datei auf dem Desktop"; look at the question in a small window; scroll its text to the end. Answer "Ja, nein, stopp" | Below the text stands that it goes on; the note is gone at the end. The two buttons are visible all the time. Nothing is written |
+| TC-151 | [REQUIRES: Windows, JarvOS never allowed to use the microphone on this computer] Start JarvOS. Answer the question with **Ablehnen**; open Settings → **Mikrofon testen** and answer **Erlauben**; quit and start JarvOS again | The question comes from JarvOS by name, in the app's language, with **Erlauben** and **Ablehnen**; no window names "tauri.localhost". After the no the orb says how to allow it; the button asks once more; after the yes it is never asked again |
 
 ---
 

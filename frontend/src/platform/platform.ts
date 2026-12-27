@@ -408,6 +408,12 @@ export async function claudeClearKey(): Promise<void> {
   if (isTauri()) await invoke("claude_clear_key");
 }
 
+/** JarvOS's own question for the microphone (src-tauri/src/microphone.rs).
+ *  `again`: the user just asked for it, so an earlier no doesn't count. */
+export function microphoneAllow(again: boolean): Promise<boolean> {
+  return isTauri() ? invoke<boolean>("microphone_allow", { again }) : Promise.resolve(true);
+}
+
 export async function ownerUnlock(code: string): Promise<void> {
   if (!isTauri()) throw new Error(claudeNotDesktop());
   await invoke("owner_unlock", { code });
