@@ -31,7 +31,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock, RwLock};
 use std::time::{Duration, Instant};
 use tauri::async_runtime::Mutex;
@@ -45,6 +45,8 @@ const CONNECT_TIME: Duration = Duration::from_secs(5 * 60);
 const REQUEST_TIME: Duration = Duration::from_secs(20);
 /// The apps' tools are looked up again after this long.
 const FRESH: Duration = Duration::from_secs(10 * 60);
+/// The background look: at once, and again while there is a problem.
+const RETRIES: [Duration; 4] = [Duration::ZERO, Duration::from_secs(20), Duration::from_secs(90), Duration::from_secs(240)];
 /// A token is replaced this long before it ends.
 const EARLY: Duration = Duration::from_secs(90);
 
@@ -120,6 +122,8 @@ pub struct Hub {
     found: RwLock<Found>,
     /// Counts up with every try to connect; an older one gives up.
     tries: AtomicU64,
+    /// A background look is running (`load_soon`).
+    looking: AtomicBool,
 }
 
 fn no_hub() -> Fail {
@@ -152,7 +156,7 @@ impl Hub {
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|_| tr("Couldn't start the request.", "Die Anfrage liess sich nicht starten.").to_string())?;
-        Ok(Self { api: api.into(), folder, http, tokens: Mutex::default(), found: RwLock::default(), tries: AtomicU64::new(0) })
+        Ok(Self { api: api.into(), folder, http, tokens: Mutex::default(), found: RwLock::default(), tries: AtomicU64::new(0), looking: AtomicBool::new(false) })
     }
 
     fn saved(&self) -> Option<Saved> {
@@ -248,7 +252,7 @@ impl Hub {
         let code = {
             // Waiting blocks a thread; the counter tells it to give up.
             let (done, waiting) = std::sync::mpsc::channel();
-            let given_up = Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let given_up = Arc::new(AtomicBool::new(false));
             let stop = given_up.clone();
             std::thread::spawn(move || {
                 let _ = done.send(callback.wait(&state, CONNECT_TIME, || stop.load(Ordering::SeqCst)));
@@ -479,15 +483,23 @@ fn owners_hub(app: &AppHandle) -> Result<Arc<Hub>, String> {
 }
 
 /// Looks the apps up in the background, so their tools are there when a
-/// conversation begins.
+/// conversation begins. After a start at sign-in the network may not be up yet,
+/// and HelveticLabs takes a refresh whose answer got lost once more for ten
+/// minutes only: so it tries again soon.
 pub fn load_soon(app: &AppHandle) {
-    if let Ok(hub) = owners_hub(app) {
-        tauri::async_runtime::spawn(async move {
-            if let Err(fail) = hub.load(false).await {
-                log::info!("The HelveticLabs apps weren't looked up: {}", fail.text());
-            }
-        });
+    let Ok(hub) = owners_hub(app) else { return };
+    if hub.looking.swap(true, Ordering::SeqCst) {
+        return;
     }
+    tauri::async_runtime::spawn(async move {
+        for wait in RETRIES {
+            pause(wait).await;
+            let status = hub.seen(false).await;
+            let Some(problem) = status.problem.or_else(|| status.apps.into_iter().find_map(|a| a.problem)) else { break };
+            log::info!("Looking up the HelveticLabs apps: {problem}");
+        }
+        hub.looking.store(false, Ordering::SeqCst);
+    });
 }
 
 /// Opens the browser and waits until the user allowed it, refused or gave up.

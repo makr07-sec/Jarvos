@@ -111,7 +111,8 @@ assistant/tools.rs             offers them to Claude as <app>__<tool>, asks befo
 - **No app is named in the code.** HelveticLabs says which apps there are, where they are and what
   JarvOS may ask for. A new app appears by itself, once the owner allowed it.
 - **A refresh token works once** and using it twice ends the connection, so there is one request
-  at a time and the new one is on disk before anything else happens.
+  at a time and the new one is on disk before anything else happens. If the answer gets lost,
+  HelveticLabs takes the old one again for ten minutes, so JarvOS tries again soon by itself.
 - **It ends** with *Disconnect* in Settings, on helveticlabs.org under Connected Projects, with a
   changed password, and when the owner code is removed or JarvOS is reset.
 - The apps are looked up when JarvOS starts, when a conversation begins and when Settings opens,
