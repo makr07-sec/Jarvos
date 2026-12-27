@@ -227,6 +227,30 @@ export async function dispatchAction(
 
 // ---------- local LLM proxy (Ollama over localhost) ----------
 
+/** Upper limits for one request to the local model, the same as in the shell
+ *  (src-tauri/src/main.rs), which applies them itself in the desktop app. The
+ *  chat limit leaves room for a cold model load on a slow machine. */
+export const OLLAMA_CHAT_TIMEOUT_MS = 300_000;
+export const OLLAMA_TAGS_TIMEOUT_MS = 10_000;
+
+/** Browser preview: asks Ollama directly and gives up after `timeoutMs`,
+ *  reading the answer included. */
+async function fetchOllama(path: string, timeoutMs: number, init?: RequestInit): Promise<unknown> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  // Without the word "Ollama": useJarvos turns that into "is Ollama running?".
+  const tooLong = () => new Error(tr("The local model took too long to answer.", "Das lokale Modell hat zu lange für die Antwort gebraucht."));
+  try {
+    const res = await fetch(`${OLLAMA_BASE_URL}${path}`, { ...init, signal: controller.signal });
+    if (!res.ok) throw new Error(tr(`Ollama responded ${res.status}`, `Ollama hat mit ${res.status} geantwortet`));
+    return (await res.json()) as unknown;
+  } catch (e) {
+    throw controller.signal.aborted ? tooLong() : e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function ollamaChat(body: unknown): Promise<unknown> {
   if (isTauri()) {
     return invoke<unknown>("ollama_post", {
@@ -235,13 +259,11 @@ export async function ollamaChat(body: unknown): Promise<unknown> {
       body: JSON.stringify(body),
     }).then((raw) => JSON.parse(raw as string) as unknown);
   }
-  const res = await fetch(`${OLLAMA_BASE_URL}/api/chat`, {
+  return fetchOllama("/api/chat", OLLAMA_CHAT_TIMEOUT_MS, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error(tr(`Ollama responded ${res.status}`, `Ollama hat mit ${res.status} geantwortet`));
-  return res.json() as Promise<unknown>;
 }
 
 export async function ollamaListModels(): Promise<string[]> {
@@ -253,9 +275,7 @@ export async function ollamaListModels(): Promise<string[]> {
     });
     data = JSON.parse(raw);
   } else {
-    const res = await fetch(`${OLLAMA_BASE_URL}/api/tags`);
-    if (!res.ok) throw new Error(tr(`Ollama responded ${res.status}`, `Ollama hat mit ${res.status} geantwortet`));
-    data = await res.json();
+    data = await fetchOllama("/api/tags", OLLAMA_TAGS_TIMEOUT_MS);
   }
   const models = (data as { models?: { name?: string }[] }).models ?? [];
   return models.map((m) => m.name ?? "").filter((n) => n.length > 0);

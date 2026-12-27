@@ -21,6 +21,7 @@ mod tts;
 
 use crate::lang::{tr, trf};
 use serde_json::Value;
+use std::time::Duration;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
@@ -235,17 +236,42 @@ fn local_client() -> Result<reqwest::Client, String> {
         .map_err(|e| e.to_string())
 }
 
+/// Upper limits for one request to the local model, from connecting to the end
+/// of the answer: a hung Ollama ends in an error, not in endless Thinking. The
+/// chat limit leaves room for a cold model load on a slow machine. They sit on
+/// the request, not on `local_client`, because model downloads (pull.rs) may
+/// run for hours. The browser preview has the same two (platform.ts).
+const CHAT_TIMEOUT: Duration = Duration::from_secs(300);
+const TAGS_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Sends a request to the local model and reads the whole answer within `limit`.
+async fn send_local(
+    request: reqwest::RequestBuilder,
+    limit: Duration,
+) -> Result<(reqwest::StatusCode, String), String> {
+    // Without the word "Ollama": useJarvos turns that into "is Ollama running?".
+    let too_long = || tr("The local model took too long to answer.", "Das lokale Modell hat zu lange für die Antwort gebraucht.").to_string();
+    let res = request.timeout(limit).send().await.map_err(|e| {
+        if e.is_timeout() {
+            too_long()
+        } else {
+            trf!("Ollama unreachable: {e}", "Ollama ist nicht erreichbar: {e}")
+        }
+    })?;
+    let status = res.status();
+    let text = res
+        .text()
+        .await
+        .map_err(|e| if e.is_timeout() { too_long() } else { e.to_string() })?;
+    Ok((status, text))
+}
+
+/// The model list (`/api/tags`), hence the short limit.
 #[tauri::command]
 async fn ollama_get(base_url: String, path: String) -> Result<String, String> {
     ensure_local(&base_url)?;
     let url = format!("{}{}", base_url.trim_end_matches('/'), path);
-    let res = local_client()?
-        .get(&url)
-        .send()
-        .await
-        .map_err(|e| trf!("Ollama unreachable: {e}", "Ollama ist nicht erreichbar: {e}"))?;
-    let status = res.status();
-    let text = res.text().await.map_err(|e| e.to_string())?;
+    let (status, text) = send_local(local_client()?.get(&url), TAGS_TIMEOUT).await?;
     if !status.is_success() {
         return Err(trf!("Ollama responded {status}", "Ollama hat mit {status} geantwortet"));
     }
@@ -256,15 +282,11 @@ async fn ollama_get(base_url: String, path: String) -> Result<String, String> {
 async fn ollama_post(base_url: String, path: String, body: String) -> Result<String, String> {
     ensure_local(&base_url)?;
     let url = format!("{}{}", base_url.trim_end_matches('/'), path);
-    let res = local_client()?
+    let request = local_client()?
         .post(&url)
         .header("Content-Type", "application/json")
-        .body(body)
-        .send()
-        .await
-        .map_err(|e| trf!("Ollama unreachable: {e}", "Ollama ist nicht erreichbar: {e}"))?;
-    let status = res.status();
-    let text = res.text().await.map_err(|e| e.to_string())?;
+        .body(body);
+    let (status, text) = send_local(request, CHAT_TIMEOUT).await?;
     if !status.is_success() {
         return Err(trf!("Ollama responded {status}: {text}", "Ollama hat mit {status} geantwortet: {text}"));
     }
@@ -754,6 +776,51 @@ mod tls_tests {
         super::install_tls_provider();
         super::install_tls_provider(); // a second call must not panic either
         assert!(super::local_client().is_ok());
+    }
+}
+
+#[cfg(test)]
+mod local_model_timeout_tests {
+    use super::{install_tls_provider, local_client, ollama_get, ollama_post, send_local};
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::time::Duration;
+    use tauri::async_runtime::block_on;
+
+    /// Stands in for Ollama: takes one request, sends `reply` and then keeps
+    /// the connection open without another word until the client gives up.
+    fn local_server(reply: &'static str) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buf = [0; 1024];
+            assert!(stream.read(&mut buf).unwrap() > 0);
+            stream.write_all(reply.as_bytes()).unwrap();
+            while stream.read(&mut buf).is_ok_and(|n| n > 0) {}
+        });
+        url
+    }
+
+    #[test]
+    fn a_hung_model_ends_in_the_timeout_reason() {
+        install_tls_provider();
+        // Never answers at all, and stops in the middle of its answer.
+        for reply in ["", "HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n{"] {
+            let request = local_client().unwrap().post(local_server(reply)).body("{}");
+            let result = block_on(send_local(request, Duration::from_millis(300)));
+            assert_eq!(result, Err("The local model took too long to answer.".to_string()), "{reply}");
+        }
+    }
+
+    #[test]
+    fn an_answer_within_the_limit_still_arrives() {
+        install_tls_provider();
+        const REPLY: &str = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}";
+        let chat = ollama_post(local_server(REPLY), "/api/chat".into(), "{}".into());
+        assert_eq!(block_on(chat), Ok("{}".to_string()));
+        let tags = ollama_get(local_server(REPLY), "/api/tags".into());
+        assert_eq!(block_on(tags), Ok("{}".to_string()));
     }
 }
 

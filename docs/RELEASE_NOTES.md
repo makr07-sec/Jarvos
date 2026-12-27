@@ -2,6 +2,12 @@
 
 What changed in each version of JarvOS, newest first. Each download on the public download page carries its entry.
 
+## 1.16.1 (2026-12-27)
+
+### Fixed
+
+- When Ollama hangs, JarvOS no longer keeps thinking forever: after five minutes it says that the local model took too long, and you can ask again.
+
 ## 1.16.0 (2026-12-14)
 
 ### New
