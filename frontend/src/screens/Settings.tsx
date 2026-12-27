@@ -615,14 +615,21 @@ export default function Settings() {
 
   const lockOwner = async () => {
     setDevMessage(null);
+    // The code can be gone and still something to say: HelveticLabs was out of reach.
+    let left = "";
     try {
       await ownerLock();
-      setClaude(await claudeStatus());
-      if (cfg.claude_via === "claude_code") await persist({ ...cfg, claude_via: "api_key" });
-      setDevMessage({ ok: true, text: tr("Owner code removed from this computer.", "Besitzercode von diesem Computer entfernt.") });
     } catch (e) {
-      setDevMessage({ ok: false, text: e instanceof Error ? e.message : String(e) });
+      left = e instanceof Error ? e.message : String(e);
     }
+    try {
+      const now = await claudeStatus();
+      setClaude(now);
+      if (!now.owner && cfg.claude_via === "claude_code") await persist({ ...cfg, claude_via: "api_key" });
+    } catch (e) {
+      left ||= e instanceof Error ? e.message : String(e);
+    }
+    setDevMessage({ ok: !left, text: left || tr("Owner code removed from this computer.", "Besitzercode von diesem Computer entfernt.") });
   };
 
   const saveConnector = async () => {
@@ -944,8 +951,9 @@ export default function Settings() {
     if (inboxKeySet) await removeInboxKey();
     setClaudeKeyInput("");
     if (claude.key_set) await removeClaudeKey();
+    let left = "";
     if (claude.owner) {
-      await ownerLock().catch(() => undefined);
+      await ownerLock().catch((e: unknown) => (left = e instanceof Error ? e.message : String(e)));
       setClaude(await claudeStatus());
     }
     if (connector.base) {
@@ -955,8 +963,9 @@ export default function Settings() {
     }
     // Off is the default: a reset doesn't leave JarvOS starting at every sign-in.
     if (autostartOn) setAutostartOn(await setAutostart(false).catch(() => autostartOn));
-    setResetStatus(tr("Reset to defaults.", "Auf Standard zurückgesetzt."));
+    setResetStatus(`${tr("Reset to defaults.", "Auf Standard zurückgesetzt.")} ${left}`.trim());
     clearTimeout(resetTimer.current);
+    if (left) return;
     resetTimer.current = setTimeout(() => setResetStatus(""), 2000);
   };
 

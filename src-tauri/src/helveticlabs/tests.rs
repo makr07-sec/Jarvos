@@ -20,6 +20,9 @@ impl Asked {
     }
 }
 
+/// The connection breaks off instead.
+const NO_ANSWER: u16 = 0;
+
 type Reply = dyn Fn(&Asked) -> (u16, Value) + Send + Sync;
 
 struct World {
@@ -61,6 +64,9 @@ fn world(name: &str, reply: impl Fn(&Asked) -> (u16, Value) + Send + Sync + 'sta
                 let Some(request) = read_request(&mut stream) else { return };
                 seen.lock().unwrap().push(request.clone());
                 let (status, body) = reply(&request);
+                if status == NO_ANSWER {
+                    return;
+                }
                 let body = body.to_string();
                 let _ = write!(stream, "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
             });
@@ -122,16 +128,24 @@ fn helveticlabs() -> impl Fn(&Asked) -> (u16, Value) + Send + Sync + 'static {
     }
 }
 
-/// The same with the list of apps, which needs to know its own address.
 fn whole_world(name: &str) -> World {
+    world_where(name, |_| None)
+}
+
+/// The same with the list of apps, which needs to know its own address.
+/// `instead` may answer first.
+fn world_where(name: &str, instead: impl Fn(&Asked) -> Option<(u16, Value)> + Send + Sync + 'static) -> World {
     let api = Arc::new(OnceLock::<String>::new());
     let (known, others) = (api.clone(), helveticlabs());
-    let world = world(name, move |a| match a.path.as_str() {
-        "/oauth/apps" => {
-            let url = format!("{}/mcp", known.get().unwrap());
-            (200, json!({ "apps": [{ "slug": "notes", "name": "Notes", "mcp_url": url, "scopes": ["notes:read", "notes:write"] }] }))
+    let world = world(name, move |a| {
+        if let Some(answer) = instead(a) {
+            return answer;
         }
-        _ => others(a),
+        if a.path != "/oauth/apps" {
+            return others(a);
+        }
+        let url = format!("{}/mcp", known.get().unwrap());
+        (200, json!({ "apps": [{ "slug": "notes", "name": "Notes", "mcp_url": url, "scopes": ["notes:read", "notes:write"] }] }))
     });
     api.set(world.hub.api.clone()).unwrap();
     world
@@ -174,7 +188,6 @@ fn connects_and_uses_an_app_with_a_token_of_its_own() {
     run(w.hub.load(false)).unwrap();
     let tools = w.hub.tools();
     assert_eq!(tools.iter().map(|t| (t.name.as_str(), t.asks)).collect::<Vec<_>>(), [("find", false), ("add", true)]);
-    assert_eq!(w.hub.names(), ["Notes"]);
     let status = w.hub.status();
     assert_eq!(status, Status { connected: true, apps: vec![AppStatus { name: "Notes".into(), writes: true, problem: None }], problem: None });
     assert_eq!(run(w.hub.call(&tools[0], &json!({ "q": 1 }))).unwrap().text, "did \"find\"");
@@ -247,11 +260,11 @@ fn an_app_that_no_longer_takes_the_token_gets_one_new_one() {
     });
     picky.save("r1");
     let app = App { slug: "notes".into(), name: "Notes".into(), mcp_url: format!("{}/mcp", picky.hub.api), scopes: vec!["notes:read".into()] };
-    *picky.hub.found.write().unwrap() = Found { apps: vec![Loaded { app, tools: vec![find.clone()], problem: None }], at: None };
+    *picky.hub.found.write().unwrap() = Found { apps: vec![Loaded { app, tools: vec![find.clone()], problem: None }], ..Found::default() };
     assert_eq!(run(picky.hub.call(&find, &json!({}))).unwrap().text, "ok");
     assert_eq!(picky.paths("/mcp").len(), 2);
     // Refused twice: the app's problem, not the end of the connection.
-    picky.hub.tokens.blocking_lock().clear();
+    picky.hub.tokens.blocking_lock().access.clear();
     assert!(run(picky.hub.call(&find, &json!({}))).unwrap_err().contains("Notes can't be reached"));
     assert!(picky.hub.connected());
 }
@@ -271,4 +284,93 @@ fn disconnecting_forgets_everything_even_offline() {
     let offline = Hub::new("http://127.0.0.1:1", gone.folder.clone()).unwrap();
     assert!(run(offline.disconnect()).unwrap_err().contains("Connected Projects"));
     assert!(!offline.connected());
+}
+
+#[test]
+fn a_disconnect_that_didnt_arrive_is_said() {
+    let w = world_where("half", |a| (a.path == "/oauth/revoke").then(|| (503, json!({}))));
+    w.save("r1");
+    assert!(run(w.hub.disconnect()).unwrap_err().contains("Connected Projects"));
+    assert!(!w.hub.connected());
+}
+
+#[test]
+fn a_refresh_token_the_disk_refused_isnt_lost() {
+    let w = whole_world("disk");
+    w.save("r1");
+    // Where the new file would be written first.
+    let blocked = w.folder.join(format!("{FILE}.tmp"));
+    std::fs::create_dir(&blocked).unwrap();
+    run(w.hub.token("a")).unwrap();
+    run(w.hub.token("b")).unwrap();
+    assert_eq!(w.refresh_token().as_deref(), Some("r1"));
+    std::fs::remove_dir(&blocked).unwrap();
+    run(w.hub.token("c")).unwrap();
+    let used: Vec<String> = w.paths("/oauth/token").iter().map(|a| a.field("refresh_token")).collect();
+    assert_eq!(used, ["r1", "r2", "r3"]);
+    assert_eq!(w.refresh_token().as_deref(), Some("r4"));
+
+    let fresh = whole_world("disk-connect");
+    std::fs::create_dir(fresh.folder.join(format!("{FILE}.tmp"))).unwrap();
+    assert!(run(fresh.hub.connect(browser("code=good"))).unwrap_err().contains("couldn't be saved"));
+    assert!(!fresh.hub.connected());
+    assert_eq!(fresh.paths("/oauth/revoke").len(), 1);
+}
+
+#[test]
+fn an_app_that_is_away_keeps_its_tools() {
+    let away = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let now = away.clone();
+    let w = world_where("away", move |a| (a.path == "/mcp" && now.load(Ordering::SeqCst)).then(|| (503, json!({}))));
+    w.save("r1");
+    run(w.hub.load(true)).unwrap();
+    away.store(true, Ordering::SeqCst);
+    let status = run(w.hub.seen(true));
+    assert!(status.apps[0].problem.as_ref().unwrap().contains("Notes can't be reached"));
+    assert_eq!(w.hub.tools().len(), 2);
+    away.store(false, Ordering::SeqCst);
+    // With a problem on the list it looks again at once.
+    assert_eq!(run(w.hub.seen(false)).apps[0].problem, None);
+}
+
+#[test]
+fn a_look_that_outlives_the_connection_doesnt_count() {
+    let (arrived, seen) = std::sync::mpsc::channel();
+    let (go, wait) = std::sync::mpsc::channel::<()>();
+    let (arrived, wait) = (Lock::new(arrived), Lock::new(wait));
+    let w = Arc::new(world_where("late", move |a| {
+        if a.path == "/mcp" && arrived.lock().unwrap().send(()).is_ok() {
+            let _ = wait.lock().unwrap().recv_timeout(Duration::from_secs(10));
+        }
+        None
+    }));
+    w.save("r1");
+    let looking = std::thread::spawn({
+        let w = w.clone();
+        move || run(w.hub.load(true)).is_ok()
+    });
+    seen.recv_timeout(Duration::from_secs(10)).unwrap();
+    run(w.hub.disconnect()).unwrap();
+    drop(go);
+    looking.join().unwrap();
+    assert!(w.hub.tools().is_empty());
+}
+
+#[test]
+fn a_refused_list_of_apps_is_a_problem_to_see() {
+    let w = world_where("list", |a| (a.path == "/oauth/apps").then(|| (403, json!({}))));
+    w.save("r1");
+    let status = run(w.hub.seen(true));
+    assert!(status.connected && status.problem.unwrap().contains("Disconnect and connect again"));
+}
+
+#[test]
+fn a_change_without_an_answer_may_have_been_made() {
+    let w = world_where("unsure", |a| a.body.contains("tools/call").then_some((NO_ANSWER, Value::Null)));
+    w.save("r1");
+    run(w.hub.load(true)).unwrap();
+    let tools = w.hub.tools();
+    let answer = |tool: &Tool| run(w.hub.call(tool, &json!({}))).unwrap_err();
+    assert!(answer(&tools[0]).contains("can't be reached"));
+    assert!(answer(&tools[1]).contains("may have been done all the same"));
 }

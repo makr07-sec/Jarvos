@@ -112,10 +112,11 @@ assistant/tools.rs             offers them to Claude as <app>__<tool>, asks befo
   JarvOS may ask for. A new app appears by itself, once the owner allowed it.
 - **A refresh token works once** and using it twice ends the connection, so there is one request
   at a time and the new one is on disk before anything else happens.
-- **It ends** with *Disconnect* in Settings, on helveticlabs.org under Connected Projects, and with
-  a changed password.
+- **It ends** with *Disconnect* in Settings, on helveticlabs.org under Connected Projects, with a
+  changed password, and when the owner code is removed or JarvOS is reset.
 - The apps are looked up when JarvOS starts, when a conversation begins and when Settings opens,
-  at most every ten minutes.
+  at most every ten minutes while none of them has a problem. A conversation keeps the list it began
+  with; if an app was connected or disconnected since, the next one starts afresh.
 - While SignalForge is connected this way, the key from Settings → SignalForge inbox is not used in
   the conversation.
 

@@ -15,7 +15,7 @@
 //   sign-in or its usage limits.
 
 use crate::lang::{tr, trf};
-use crate::storage;
+use crate::{helveticlabs, storage};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -132,9 +132,13 @@ pub fn owner_unlock(app: AppHandle, code: String) -> Result<(), String> {
     storage::write_private_json(&app, OWNER_FILE, &json!({ "code": code }))
 }
 
+/// Everything that needs the code ends with it, the connection with
+/// HelveticLabs too: without the code nobody could end it here any more.
 #[tauri::command]
-pub fn owner_lock(app: AppHandle) -> Result<(), String> {
-    storage::remove_file(&app, OWNER_FILE)
+pub async fn owner_lock(app: AppHandle) -> Result<(), String> {
+    let left = helveticlabs::leave(&app).await;
+    storage::remove_file(&app, OWNER_FILE)?;
+    left
 }
 
 // ---------- the request ----------

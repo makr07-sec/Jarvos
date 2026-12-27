@@ -77,6 +77,8 @@ struct Loaded {
 struct Found {
     apps: Vec<Loaded>,
     at: Option<Instant>,
+    /// Counts up when a connection ends: a look that began before it doesn't count.
+    connection: u64,
 }
 
 /// For Settings.
@@ -101,12 +103,20 @@ struct Token {
     until: Instant,
 }
 
+#[derive(Default)]
+struct Tokens {
+    /// Access tokens by their scope.
+    access: HashMap<String, Token>,
+    /// Newer than the file, because writing it failed.
+    unsaved: Option<Saved>,
+}
+
 pub struct Hub {
     api: String,
     folder: PathBuf,
     http: Client,
-    /// Access tokens by their scope. Held while a new one is fetched.
-    tokens: Mutex<HashMap<String, Token>>,
+    /// Held while a new token is fetched, so there is one request at a time.
+    tokens: Mutex<Tokens>,
     found: RwLock<Found>,
     /// Counts up with every try to connect; an older one gives up.
     tries: AtomicU64,
@@ -153,10 +163,10 @@ impl Hub {
         self.saved().is_some()
     }
 
-    fn forget(&self, tokens: &mut HashMap<String, Token>) -> Result<(), String> {
-        tokens.clear();
+    fn forget(&self, tokens: &mut Tokens) -> Result<(), String> {
+        *tokens = Tokens::default();
         if let Ok(mut found) = self.found.write() {
-            *found = Found::default();
+            *found = Found { connection: found.connection + 1, ..Found::default() };
         }
         storage::remove_file_at(&self.folder, FILE)
     }
@@ -175,24 +185,31 @@ impl Hub {
     }
 
     /// Keeps what a token request brought: the refresh token first, because the
-    /// old one no longer works.
-    fn keep(&self, tokens: &mut HashMap<String, Token>, body: &Value, allowed: &str) -> Result<String, Fail> {
+    /// old one no longer works. If the disk refuses, it stays in memory and is
+    /// written the next time.
+    fn keep(&self, tokens: &mut Tokens, body: &Value, allowed: &str) -> Result<String, Fail> {
         let (Some(access), Some(refresh)) = (body["access_token"].as_str(), body["refresh_token"].as_str()) else { return Err(no_hub()) };
-        let saved = json!(Saved { refresh_token: refresh.into(), scope: allowed.into() });
-        storage::write_private_json_at(&self.folder, FILE, &saved).map_err(Fail::Said)?;
+        let saved = Saved { refresh_token: refresh.into(), scope: allowed.into() };
+        tokens.unsaved = match storage::write_private_json_at(&self.folder, FILE, &json!(saved)) {
+            Ok(()) => None,
+            Err(e) => {
+                log::warn!("The HelveticLabs connection couldn't be saved: {e}");
+                Some(saved)
+            }
+        };
         let time = Duration::from_secs(body["expires_in"].as_u64().unwrap_or(0)).saturating_sub(EARLY);
         let scope = body["scope"].as_str().unwrap_or(allowed);
-        tokens.insert(scope.into(), Token { text: access.into(), until: Instant::now() + time });
+        tokens.access.insert(scope.into(), Token { text: access.into(), until: Instant::now() + time });
         Ok(access.into())
     }
 
     /// An access token for exactly this scope.
     async fn token(&self, scope: &str) -> Result<String, Fail> {
         let mut tokens = self.tokens.lock().await;
-        if let Some(t) = tokens.get(scope).filter(|t| t.until > Instant::now()) {
+        if let Some(t) = tokens.access.get(scope).filter(|t| t.until > Instant::now()) {
             return Ok(t.text.clone());
         }
-        let saved = self.saved().ok_or(Fail::SignedOut)?;
+        let saved = tokens.unsaved.clone().or_else(|| self.saved()).ok_or(Fail::SignedOut)?;
         let fields = [("grant_type", "refresh_token"), ("client_id", CLIENT), ("refresh_token", saved.refresh_token.as_str()), ("scope", scope)];
         let (status, body) = self.post("/oauth/token", &fields).await?;
         match status {
@@ -208,7 +225,7 @@ impl Hub {
 
     /// An app no longer took this token: disconnected, or simply too old.
     async fn drop_token(&self, scope: &str) {
-        self.tokens.lock().await.remove(scope);
+        self.tokens.lock().await.access.remove(scope);
     }
 
     /// Signs in through the browser. `open` shows an address there.
@@ -256,13 +273,23 @@ impl Hub {
             return Err(tr("HelveticLabs didn't confirm the sign-in. Try again.", "HelveticLabs hat die Anmeldung nicht bestätigt. Versuch es nochmals.").into());
         }
         // Connected before, with another account maybe: that one is over.
-        let before = self.saved();
+        let before = tokens.unsaved.clone().or_else(|| self.saved());
         let _ = self.forget(&mut tokens);
         let allowed = body["scope"].as_str().unwrap_or(&scope).to_string();
         self.keep(&mut tokens, &body, &allowed).map_err(Fail::text)?;
+        let homeless = tokens.unsaved.take();
+        if homeless.is_some() {
+            let _ = self.forget(&mut tokens);
+        }
         drop(tokens);
         if let Some(old) = before {
-            let _ = self.post("/oauth/revoke", &[("client_id", CLIENT), ("token", &old.refresh_token)]).await;
+            if !self.revoked(&old).await {
+                log::warn!("The connection from before couldn't be ended at HelveticLabs");
+            }
+        }
+        if let Some(new) = homeless {
+            self.revoked(&new).await;
+            return Err(tr("The connection couldn't be saved on this computer.", "Die Verbindung liess sich auf diesem Computer nicht speichern.").into());
         }
         Ok(())
     }
@@ -285,10 +312,10 @@ impl Hub {
     /// Ends the connection here in any case; HelveticLabs may be out of reach.
     pub async fn disconnect(&self) -> Result<(), String> {
         let mut tokens = self.tokens.lock().await;
-        let saved = self.saved();
+        let saved = tokens.unsaved.clone().or_else(|| self.saved());
         self.forget(&mut tokens)?;
         if let Some(saved) = saved {
-            if self.post("/oauth/revoke", &[("client_id", CLIENT), ("token", &saved.refresh_token)]).await.is_err() {
+            if !self.revoked(&saved).await {
                 return Err(tr(
                     "JarvOS forgot the connection, but HelveticLabs can't be reached. Disconnect JarvOS there under Connected Projects as well.",
                     "JarvOS hat die Verbindung vergessen, aber HelveticLabs ist nicht erreichbar. Trenne JarvOS dort auch unter Verbundene Projekte.",
@@ -299,20 +326,32 @@ impl Hub {
         Ok(())
     }
 
+    async fn revoked(&self, saved: &Saved) -> bool {
+        let answer = self.post("/oauth/revoke", &[("client_id", CLIENT), ("token", &saved.refresh_token)]).await;
+        matches!(answer, Ok((200, _)))
+    }
+
     /// Looks up the apps and their tools, unless that was just done.
     pub async fn load(&self, again: bool) -> Result<(), Fail> {
         if !self.connected() {
             return Ok(());
         }
         let fresh = |f: &Found| f.at.is_some_and(|at| at.elapsed() < FRESH) && f.apps.iter().all(|a| a.problem.is_none());
-        if !again && self.found.read().is_ok_and(|f| fresh(&f)) {
-            return Ok(());
-        }
+        let (known, connection) = match self.found.read() {
+            Ok(found) if !again && fresh(&found) => return Ok(()),
+            Ok(found) => (found.apps.clone(), found.connection),
+            Err(_) => return Err(no_hub()),
+        };
         let all = self.saved().ok_or(Fail::SignedOut)?.scope;
         let mut listed = self.listed(&all).await;
         if matches!(listed, Err(Fail::SignedOut)) {
             self.drop_token(&all).await;
             listed = self.listed(&all).await;
+            if matches!(listed, Err(Fail::SignedOut)) && self.connected() {
+                return Err(Fail::Said(
+                    tr("HelveticLabs doesn't accept the connection any more. Disconnect and connect again.", "HelveticLabs nimmt die Verbindung nicht mehr an. Trenne sie und verbinde dich neu.").into(),
+                ));
+            }
         }
         let mut apps = Vec::new();
         for app in listed? {
@@ -325,12 +364,16 @@ impl Hub {
                     if !self.connected() {
                         return Err(Fail::SignedOut);
                     }
-                    Loaded { app, tools: vec![], problem: Some(fail.text()) }
+                    // Its tools stay: it may be back in a moment.
+                    let tools = known.iter().find(|k| k.app.slug == app.slug).map(|k| k.tools.clone()).unwrap_or_default();
+                    Loaded { app, tools, problem: Some(fail.text()) }
                 }
             });
         }
         if let Ok(mut found) = self.found.write() {
-            *found = Found { apps, at: Some(Instant::now()) };
+            if found.connection == connection {
+                *found = Found { apps, at: Some(Instant::now()), connection };
+            }
         }
         Ok(())
     }
@@ -368,11 +411,6 @@ impl Hub {
 
     pub fn tools(&self) -> Vec<Tool> {
         self.found.read().map(|f| f.apps.iter().flat_map(|a| a.tools.clone()).collect()).unwrap_or_default()
-    }
-
-    /// The apps that have tools, for the conversation's instructions.
-    pub fn names(&self) -> Vec<String> {
-        self.found.read().map(|f| f.apps.iter().filter(|a| !a.tools.is_empty()).map(|a| a.app.name.clone()).collect()).unwrap_or_default()
     }
 
     pub async fn call(&self, tool: &Tool, args: &Value) -> Result<Answer, String> {
@@ -421,6 +459,15 @@ pub fn hub(app: &AppHandle) -> Result<Arc<Hub>, String> {
         .get_or_init(|| storage::data_dir(app).and_then(|folder| Hub::new(API, folder)).ok().map(Arc::new))
         .clone()
         .ok_or_else(|| tr("JarvOS couldn't open its data folder.", "JarvOS konnte seinen Datenordner nicht öffnen.").into())
+}
+
+/// The owner code leaves this computer, and the connection with it.
+pub async fn leave(app: &AppHandle) -> Result<(), String> {
+    let hub = hub(app)?;
+    if hub.connected() {
+        hub.disconnect().await?;
+    }
+    Ok(())
 }
 
 fn owners_hub(app: &AppHandle) -> Result<Arc<Hub>, String> {

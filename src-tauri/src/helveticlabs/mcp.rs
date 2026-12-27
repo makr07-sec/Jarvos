@@ -5,10 +5,14 @@
 use crate::lang::{tr, trf};
 use reqwest::{Client, Url};
 use serde_json::{json, Value};
+use std::time::Duration;
 
 const MAX_TOOLS: usize = 20;
 const MAX_DESCRIPTION: usize = 1_500;
-const MAX_TEXT: usize = 20_000;
+/// An app sends a long note in parts of up to 30,000 characters.
+const MAX_TEXT: usize = 80_000;
+/// The apps may wait for their own limits before they answer.
+const CALL_TIME: Duration = Duration::from_secs(60);
 /// About 6 MB of picture as base64.
 const MAX_IMAGE: usize = 8_000_000;
 
@@ -55,26 +59,37 @@ pub fn unreachable(name: &str) -> String {
     trf!("{name} can't be reached right now.", "{name} ist gerade nicht erreichbar.")
 }
 
-async fn ask(http: &Client, app_name: &str, url: Url, token: &str, method: &str, params: Value) -> Result<Value, Fail> {
+/// A change was sent, but whether it was made isn't known.
+fn unsure(name: &str) -> String {
+    trf!(
+        "{name} didn't answer. It may have been done all the same: look there before trying again.",
+        "{name} hat nicht geantwortet. Vielleicht ist es trotzdem passiert: Schau dort nach, bevor du es nochmals versuchst."
+    )
+}
+
+async fn ask(http: &Client, app_name: &str, url: Url, token: &str, method: &str, params: Value, changes: bool) -> Result<Value, Fail> {
+    let lost = || Fail::Said(if changes { unsure(app_name) } else { unreachable(app_name) });
     let answer = http
         .post(url)
+        .timeout(CALL_TIME)
         .bearer_auth(token)
         .header("Accept", "application/json, text/event-stream")
         .header("Accept-Language", tr("en", "de"))
         .json(&json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params }))
         .send()
         .await
-        .map_err(|_| Fail::Said(unreachable(app_name)))?;
+        .map_err(|e| if e.is_connect() { Fail::Said(unreachable(app_name)) } else { lost() })?;
     let status = answer.status().as_u16();
     let stream = answer.headers().get("content-type").and_then(|v| v.to_str().ok()).is_some_and(|t| t.starts_with("text/event-stream"));
-    let body = answer.text().await.map_err(|_| Fail::Said(unreachable(app_name)))?;
+    let body = answer.text().await.map_err(|_| lost())?;
     if status == 401 {
         return Err(Fail::SignedOut);
     }
     let body = if stream { last_event(&body) } else { serde_json::from_str(&body).unwrap_or(Value::Null) };
     if status != 200 {
         log::warn!("{app_name} answered HTTP {status}");
-        return Err(Fail::Said(refusal(&body).unwrap_or_else(|| unreachable(app_name))));
+        // A 5xx without a sentence comes from something between here and the app.
+        return Err(refusal(&body).map(Fail::Said).unwrap_or_else(|| if status >= 500 { lost() } else { Fail::Said(unreachable(app_name)) }));
     }
     if !body["result"].is_object() {
         return Err(Fail::Said(trf!("{app_name} sent no answer JarvOS can read.", "{app_name} hat keine lesbare Antwort geschickt.")));
@@ -105,8 +120,21 @@ pub fn cut(text: &str, max: usize) -> String {
     format!("{kept} [... cut]")
 }
 
+/// The beginning and the end of a long text. The end says how a command went,
+/// or where an app's answer goes on.
+pub fn ends(text: &str, max: usize) -> String {
+    let count = text.chars().count();
+    if count <= max {
+        return text.to_string();
+    }
+    let half = max / 2;
+    let head: String = text.chars().take(half).collect();
+    let tail: String = text.chars().skip(count - half).collect();
+    format!("{head}\n[... {} characters left out ...]\n{tail}", count - 2 * half)
+}
+
 pub async fn tools(http: &Client, app: &str, app_name: &str, url: Url, token: &str) -> Result<Vec<Tool>, Fail> {
-    let result = ask(http, app_name, url, token, "tools/list", json!({})).await?;
+    let result = ask(http, app_name, url, token, "tools/list", json!({}), false).await?;
     Ok(result["tools"].as_array().into_iter().flatten().filter_map(|t| tool_from(app, app_name, t)).take(MAX_TOOLS).collect())
 }
 
@@ -147,7 +175,7 @@ pub struct Answer {
 
 pub async fn call(http: &Client, tool: &Tool, url: Url, token: &str, args: &Value) -> Result<Answer, Fail> {
     let args = if args.is_object() { args.clone() } else { json!({}) };
-    let result = ask(http, &tool.app_name, url, token, "tools/call", json!({ "name": tool.name, "arguments": args })).await?;
+    let result = ask(http, &tool.app_name, url, token, "tools/call", json!({ "name": tool.name, "arguments": args }), tool.asks).await?;
     Ok(answer_from(&result))
 }
 
@@ -156,7 +184,7 @@ fn answer_from(result: &Value) -> Answer {
     let texts: Vec<&str> = parts().filter(|p| p["type"] == "text").filter_map(|p| p["text"].as_str()).collect();
     let picture = |p: &&Value| p["type"] == "image" && matches!(p["mimeType"].as_str(), Some("image/png" | "image/jpeg"));
     Answer {
-        text: cut(&texts.join("\n"), MAX_TEXT),
+        text: ends(&texts.join("\n"), MAX_TEXT),
         image: parts().find(picture).and_then(|p| p["data"].as_str()).filter(|d| d.len() <= MAX_IMAGE).map(String::from),
         failed: result["isError"] == true,
     }
@@ -203,6 +231,10 @@ mod tests {
         ] }));
         assert_eq!(answer, Answer { text: "one\ntwo".into(), image: Some("BBBB".into()), failed: true });
         assert_eq!(answer_from(&json!({})), Answer::default());
+        // Where to go on stands at the end of a long part.
+        let part = format!("{}\"next_offset\": 30000", "x".repeat(MAX_TEXT * 2));
+        let long = answer_from(&json!({ "content": [{ "type": "text", "text": part }] })).text;
+        assert!(long.ends_with("\"next_offset\": 30000") && long.chars().count() < MAX_TEXT + 100);
     }
 
     #[test]
