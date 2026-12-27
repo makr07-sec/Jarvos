@@ -148,6 +148,14 @@ file, note or picture of the screen can carry words meant for Claude.
 - **Jobs** keep the same gate with the project folder as their border. The folders whose files run
   later by themselves are off limits (`.git`, `.husky`, `.claude`), so no hook can be planted
   there, and the project's own Claude settings and hooks are not loaded.
+- **Connected apps** (`src-tauri/src/helveticlabs/`). Signing in happens in the browser, never in
+  JarvOS. The way back is a one-time code on 127.0.0.1, taken only with our own random `state`, and
+  worthless without the PKCE verifier that never left the process. The refresh token lies in an
+  owner-only file, never in the settings, the log or the webview; each app gets a short-lived token
+  the others refuse. App addresses must be public https and no redirect is followed. What an app
+  sends back is content like a web page: it marks the conversation as private, and an app's own
+  words can't unlock anything, because whether a tool asks comes from its declared kind, and a tool
+  that may delete or doesn't declare itself isn't offered.
 - **Downloads** (speech files) come from addresses in the code, are checked against SHA-256
   hashes in the code and only then unpacked and used.
 
@@ -201,6 +209,9 @@ file, note or picture of the screen can carry words meant for Claude.
 - **A compromised webview (attacker C) could answer the conversation's questions itself**, once
   the owner code is saved: `assistant_answer` can't tell a click from a script. The refusals in
   `guard.rs` hold all the same.
+- **A connected app is trusted to describe its tools truthfully.** One that called a deleting tool
+  "read-only" would get it past the question. Only apps from the HelveticLabs list are asked, and
+  their tokens carry no right to delete.
 - **Anyone in the room can talk to it**, like to the rest of JarvOS (no speaker verification,
   below), and so hear what is in the owner's files.
 - **A compromised webview could spend the owner's Anthropic key** (attacker C's

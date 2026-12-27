@@ -9,6 +9,7 @@ mod assistant;
 mod autostart;
 mod claude;
 mod connector;
+mod helveticlabs;
 mod inbox;
 mod lang;
 mod microphone;
@@ -345,7 +346,7 @@ fn notify_failure(
         .map_err(|e| e.to_string())
 }
 
-fn open_settings_impl(app: &AppHandle) -> Result<(), String> {
+pub(crate) fn open_settings_impl(app: &AppHandle) -> Result<(), String> {
     if let Some(w) = app.get_webview_window("settings") {
         let _ = w.show();
         let _ = w.set_focus();
@@ -607,6 +608,10 @@ fn main() {
             assistant::assistant_overview,
             assistant::assistant_listening,
             assistant::assistant_forget,
+            helveticlabs::hub_status,
+            helveticlabs::hub_connect,
+            helveticlabs::hub_cancel,
+            helveticlabs::hub_disconnect,
             speech::speech_status,
             speech::speech_download,
             speech::speech_warm,
@@ -636,6 +641,7 @@ fn main() {
         .manage(wakeword::WakewordState::default())
         .manage(rewrite::RewriteState::default())
         .manage(assistant::AssistantState::default())
+        .manage(helveticlabs::HubState::default())
         .manage(speech::SpeechState::default())
         .manage(microphone::MicrophoneState::default())
         .setup(|app| {
@@ -712,6 +718,7 @@ fn main() {
 
             // Timers and reminders of the assistant run from the start.
             assistant::start_timers(&handle);
+            helveticlabs::load_soon(&handle);
 
             // File logging starts wherever Settings last left it (default off —
             // the plugin itself always registers at Warn; see set_file_logging).

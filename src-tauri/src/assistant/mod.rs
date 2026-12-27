@@ -19,6 +19,7 @@ mod timers;
 mod tools;
 
 use crate::lang::{tr, trf};
+use crate::helveticlabs::{self, mcp};
 use crate::{claude, inbox, os, storage};
 use guard::Places;
 use jobs::{Job, Jobs};
@@ -226,6 +227,14 @@ impl Host for Shell {
         }
         Ok(if lines.is_empty() { "No note mentions that.".into() } else { lines.join("\n") })
     }
+
+    fn app_tools(&self) -> Vec<mcp::Tool> {
+        helveticlabs::hub(&self.app).map(|hub| hub.tools()).unwrap_or_default()
+    }
+
+    fn call_app(&self, tool: &mcp::Tool, args: &Value) -> Result<mcp::Answer, String> {
+        tauri::async_runtime::block_on(helveticlabs::hub(&self.app)?.call(tool, args))
+    }
 }
 
 /// The user's enabled skills without spoken parameters (Claude has its own
@@ -330,7 +339,8 @@ fn begin(app: &AppHandle, state: &AssistantState) -> Result<Talk, String> {
     remove_prompt_files(&work);
     let system_file = prompt_file(&work);
     let host = Arc::new(Shell { app: app.clone(), asks: state.asks.clone(), prompt: PromptFile(system_file.clone()), answered: AtomicBool::new(false) });
-    std::fs::write(&system_file, prompt::instructions(&parts.memory.all(), &host.skills(), &parts.places.home.to_string_lossy())).map_err(failed)?;
+    let apps = helveticlabs::hub(app).map(|hub| hub.names()).unwrap_or_default();
+    std::fs::write(&system_file, prompt::instructions(&parts.memory.all(), &host.skills(), &apps, &parts.places.home.to_string_lossy())).map_err(failed)?;
     let toolbox = Arc::new(Toolbox {
         places: parts.places.clone(),
         host,
@@ -356,6 +366,8 @@ pub async fn assistant_open(app: AppHandle) -> Result<(), String> {
     if !talk.as_ref().is_some_and(|t| t.session.alive()) {
         *talk = None;
         *talk = Some(begin(&app, &state)?);
+        // For the next conversation, if the last look is a while ago.
+        helveticlabs::load_soon(&app);
         // Takes a moment; ready before the first "open ...".
         std::thread::spawn(apps::known);
     }

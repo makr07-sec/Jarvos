@@ -60,6 +60,7 @@ import {
 } from "../platform/platform";
 import { listAudioDevices, startMicMonitor } from "../audio/mic";
 import OnboardingStepper from "./OnboardingStepper";
+import HubSettings from "./HubSettings";
 import TalkSettings from "./TalkSettings";
 import { hasOfflineVoice, listVoices, speak, ttsAvailable, ttsEngineKind, ttsEngineLabel, ttsEngineReady } from "../audio/tts";
 import {
@@ -2474,6 +2475,7 @@ export default function Settings() {
 
       {/* -------- Conversation with Claude (owner code only) -------- */}
       {cfg.dev_options && claude.owner && <TalkSettings cfg={cfg} persist={persist} tr={tr} locale={voiceText(lang).locale} />}
+      {cfg.dev_options && claude.owner && <HubSettings tr={tr} />}
 
       {/* -------- Developer options (hidden: tap the version 7 times) -------- */}
       {cfg.dev_options && (

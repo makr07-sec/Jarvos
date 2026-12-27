@@ -18,9 +18,9 @@ Decided by the owner. The rules are code (`src-tauri/src/assistant/guard.rs`), n
 
 | | |
 | --- | --- |
-| **Without asking** | read, search, open programs and web pages, set timers and reminders |
-| **After a spoken yes** | write a new file, run a command, start a Claude job, remember a fact, save a note |
-| **Never** | delete, pay, send messages, read passwords and keys |
+| **Without asking** | read, search, open programs and web pages, set timers and reminders; read in the connected apps |
+| **After a spoken yes** | write a new file, run a command, start a Claude job, remember a fact, save a note; create something or tick it off in a connected app |
+| **Never** | delete, pay, send messages, read passwords and keys; change an account or its settings |
 
 - **Every tool call passes `guard.rs` first**, through a hook that Claude Code asks before each
   call, allowed or not. Claude's reasons don't count, only what would happen: a web page or a file
@@ -48,6 +48,10 @@ Decided by the owner. The rules are code (`src-tauri/src/assistant/guard.rs`), n
   used. The result is announced.
 - **What it remembers** (`assistant-memory.json` in the app data folder) is listed in Settings and
   is forgotten there with one click.
+
+- **Connected apps** (below): an app's tool that only reads runs at once, one that creates or
+  ticks off asks first and shows everything it is about to send. A tool that may delete or
+  overwrite, or doesn't say what it does, is never offered to Claude.
 
 What goes where: the sound from the microphone stays on the computer and is never written to disk
 (JarvOS's own sentences pass through a temporary file that is deleted at once). The recognised text, and whatever Claude reads or looks at for it, goes to Anthropic through Claude Code.
@@ -89,6 +93,31 @@ speech/voice.rs       text → sound                         Piper
   uses the Windows voice from Settings.
 - **Timers** survive a restart (`assistant-timers.json`). One that ends while JarvOS talks is
   announced between two sentences. After a start they wait until the orb window can tell them.
+
+## Connected apps
+
+Settings → HelveticLabs connects JarvOS with the owner's HelveticLabs account
+(`src-tauri/src/helveticlabs`). Claude can then use the apps they sign in to with it.
+
+```
+Settings            "Connect"  → the browser: sign in, see what JarvOS may do, "Allow"
+helveticlabs/callback.rs       ← a one-time code at 127.0.0.1, a free port
+helveticlabs/mod.rs            code + PKCE verifier → refresh token (helveticlabs.json, owner-only)
+                               refresh token → one short-lived token per app
+helveticlabs/mcp.rs            the app's tools and calls, over its own MCP address
+assistant/tools.rs             offers them to Claude as <app>__<tool>, asks before a change
+```
+
+- **No app is named in the code.** HelveticLabs says which apps there are, where they are and what
+  JarvOS may ask for. A new app appears by itself, once the owner allowed it.
+- **A refresh token works once** and using it twice ends the connection, so there is one request
+  at a time and the new one is on disk before anything else happens.
+- **It ends** with *Disconnect* in Settings, on helveticlabs.org under Connected Projects, and with
+  a changed password.
+- The apps are looked up when JarvOS starts, when a conversation begins and when Settings opens,
+  at most every ten minutes.
+- While SignalForge is connected this way, the key from Settings → SignalForge inbox is not used in
+  the conversation.
 
 ## Speech files
 

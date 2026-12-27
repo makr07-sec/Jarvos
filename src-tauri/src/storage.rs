@@ -42,7 +42,7 @@ pub fn remove_file(app: &AppHandle, name: &str) -> Result<(), String> {
 
 // Split out from read_json/write_json so the round-trip logic is testable
 // against a plain temp directory instead of a live Tauri AppHandle.
-fn read_json_at(dir: &Path, name: &str) -> Result<Option<Value>, String> {
+pub fn read_json_at(dir: &Path, name: &str) -> Result<Option<Value>, String> {
     let path = dir.join(name);
     if !path.exists() {
         return Ok(None);
@@ -72,7 +72,7 @@ pub fn write_whole(path: &Path, bytes: &[u8]) -> Result<(), String> {
     fs::rename(&tmp, path).map_err(failed)
 }
 
-fn write_private_json_at(dir: &Path, name: &str, value: &Value) -> Result<(), String> {
+pub fn write_private_json_at(dir: &Path, name: &str, value: &Value) -> Result<(), String> {
     let path = dir.join(name);
     let tmp = dir.join(format!("{name}.tmp"));
     let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
@@ -96,7 +96,7 @@ fn write_private_json_at(dir: &Path, name: &str, value: &Value) -> Result<(), St
     Ok(())
 }
 
-fn remove_file_at(dir: &Path, name: &str) -> Result<(), String> {
+pub fn remove_file_at(dir: &Path, name: &str) -> Result<(), String> {
     match fs::remove_file(dir.join(name)) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),

@@ -364,7 +364,9 @@ fn mcp_answer(gate: &dyn Gate, rpc: &Value) -> Value {
             let answer = gate.call(rpc["params"]["name"].as_str().unwrap_or(""), &rpc["params"]["arguments"]);
             let mut content = vec![json!({ "type": "text", "text": answer.text })];
             if let Some(image) = answer.image {
-                content.push(json!({ "type": "image", "data": image, "mimeType": "image/png" }));
+                // Base64 of a JPEG's first bytes; the screen is a PNG.
+                let kind = if image.starts_with("/9j/") { "image/jpeg" } else { "image/png" };
+                content.push(json!({ "type": "image", "data": image, "mimeType": kind }));
             }
             json!({ "content": content, "isError": answer.failed })
         }

@@ -80,3 +80,21 @@ export interface Overview {
 export const assistantOverview = () => invoke<Overview>("assistant_overview");
 
 export const assistantForget = (text: string) => invoke<void>("assistant_forget", { text });
+
+// ---------- the HelveticLabs account ----------
+
+export interface HubStatus {
+  connected: boolean;
+  /** `writes`: it can create or tick off something there, not only read. */
+  apps: { name: string; writes: boolean; problem: string | null }[];
+  /** Why the apps couldn't be looked up. */
+  problem: string | null;
+}
+
+export const hub = {
+  status: () => invoke<HubStatus>("hub_status"),
+  /** Opens the browser; resolves once the user allowed it there. */
+  connect: () => invoke<HubStatus>("hub_connect"),
+  cancel: () => invoke<void>("hub_cancel"),
+  disconnect: () => invoke<HubStatus>("hub_disconnect"),
+};
