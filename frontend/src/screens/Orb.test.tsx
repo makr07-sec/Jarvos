@@ -4,7 +4,8 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 const clickAt = vi.fn();
 const openSettingsWindow = vi.fn(() => Promise.resolve());
 const answerQuestion = vi.fn();
-const view = vi.hoisted(() => ({ question: null as null | { id: number; en: string; de: string; detail: string }, language: "en" }));
+const setTrayLanguage = vi.fn((_lang: string) => Promise.resolve());
+const view = vi.hoisted(() => ({ question: null as null | { id: number; en: string; de: string; detail: string }, language: "en", settingsRead: true }));
 
 vi.mock("../state/useJarvos", () => ({
   useJarvos: () => ({
@@ -17,6 +18,7 @@ vi.mock("../state/useJarvos", () => ({
     typedFallback: false,
     question: view.question,
     answerQuestion,
+    settingsRead: view.settingsRead,
     config: { language: view.language, onboarding_completed: false, reduced_motion_override: null },
     levelSource: () => 0,
     clickAt,
@@ -28,7 +30,7 @@ vi.mock("../state/useJarvos", () => ({
 vi.mock("../orb/OrbCanvas", () => ({ default: () => null }));
 vi.mock("../platform/platform", () => ({
   openSettingsWindow: () => openSettingsWindow(),
-  setTrayLanguage: () => Promise.resolve(),
+  setTrayLanguage: (lang: string) => setTrayLanguage(lang),
 }));
 
 import Orb from "./Orb";
@@ -57,6 +59,25 @@ describe("Orb settings button", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await Promise.resolve();
     expect(openSettingsWindow).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Orb and the language of the tray", () => {
+  afterEach(() => {
+    cleanup();
+    view.language = "en";
+    view.settingsRead = true;
+  });
+
+  it("says nothing before the stored language is known", () => {
+    setTrayLanguage.mockClear();
+    view.settingsRead = false;
+    const orb = render(<Orb />);
+    expect(setTrayLanguage).not.toHaveBeenCalled();
+    view.settingsRead = true;
+    view.language = "de";
+    orb.rerender(<Orb />);
+    expect(setTrayLanguage.mock.calls).toEqual([["de"]]);
   });
 });
 

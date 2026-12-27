@@ -75,8 +75,8 @@ export default function Orb() {
 
   // This window runs from the start, so it keeps the tray menu in the same language.
   useEffect(() => {
-    setTrayLanguage(lang).catch(() => undefined);
-  }, [lang]);
+    if (j.settingsRead) setTrayLanguage(lang).catch(() => undefined);
+  }, [lang, j.settingsRead]);
 
   const dotOn = j.orb === "wake" || j.orb === "listening" || j.orb === "awaiting";
   // A missing microphone is a degraded mode, not a failure: the hotkey still

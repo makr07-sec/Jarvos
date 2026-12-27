@@ -75,6 +75,8 @@ export interface JarvosView {
   /** A yes/no question of the conversation, with what exactly would be done. */
   question: Question | null;
   config: Config;
+  /** False while `config` still holds the defaults. */
+  settingsRead: boolean;
   skills: Skill[];
 }
 
@@ -102,6 +104,9 @@ export function useJarvos(): JarvosView & JarvosActions {
   const [micUnavailable, setMicUnavailable] = useState<string | null>(null);
   const [awaitingTyped, setAwaitingTyped] = useState(false);
   const [config, setConfig] = useState<Config>(DEFAULT_CONFIG);
+  /** Until the stored settings are read, `config` holds the defaults: nothing
+   *  that shows outside this window (a question, the tray) may go by them. */
+  const [settingsRead, setSettingsRead] = useState(false);
   const [skills, setSkills] = useState<Skill[]>([]);
   // Bumped once the local-engine availability probe resolves, purely to
   // force a re-render — `typedFallback` below reads `sttEngine.available`
@@ -170,7 +175,7 @@ export function useJarvos(): JarvosView & JarvosActions {
   }, []);
 
   useEffect(() => {
-    void reloadSettings();
+    void reloadSettings().finally(() => setSettingsRead(true));
     let cleanup: (() => void) | undefined;
     void onSettingsChanged(() => void reloadSettings()).then((fn) => {
       cleanup = fn;
@@ -794,13 +799,13 @@ export function useJarvos(): JarvosView & JarvosActions {
 
   useEffect(() => {
     // The conversation has its own microphone, with echo cancellation.
-    if (talk.ready) return;
+    if (!settingsRead || talk.ready) return;
     void ensureMic();
     return () => {
       micRef.current?.stop();
       micRef.current = null;
     };
-  }, [ensureMic, talk.ready]);
+  }, [ensureMic, settingsRead, talk.ready]);
 
   return {
     orb: talk.ready ? talk.view.orb : orb,
@@ -813,6 +818,7 @@ export function useJarvos(): JarvosView & JarvosActions {
     question: talk.ready ? talk.view.question : null,
     answerQuestion: talk.answer,
     config,
+    settingsRead,
     skills,
     summon,
     dismiss,
