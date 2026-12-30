@@ -1,3 +1,10 @@
+## [1.16.1](https://github.com/makr07-sec/Jarvos/compare/v1.16.0...v1.16.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **llm:** add time limits to local model requests ([#91](https://github.com/makr07-sec/Jarvos/issues/91)) ([98d3f82](https://github.com/makr07-sec/Jarvos/commit/98d3f8289eb5ecf759ccd6204cb5398930551963))
+
 # [1.16.0](https://github.com/makr07-sec/Jarvos/compare/v1.15.0...v1.16.0) (2026-12-14)
 
 
