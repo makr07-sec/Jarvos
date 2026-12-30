@@ -1,6 +1,33 @@
-import { describe, expect, it } from "vitest";
-import { pullProgressText } from "./platform";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { OLLAMA_TAGS_TIMEOUT_MS, ollamaListModels, pullProgressText } from "./platform";
 import { translator } from "../i18n/ui";
+
+describe("ollamaListModels", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("gives up on a list that never comes", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "fetch",
+      (_url: unknown, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+        }),
+    );
+    const givesUp = expect(ollamaListModels()).rejects.toThrow("The local model took too long to answer.");
+    await vi.advanceTimersByTimeAsync(OLLAMA_TAGS_TIMEOUT_MS);
+    await givesUp;
+  });
+
+  it("returns the names of a list that comes in time", async () => {
+    const body = { models: [{ name: "llama3.2:latest" }, {}] };
+    vi.stubGlobal("fetch", () => Promise.resolve({ ok: true, json: () => Promise.resolve(body) } as Response));
+    expect(await ollamaListModels()).toEqual(["llama3.2:latest"]);
+  });
+});
 
 describe("pullProgressText", () => {
   it("says how far the model download is, in plain words", () => {

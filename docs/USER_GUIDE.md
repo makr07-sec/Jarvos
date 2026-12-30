@@ -234,6 +234,8 @@ command might trigger. Settings will warn you when you relax either one.
 - Click **Refresh** in Settings → Model once it's up; the model list should populate.
 - Every voice request needs Ollama reachable — without it, requests will fail at the
   Thinking step and land in **Error**.
+- *"The local model took too long to answer."*: Ollama took the request but didn't answer
+  within five minutes. Restart Ollama and ask again; if it happens often, pick a smaller model.
 
 ### Model isn't pulled locally
 - Settings → Model shows: *"`<model>` isn't present locally — pull it first (`ollama

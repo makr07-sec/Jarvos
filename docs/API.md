@@ -171,7 +171,10 @@ Ollama's `/api/chat` via `platform.ollamaChat` with `format: INTENT_SCHEMA` — 
 output only, never free-text parsing. `coerceIntent()` defensively re-validates every field
 against the `Intent` shape before returning. Throws if `config.model_id` is unset or Ollama
 returns no/invalid content; `useJarvos.think()` catches this and maps fetch/Ollama errors to
-"I can't reach the local model — is Ollama running?".
+"I can't reach the local model — is Ollama running?". A chat request without a full answer after
+five minutes ends with "The local model took too long to answer."; the model list
+(`/api/tags`) has 10 seconds (`CHAT_TIMEOUT` / `TAGS_TIMEOUT` in `src-tauri/src/main.rs`, the
+same values in `platform.ts` for the browser preview). Model downloads have no limit.
 
 The prompt text lives in [`frontend/src/llm/prompt.ts`](../frontend/src/llm/prompt.ts)
 (`intentRules(skills, "local" | "claude")`, `clockLine(now)`), shared with Claude.
