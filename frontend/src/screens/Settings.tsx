@@ -91,6 +91,8 @@ const DocViewer = lazy(() => import("../docs/DocViewer"));
 // Issues go to the public downloads repository; the EULA is a page of the website.
 const ISSUES_URL = "https://github.com/makr07-sec/jarvos-downloads/issues";
 const EULA_URL = "https://www.jarvos.app/eula";
+/** A third-party website: only ever opened in the browser, on a click. */
+const WORLDMONITOR_URL = "https://www.worldmonitor.app/";
 /** Taps on the version in About that turn the developer options on. */
 const DEV_OPTION_TAPS = 7;
 
@@ -316,6 +318,7 @@ export default function Settings() {
   const [draftError, setDraftError] = useState("");
   const [issuesError, setIssuesError] = useState("");
   const [eulaError, setEulaError] = useState("");
+  const [worldMonitorError, setWorldMonitorError] = useState("");
   const [updateStatus, setUpdateStatus] = useState<
     | { kind: "idle" }
     | { kind: "checking" }
@@ -833,6 +836,14 @@ export default function Settings() {
     const res = await dispatchAction("open_url", ISSUES_URL);
     if (!res.ok) {
       setIssuesError(res.error ?? tr("Couldn't open the issues page.", "Die Seite für Fehlermeldungen liess sich nicht öffnen."));
+    }
+  };
+
+  const openWorldMonitor = async () => {
+    setWorldMonitorError("");
+    const res = await dispatchAction("open_url", WORLDMONITOR_URL);
+    if (!res.ok) {
+      setWorldMonitorError(res.error ?? tr("Couldn't open World Monitor.", "World Monitor liess sich nicht öffnen."));
     }
   };
 
@@ -2100,6 +2111,28 @@ export default function Settings() {
             </div>
           </div>
         )}
+      </fieldset>
+
+      {/* -------- World Monitor -------- */}
+      <fieldset className="settings-section">
+        {/* i18n-ignore: a brand name */}
+        <legend>World Monitor</legend>
+        <div className="settings-row">
+          <button type="button" onClick={() => void openWorldMonitor()} aria-describedby="world-monitor-note world-monitor-error">
+            {tr("Open World Monitor", "World Monitor öffnen")}
+          </button>
+        </div>
+        {worldMonitorError && (
+          <div id="world-monitor-error" className="settings-error">
+            {worldMonitorError}
+          </div>
+        )}
+        <div id="world-monitor-note" className="settings-note">
+          {tr(
+            "Third-party service, opens in your browser. Free for personal use only. Its privacy rules apply.",
+            "Externer Dienst eines Drittanbieters, öffnet im Browser. Kostenlos nur für die private Nutzung. Es gelten dessen Datenschutzregeln.",
+          )}
+        </div>
       </fieldset>
 
       {/* -------- Accessibility -------- */}

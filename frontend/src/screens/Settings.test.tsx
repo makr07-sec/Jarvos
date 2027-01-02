@@ -4,6 +4,7 @@ import Settings from "./Settings";
 import {
   autostartStatus,
   claudeStatus,
+  dispatchAction,
   inboxClearKey,
   inboxHasKey,
   normalizeConfig,
@@ -25,6 +26,7 @@ vi.mock("../platform/platform", async (importOriginal) => {
     setAutostart: vi.fn(actual.setAutostart),
     isStorePackage: vi.fn(actual.isStorePackage),
     ollamaPull: vi.fn(actual.ollamaPull),
+    dispatchAction: vi.fn(actual.dispatchAction),
   };
 });
 
@@ -413,6 +415,53 @@ describe("Settings — skills: autonomy and ready-made skills", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save skill" }));
     expect(await screen.findByText(/"date" is filled in by JarvOS itself/)).toBeDefined();
     expect(storedSkills()).toEqual([]);
+  });
+});
+
+describe("Settings — World Monitor", () => {
+  const openSection = async (language: string) => {
+    vi.mocked(dispatchAction).mockClear();
+    window.localStorage.setItem("jarvos.config", JSON.stringify({ onboarding_completed: true, language }));
+    render(<Settings />);
+    await screen.findByRole("heading", { level: 1, name: language === "de" ? "JarvOS-Einstellungen" : /JarvOS Settings/ });
+    return within(screen.getByRole("group", { name: "World Monitor" }));
+  };
+
+  it("opens the website only on a click", async () => {
+    const section = await openSection("en");
+    expect(
+      section.getByText(
+        "Third-party service, opens in your browser. Free for personal use only. Its privacy rules apply.",
+      ),
+    ).toBeDefined();
+    const button = section.getByRole("button", { name: "Open World Monitor" });
+    expect(dispatchAction).not.toHaveBeenCalled();
+    vi.mocked(dispatchAction).mockResolvedValueOnce({ ok: true });
+    fireEvent.click(button);
+    await waitFor(() => expect(dispatchAction).toHaveBeenCalledTimes(1));
+    expect(dispatchAction).toHaveBeenCalledWith("open_url", "https://www.worldmonitor.app/");
+    expect(section.queryByText("Couldn't open World Monitor.")).toBeNull();
+  });
+
+  it("shows the button, the note and a failure in German", async () => {
+    const section = await openSection("de");
+    expect(
+      section.getByText(
+        "Externer Dienst eines Drittanbieters, öffnet im Browser. Kostenlos nur für die private Nutzung. Es gelten dessen Datenschutzregeln.",
+      ),
+    ).toBeDefined();
+    vi.mocked(dispatchAction).mockResolvedValueOnce({ ok: false });
+    fireEvent.click(section.getByRole("button", { name: "World Monitor öffnen" }));
+    const error = await section.findByText("World Monitor liess sich nicht öffnen.");
+    expect(error.className).toBe("settings-error");
+  });
+
+  it("shows the reason when the website could not be opened", async () => {
+    const section = await openSection("en");
+    vi.mocked(dispatchAction).mockResolvedValueOnce({ ok: false, error: "no browser found" });
+    fireEvent.click(section.getByRole("button", { name: "Open World Monitor" }));
+    const error = await section.findByText("no browser found");
+    expect(error.className).toBe("settings-error");
   });
 });
 

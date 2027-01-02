@@ -2,6 +2,12 @@
 
 What changed in each version of JarvOS, newest first. Each download on the public download page carries its entry.
 
+## 1.17.0 (2027-01-02)
+
+### New
+
+- Settings → World Monitor: **Open World Monitor** opens the World Monitor website in your browser. It is a third-party service, free for personal use only, and its own privacy rules apply.
+
 ## 1.16.1 (2026-12-27)
 
 ### Fixed

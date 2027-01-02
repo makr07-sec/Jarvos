@@ -139,6 +139,11 @@ it never goes to the model. If you switched on the local audit log, the address 
 there like every other action, so the clipboard text is in that file on your computer. Nothing else in JarvOS reads the clipboard,
 apart from the rewrite hotkey above.
 
+**Open World Monitor** under Settings → World Monitor opens `https://www.worldmonitor.app/` in
+your browser, only when you press it. World Monitor is a third-party service, so its own privacy
+rules apply there. JarvOS adds nothing about you to the address and does not contact the site
+itself; your browser shows it your IP address, as with any website.
+
 ## Update check
 
 JarvOS checks for updates once each time it starts, and again when you press **Check for
