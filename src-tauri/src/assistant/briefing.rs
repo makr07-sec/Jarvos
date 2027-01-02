@@ -30,12 +30,14 @@ pub struct Place {
     pub lon: f64,
 }
 
-/// What the user set for briefings in Settings.
+/// What the user allowed once and for all, and what they set for briefings.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Wishes {
     /// Mail and calendar through the user's Claude account (courier.rs).
     pub mail: bool,
+    /// Volume and music: asked once, then done without asking.
+    pub sound: bool,
     pub news: bool,
     /// Where the weather is looked up.
     pub place: Option<Place>,
@@ -43,7 +45,7 @@ pub struct Wishes {
 
 impl Default for Wishes {
     fn default() -> Self {
-        Self { mail: false, news: true, place: None }
+        Self { mail: false, sound: false, news: true, place: None }
     }
 }
 

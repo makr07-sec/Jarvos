@@ -71,10 +71,12 @@ export const assistant = {
 
 export const onAssistant = (cb: (e: AssistantEvent) => void) => on("jarvos://assistant", cb);
 
-/** What the briefing may use. */
+/** What is allowed for good, and what the briefing uses. */
 export interface Wishes {
   /** Mail and calendar through the user's Claude account. */
   mail: boolean;
+  /** Volume and music: asked once. */
+  sound: boolean;
   news: boolean;
   place: { name: string } | null;
 }
@@ -98,7 +100,7 @@ export const assistantSettle = (text: string, keep: boolean) => invoke<void>("as
 export const assistantCancelTimer = (id: number) => invoke<void>("assistant_cancel_timer", { id });
 
 /** Changes only what is given; an empty place removes it. */
-export const assistantWish = (change: { mail?: boolean; news?: boolean; place?: string }) => invoke<Wishes>("assistant_wish", change);
+export const assistantWish = (change: { mail?: boolean; sound?: boolean; news?: boolean; place?: string }) => invoke<Wishes>("assistant_wish", change);
 
 export const assistantForget = (text: string) => invoke<void>("assistant_forget", { text });
 

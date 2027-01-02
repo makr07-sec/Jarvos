@@ -41,7 +41,7 @@ vi.mock("../conversation/player", () => ({
   },
 }));
 
-const NOTHING: Overview = { memory: [], noticed: [], timers: [], jobs: [], wishes: { mail: false, news: true, place: null } };
+const NOTHING: Overview = { memory: [], noticed: [], timers: [], jobs: [], wishes: { mail: false, sound: false, news: true, place: null } };
 const READY = { supported: true, installed: true, downloading: false, present: 748e6, total: 748e6 };
 const OVER: SpeechProgress = { done: 0, total: 0, over: true, error: null };
 const EMPTY = { ...READY, installed: false, present: 0 };
@@ -124,8 +124,19 @@ describe("Settings: conversation", () => {
     expect(persist).not.toHaveBeenCalled();
   });
 
+  it("shows whether volume and music are allowed, and takes it back", async () => {
+    vi.mocked(assistantOverview).mockResolvedValueOnce({ ...NOTHING, wishes: { ...NOTHING.wishes, sound: true } });
+    vi.mocked(assistantWish).mockResolvedValue(NOTHING.wishes);
+    open({}, "de");
+    const sound = await screen.findByLabelText("Lautstärke und Musik ändern");
+    await waitFor(() => expect(sound).toHaveProperty("checked", true));
+    fireEvent.click(sound);
+    await waitFor(() => expect(sound).toHaveProperty("checked", false));
+    expect(assistantWish).toHaveBeenCalledWith({ sound: false });
+  });
+
   it("mail and calendar are off until they are switched on", async () => {
-    vi.mocked(assistantWish).mockResolvedValue({ mail: true, news: true, place: null });
+    vi.mocked(assistantWish).mockResolvedValue({ mail: true, sound: false, news: true, place: null });
     open({}, "de");
     const mail = await screen.findByLabelText("Gmail und Google-Kalender");
     expect(mail).toHaveProperty("checked", false);
@@ -136,15 +147,15 @@ describe("Settings: conversation", () => {
   });
 
   it("saves the town, or says that it doesn't exist", async () => {
-    vi.mocked(assistantWish).mockRejectedValueOnce("That place wasn't found.").mockResolvedValue({ mail: false, news: true, place: { name: "Basel" } });
+    vi.mocked(assistantWish).mockRejectedValueOnce("That place wasn't found.").mockResolvedValue({ mail: false, sound: false, news: true, place: { name: "Basel" } });
     open();
     const town = await screen.findByLabelText("Town for the weather");
     const save = screen.getByRole("button", { name: "Save" });
     expect(save).toHaveProperty("disabled", true);
-    fireEvent.change(town, { target: { value: "Zugg" } });
+    fireEvent.change(town, { target: { value: "Basell" } });
     fireEvent.click(save);
     expect(await screen.findByText("That place wasn't found.")).toBeDefined();
-    expect(town).toHaveProperty("value", "Zugg");
+    expect(town).toHaveProperty("value", "Basell");
     fireEvent.change(town, { target: { value: "basel" } });
     fireEvent.click(save);
     await waitFor(() => expect(town).toHaveProperty("value", "Basel"));

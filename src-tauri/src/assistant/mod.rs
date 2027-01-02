@@ -329,6 +329,10 @@ impl Hands for Own {
         self.parts.timers.cancel(id).map(|_| ())
     }
 
+    fn may_sound(&self) -> bool {
+        self.parts.wishes.get().sound
+    }
+
     fn sound(&self, change: &Sound) -> Result<Option<u8>, String> {
         sound::change(change)
     }
@@ -656,10 +660,10 @@ pub fn assistant_cancel_timer(app: AppHandle, id: u32) -> Result<(), String> {
     parts(&app, &app.state::<AssistantState>())?.timers.cancel(id).map(|_| ())
 }
 
-/// What the briefing may use; only what is given changes. An empty place
-/// removes it.
+/// What is allowed for good and what the briefing uses; only what is given
+/// changes. An empty place removes it.
 #[tauri::command]
-pub async fn assistant_wish(app: AppHandle, mail: Option<bool>, news: Option<bool>, place: Option<String>) -> Result<Wishes, String> {
+pub async fn assistant_wish(app: AppHandle, mail: Option<bool>, sound: Option<bool>, news: Option<bool>, place: Option<String>) -> Result<Wishes, String> {
     owner_only(&app)?;
     let work = move || {
         let state = app.state::<AssistantState>();
@@ -671,6 +675,7 @@ pub async fn assistant_wish(app: AppHandle, mail: Option<bool>, news: Option<boo
         };
         let wishes = parts.wishes.change(|w| {
             w.mail = mail.unwrap_or(w.mail);
+            w.sound = sound.unwrap_or(w.sound);
             w.news = news.unwrap_or(w.news);
             if let Some(place) = place {
                 w.place = place;

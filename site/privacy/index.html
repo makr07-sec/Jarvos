@@ -936,20 +936,21 @@ enforced in code.</p>
 <h2 id="what-jarvos-does-not-do">What JarvOS does not do</h2>
 <ul>
 <li>No telemetry, analytics, or crash reporting.</li>
-<li>No chat log or interaction history — nothing is persisted beyond <code>config.json</code> and <code>skills.json</code>, plus <code>signalforge.json</code> or <code>anthropic.json</code> if you save an API key (and <code>owner.json</code> or <code>connector.json</code> if you use the developer options).</li>
+<li>No chat log or interaction history — nothing is persisted beyond <code>config.json</code> and <code>skills.json</code>, plus <code>signalforge.json</code> or <code>anthropic.json</code> if you save an API key (and <code>owner.json</code>, <code>connector.json</code> or the files listed under <a href="#conversation-developer-option" rel="noopener">Conversation</a> if you use the developer options).</li>
 <li>No account, no auth, no cloud sync.</li>
 <li>No data is sold or shared, and none is transmitted to Anthropic, Helveticlabs, or any third
 party, with these exceptions: the update check, which reveals your IP address to GitHub;
 the SignalForge inbox note or notes search you ask for with your own API key, which goes
 to your own account on SignalForge, also operated by HelveticLabs (see below); Claude,
-only if you switch it on (see <a href="#claude-optional" rel="noopener">Claude</a>); and the custom connection in the
+only if you switch it on (see <a href="#claude-optional" rel="noopener">Claude</a>); the conversation in the developer
+options (see <a href="#conversation-developer-option" rel="noopener">Conversation</a>); and the custom connection in the
 developer options, only to the address you save yourself (see
 <a href="#custom-connection-developer-option" rel="noopener">Custom connection</a>). The fallback
 speech recognizer is a separate case: see <a href="#a-note-on-speech-recognition" rel="noopener">A note on speech recognition</a>.</li>
 </ul>
 <h2 id="network-connections">Network connections</h2>
 <p>Apart from the update check (see <a href="#update-check" rel="noopener">Update check</a>), the opt-in SignalForge inbox
-and notes search, the opt-in Claude connection and the custom connection described below, the only outbound connection
+and notes search, the opt-in Claude connection, the conversation and the custom connection described below, the only outbound connection
 JarvOS&#39;s Rust backend will make is to a <strong>local</strong> Ollama
 instance for LLM intent resolution. This is enforced in code, not just policy: every
 Ollama request (<code>ollama_get</code> / <code>ollama_post</code> in <code>src-tauri/src/main.rs</code>, <code>ollama_pull</code> in
@@ -1011,6 +1012,40 @@ the Claude Code program on this computer, signed in to the owner&#39;s own Claud
 of an API key. Claude Code then sends it to Anthropic. For that, the rules and skill list are
 written to <code>claude-code/system-prompt.md</code> in the data folder; what you said is passed directly
 and not written to disk.</p>
+<h2 id="conversation-developer-option">Conversation (developer option)</h2>
+<p>Meant for the owner of the install and usable only with the owner code. Once it is switched on in
+Settings, you talk with Claude instead of giving single commands. Claude runs in the Claude Code program
+on this computer, signed in to the owner&#39;s own Claude account.</p>
+<p><strong>What stays on this computer.</strong> The microphone stays open between conversations and the last two
+seconds of sound are kept in memory, so the first words after the wake word aren&#39;t lost. Speech is
+recognised and spoken on this computer; the sound of your voice is never sent and never written to
+disk. JarvOS&#39;s own sentences pass through a temporary file that is deleted at once. The speech files
+(748 MB) are downloaded once from huggingface.co and github.com when you ask for it; like any download,
+that shows those sites your IP address.</p>
+<p><strong>What goes to Anthropic, PBC (USA), through Claude Code:</strong> the recognised text of what you say, the
+facts JarvOS remembers about you, the names of your skills, the path of your user folder, and whatever
+Claude reads to answer: files, web pages, the output of a command you agreed to, a picture of your
+screen when you ask about it, and the answers of connected apps. Small requests such as the time, a
+timer or the volume are done on this computer; Claude is told about them with your next request.
+Anthropic handles all of this under its own terms and privacy policy, and your account&#39;s settings there
+apply.</p>
+<p><strong>What is kept on this computer,</strong> each in its own file in the data folder: the facts you agreed to
+(<code>assistant-memory.json</code>), facts that wait for your answer (<code>assistant-noticed.json</code>), timers, reminders
+and routines (<code>assistant-timers.json</code>), and what you allowed and set for the briefing
+(<code>assistant-briefing.json</code>). All of
+them can be removed in Settings. The conversation itself is not kept.</p>
+<p><strong>Connected apps.</strong> If you connect JarvOS with your HelveticLabs account, Claude can read in the apps
+you allowed, and add or tick off something after your yes. The requests go to those apps and the answers
+to Anthropic. The sign-in is kept in an owner-only file (<code>helveticlabs.json</code>) and ends with
+<strong>Disconnect</strong>.</p>
+<p><strong>Briefing.</strong> For the weather, JarvOS sends the name of the town you enter once, and its coordinates
+after that, to Open-Meteo (<code>open-meteo.com</code>). For the headlines, which you can switch off, it fetches a
+public news feed from SRF (<code>srf.ch</code>) or the BBC (<code>bbci.co.uk</code>). Neither is told anything else about you;
+like any web request, both see your IP address.</p>
+<p><strong>Gmail and Google Calendar.</strong> Off until you switch them on. JarvOS then uses the connections your own
+Claude account already has with Google; it has no access of its own and keeps no key. It can only read:
+it never sends, changes or deletes a mail or an event. The mails and events it looks up go from Google to
+Anthropic. JarvOS keeps the overview of the day in memory for 15 minutes and writes none of it to disk.</p>
 <h2 id="custom-connection-developer-option">Custom connection (developer option)</h2>
 <p>Off unless you save an address and a key under Settings → Developer options → Custom
 connection. Then, when you ask for a briefing, for what waits for your decision, decide one of

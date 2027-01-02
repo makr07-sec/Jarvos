@@ -8,6 +8,7 @@ import {
   assistantForget,
   assistantOverview,
   assistantSettle,
+  assistantWish,
   onAssistant,
   onSpeechDownload,
   speech,
@@ -42,7 +43,7 @@ export default function TalkSettings({ cfg, persist, tr, locale }: Props) {
     noticed: [],
     timers: [],
     jobs: [],
-    wishes: { mail: false, news: true, place: null },
+    wishes: { mail: false, sound: false, news: true, place: null },
   });
   const player = useRef<Player | null>(null);
 
@@ -171,7 +172,10 @@ export default function TalkSettings({ cfg, persist, tr, locale }: Props) {
       <ul className="settings-talk-rules">
         <li>
           <strong>{tr("Without asking:", "Ohne Nachfrage:")}</strong>{" "}
-          {tr("reading, searching, opening programs and web pages, setting timers, volume and music.", "lesen, suchen, Programme und Webseiten öffnen, Timer stellen, Lautstärke und Musik.")}
+          {tr("reading, searching, opening programs and web pages, setting timers.", "lesen, suchen, Programme und Webseiten öffnen, Timer stellen.")}
+        </li>
+        <li>
+          <strong>{tr("Asks once:", "Fragt einmal:")}</strong> {tr("volume and music.", "Lautstärke und Musik.")}
         </li>
         <li>
           <strong>{tr("Only after your yes:", "Erst nach deinem Ja:")}</strong>{" "}
@@ -220,6 +224,15 @@ export default function TalkSettings({ cfg, persist, tr, locale }: Props) {
           </button>
         </div>
       )}
+      <div className="settings-row settings-talk-row settings-talk-check">
+        <label htmlFor="talk-sound">{tr("Change volume and music", "Lautstärke und Musik ändern")}</label>
+        <input
+          id="talk-sound"
+          type="checkbox"
+          checked={overview.wishes.sound}
+          onChange={(e) => void act(assistantWish({ sound: e.target.checked }).then(() => undefined))}
+        />
+      </div>
       {error && <div className="settings-error">{error}</div>}
 
       <TalkBriefing

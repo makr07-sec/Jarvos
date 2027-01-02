@@ -18,7 +18,8 @@ Decided by the owner. The rules are code (`src-tauri/src/assistant/guard.rs`), n
 
 | | |
 | --- | --- |
-| **Without asking** | read, search, open programs and web pages, set timers and reminders, volume and music; read in the connected apps, and in mail and calendar once they are switched on |
+| **Without asking** | read, search, open programs and web pages, set timers and reminders; read in the connected apps, and in mail and calendar once they are switched on |
+| **After one yes, then for good** | volume and music; the switch is in Settings |
 | **After a spoken yes** | write a new file, run a command, start a Claude job, remember a fact, save a note, put a text on the clipboard; do something by itself every day; create something or tick it off in a connected app |
 | **Never** | delete, pay, send messages, read passwords and keys; change an account or its settings |
 
@@ -92,7 +93,8 @@ speech/voice.rs       text → sound                         Piper
   goes on talking in between loses nothing: a piece of 2.6 s or more is kept and only the rest is
   written down, so a long sentence takes no longer than a short one.
 - **Small requests never reach Claude.** The time, the date, timers, volume, music and opening a
-  program by its exact name are done by JarvOS itself (`assistant/reflex.rs`). It only steps in when
+  program by its exact name are done by JarvOS itself (`assistant/reflex.rs`), volume and music once
+  the user said yes to them. It only steps in when
   the whole sentence fits one of its patterns; everything else goes to Claude. Claude hears with the
   next message what happened meanwhile. "Stop the timer" only ever means a timer set as a length of
   time; with a reminder in the list, or several timers, Claude asks.

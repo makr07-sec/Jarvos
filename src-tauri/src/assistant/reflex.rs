@@ -49,6 +49,8 @@ pub trait Hands {
     fn start_timer(&self, seconds: i64, text: &str) -> Result<(), String>;
     fn timers(&self) -> Vec<Timer>;
     fn cancel_timer(&self, id: u32) -> Result<(), String>;
+    /// The user said yes to volume and music once.
+    fn may_sound(&self) -> bool;
     /// The new volume in percent; `None` when the sound is off.
     fn sound(&self, change: &Sound) -> Result<Option<u8>, String>;
     fn music(&self, what: Music) -> Result<(), String>;
@@ -440,10 +442,14 @@ fn act(reflex: &Reflex, german: bool, hands: &dyn Hands) -> Option<Reply> {
     }
 }
 
-/// Does what was asked; `None` leaves it to Claude. Of two requests the second
+/// Does what was asked; `None` leaves it to Claude, also when it needs a yes
+/// first: Claude's tools ask. Of two requests the second
 /// may still fail after the first was done: then the answer says what was done
 /// and Claude gets the rest.
 pub fn run(reflexes: &[Reflex], german: bool, hands: &dyn Hands) -> Option<Reply> {
+    if reflexes.iter().any(|r| matches!(r, Reflex::Sound(_) | Reflex::Music(_))) && !hands.may_sound() {
+        return None;
+    }
     let mut done: Vec<Reply> = vec![];
     for r in reflexes {
         match act(r, german, hands) {
@@ -562,6 +568,8 @@ mod tests {
         timers: Mutex<Vec<Timer>>,
         did: Mutex<Vec<String>>,
         broken: bool,
+        /// Volume and music still need their yes.
+        ask_first: bool,
     }
 
     impl Hands for Fake {
@@ -578,6 +586,9 @@ mod tests {
             self.timers.lock().unwrap().retain(|t| t.id != id);
             Ok(())
         }
+        fn may_sound(&self) -> bool {
+            !self.ask_first
+        }
         fn sound(&self, change: &Sound) -> Result<Option<u8>, String> {
             if self.broken {
                 return Err("no sound".into());
@@ -589,7 +600,9 @@ mod tests {
             Ok(())
         }
         fn open(&self, name: &str) -> Option<String> {
-            name.eq_ignore_ascii_case("spotify").then(|| "Spotify".into())
+            let found = name.eq_ignore_ascii_case("spotify").then(|| "Spotify".to_string());
+            self.did.lock().unwrap().extend(found.clone());
+            found
         }
     }
 
@@ -619,6 +632,11 @@ mod tests {
         assert_eq!(said("öffne spotify und mach lauter", true, &hands), shown("Spotify geht auf. Lautstärke 30 %"));
         assert_eq!(said("öffne word", true, &hands), None, "not exactly one program: Claude looks");
         assert_eq!(said("next song", false, &hands), shown("Next song"));
+        let new = Fake { ask_first: true, ..Fake::default() };
+        for asks in ["mach lauter", "nächstes lied", "öffne spotify und mach lauter"] {
+            assert_eq!(said(asks, true, &new), None, "{asks}: nothing of it happens before the yes");
+        }
+        assert!(new.did.lock().unwrap().is_empty() && said("öffne spotify", true, &new).is_some());
         let broken = Fake { broken: true, ..Fake::default() };
         assert_eq!(said("mach lauter", true, &broken), None);
         assert_eq!(said("öffne spotify und mach lauter", true, &broken), spoken("Spotify geht auf. Das Zweite hat nicht geklappt."));

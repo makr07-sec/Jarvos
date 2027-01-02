@@ -168,8 +168,8 @@ file, note or picture of the screen can carry words meant for Claude.
   first and shows the request word for word; when it runs, it passes the same gate as a spoken
   request, and a question nobody answers is a no.
 - **Instant requests** (`reflex.rs`) come only from what the user said, never from content, and can do
-  nothing that Claude would have to ask for: time, timers, volume, music, and programs or skills
-  that are already in the list, by their exact name.
+  nothing that Claude would have to ask for: time, timers, programs or skills that are already in the
+  list, by their exact name, and volume and music after their one yes.
 - **The clipboard** is written only after a yes that shows the text, left out of its history and the
   cloud, and never read.
 - **Downloads** (speech files) come from addresses in the code, are checked against SHA-256
