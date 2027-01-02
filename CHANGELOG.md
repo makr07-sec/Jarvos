@@ -1,3 +1,10 @@
+# [1.17.0](https://github.com/makr07-sec/Jarvos/compare/v1.16.1...v1.17.0) (2027-01-02)
+
+
+### Features
+
+* **settings:** add a button that opens World Monitor in the browser ([#93](https://github.com/makr07-sec/Jarvos/issues/93)) ([49cb77d](https://github.com/makr07-sec/Jarvos/commit/49cb77d1b77bbc8f237e6b81d212302831c01b26))
+
 ## [1.16.1](https://github.com/makr07-sec/Jarvos/compare/v1.16.0...v1.16.1) (2026-12-30)
 
 
