@@ -6,20 +6,54 @@ use super::tools::App;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-/// A program installed since shows up after this time.
+/// An older list is read again in the background.
 const FRESH: Duration = Duration::from_secs(10 * 60);
-static KNOWN: Mutex<Option<(Instant, Vec<App>)>> = Mutex::new(None);
+/// Somebody asks for a program that isn't in it: a list this new is right.
+const JUST_READ: Duration = Duration::from_secs(60);
 
-/// The list, read again when it is old. Whoever comes while it is being read
-/// waits for the same list.
+struct List {
+    /// When somebody last set out to read it, and when it was read.
+    asked: Instant,
+    read: Instant,
+    apps: Vec<App>,
+}
+
+static KNOWN: Mutex<Option<List>> = Mutex::new(None);
+
+/// Reads the list without holding anybody up; an empty one is a failure.
+fn read_again() -> Option<Vec<App>> {
+    let asked = Instant::now();
+    let apps = start_menu();
+    if apps.is_empty() {
+        return None;
+    }
+    *KNOWN.lock().unwrap_or_else(|broken| broken.into_inner()) = Some(List { asked, read: Instant::now(), apps: apps.clone() });
+    Some(apps)
+}
+
+/// The list. An old one is good enough for now and read again in the
+/// background, so nobody waits for it twice. Whoever comes while the first one
+/// is being read waits for it.
 pub fn known() -> Vec<App> {
     let mut known = KNOWN.lock().unwrap_or_else(|broken| broken.into_inner());
-    if let Some((_, apps)) = known.as_ref().filter(|(at, apps)| at.elapsed() < FRESH && !apps.is_empty()) {
-        return apps.clone();
+    if let Some(list) = known.as_mut().filter(|l| !l.apps.is_empty()) {
+        if list.asked.elapsed() >= FRESH {
+            // Noted first, so only one thread reads it.
+            list.asked = Instant::now();
+            std::thread::spawn(read_again);
+        }
+        return list.apps.clone();
     }
     let apps = start_menu();
-    *known = Some((Instant::now(), apps.clone()));
+    *known = Some(List { asked: Instant::now(), read: Instant::now(), apps: apps.clone() });
     apps
+}
+
+/// For a program that isn't in the list: it may have been installed since.
+/// Takes seconds, but only when the list isn't from just now.
+pub fn known_again() -> Vec<App> {
+    let just_read = KNOWN.lock().unwrap_or_else(|broken| broken.into_inner()).as_ref().is_some_and(|l| l.read.elapsed() < JUST_READ);
+    if just_read { known() } else { read_again().unwrap_or_else(known) }
 }
 
 #[cfg(windows)]

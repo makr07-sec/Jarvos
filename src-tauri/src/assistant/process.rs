@@ -24,6 +24,7 @@ use std::sync::{Arc, Mutex};
 /// What our own tools are called for Claude: `mcp__jarvos__open`.
 pub const SERVER: &str = "jarvos";
 const HOOK_ID: &str = "guard";
+const SERVERS_ID: &str = "servers-";
 const PROTOCOL: &str = "2025-06-18";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,6 +35,9 @@ pub enum Output {
     Tool(String),
     /// The answer is complete; `Err` holds a sentence for the user.
     Done(Result<String, String>),
+    /// The MCP servers Claude Code has and how far they are, e.g.
+    /// ("claude.ai Gmail", "connected"); asked for with `ask_servers`.
+    Servers(Result<Vec<(String, String)>, String>),
     /// The process ended.
     Closed,
 }
@@ -201,6 +205,12 @@ impl Session {
         let _ = self.shared.send(&json!({ "type": "control_request", "request_id": id, "request": { "subtype": "interrupt" } }));
     }
 
+    /// The answer comes as `Output::Servers`.
+    pub fn ask_servers(&self) -> Result<(), String> {
+        let id = format!("{SERVERS_ID}{}", self.shared.next.fetch_add(1, Ordering::Relaxed));
+        self.shared.send(&json!({ "type": "control_request", "request_id": id, "request": { "subtype": "mcp_status" } }))
+    }
+
     pub fn alive(&self) -> bool {
         self.child.lock().is_ok_and(|mut c| matches!(c.try_wait(), Ok(None)))
     }
@@ -234,6 +244,14 @@ fn handle(shared: &Arc<Shared>, message: Value) {
         Some("control_request") => {
             let shared = shared.clone();
             std::thread::spawn(move || answer_request(&shared, &message));
+        }
+        Some("control_response") if message["response"]["request_id"].as_str().is_some_and(|id| id.starts_with(SERVERS_ID)) => {
+            let (response, text) = (&message["response"], |v: &Value| v.as_str().unwrap_or("").to_string());
+            let servers = response["response"]["mcpServers"].as_array();
+            shared.gate.output(Output::Servers(match servers {
+                Some(list) if response["subtype"] != "error" => Ok(list.iter().map(|s| (text(&s["name"]), text(&s["status"]))).collect()),
+                _ => Err(text(&response["error"])),
+            }));
         }
         Some("stream_event") => {
             // Only the assistant's own words, not a subagent's.

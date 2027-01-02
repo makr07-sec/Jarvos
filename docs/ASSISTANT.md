@@ -18,8 +18,8 @@ Decided by the owner. The rules are code (`src-tauri/src/assistant/guard.rs`), n
 
 | | |
 | --- | --- |
-| **Without asking** | read, search, open programs and web pages, set timers and reminders; read in the connected apps |
-| **After a spoken yes** | write a new file, run a command, start a Claude job, remember a fact, save a note; create something or tick it off in a connected app |
+| **Without asking** | read, search, open programs and web pages, set timers and reminders, volume and music; read in the connected apps, and in mail and calendar once they are switched on |
+| **After a spoken yes** | write a new file, run a command, start a Claude job, remember a fact, save a note, put a text on the clipboard; do something by itself every day; create something or tick it off in a connected app |
 | **Never** | delete, pay, send messages, read passwords and keys; change an account or its settings |
 
 - **Every tool call passes `guard.rs` first**, through a hook that Claude Code asks before each
@@ -53,6 +53,12 @@ Decided by the owner. The rules are code (`src-tauri/src/assistant/guard.rs`), n
   ticks off asks first and shows everything it is about to send. A tool that may delete or
   overwrite, or doesn't say what it does, is never offered to Claude.
 
+- **What it noticed by itself** (`assistant-noticed.json`) is only a suggestion: it is in no
+  instructions, and Claude only hears that something is waiting, not what. JarvOS asks with the exact
+  sentence; a yes keeps it, a no drops it, and without an answer it goes on waiting.
+- **Going round in circles ends.** The same call more than three times, or more than 40 calls for
+  one request, are refused, and Claude answers with what it has.
+
 What goes where: the sound from the microphone stays on the computer and is never written to disk
 (JarvOS's own sentences pass through a temporary file that is deleted at once). The recognised text, and whatever Claude reads or looks at for it, goes to Anthropic through Claude Code.
 
@@ -71,6 +77,7 @@ conversation/ear.ts   when does the sentence end?
 speech/recognizer.rs  sound → text                         Parakeet
 conversation/talk.ts  the course of the conversation: stop, yes/no, bye, interrupting
   │
+  ├─ assistant/reflex.rs   small, clear requests: done and answered at once
   ▼
 assistant/process.rs  one Claude Code process that stays open (stream-json both ways)
 assistant/tools.rs    its tools ── assistant/guard.rs decides
@@ -80,9 +87,15 @@ conversation/sentences.ts, speaker.ts   whole sentences, the next two prepared a
 speech/voice.rs       text → sound                         Piper
 ```
 
-- **The end of a sentence.** After 380 ms of silence the text is already being written down; after
+- **The end of a sentence.** After 250 ms of silence the text is already being written down; after
   650 ms the sentence counts as finished, after 1.5 s if it breaks off ("and then the …"). Whoever
-  goes on talking in between loses nothing.
+  goes on talking in between loses nothing: a piece of 2.6 s or more is kept and only the rest is
+  written down, so a long sentence takes no longer than a short one.
+- **Small requests never reach Claude.** The time, the date, timers, volume, music and opening a
+  program by its exact name are done by JarvOS itself (`assistant/reflex.rs`). It only steps in when
+  the whole sentence fits one of its patterns; everything else goes to Claude. Claude hears with the
+  next message what happened meanwhile. "Stop the timer" only ever means a timer set as a length of
+  time; with a reminder in the list, or several timers, Claude asks.
 - **Interrupting.** The microphone stays open while JarvOS speaks. Any voice pauses it at once; a
   noise or its own echo lets it go on, words are the next request, "stop" makes it quiet.
 - **The microphone stays open between conversations** and keeps two seconds in memory, so what is
@@ -93,6 +106,26 @@ speech/voice.rs       text → sound                         Piper
   uses the Windows voice from Settings.
 - **Timers** survive a restart (`assistant-timers.json`). One that ends while JarvOS talks is
   announced between two sentences. After a start they wait until the orb window can tell them.
+
+- **Routines** are timers that come back on their days. One kind is announced, the other is a request
+  that JarvOS carries out as if it had just been said. It follows the same rules: a question nobody
+  answers is a no. One that was missed by less than twelve hours is made up for at the next start.
+
+## The briefing
+
+"Good morning" or "what's on today?" calls one tool, `briefing` (`assistant/briefing.rs`). It asks
+everything at the same time and waits five seconds at most: the weather (Open-Meteo, for the town from
+Settings), reminders, the custom connection if there is one, the tools of the connected apps whose
+answer changes from day to day, and the headlines of SRF or the BBC (can be switched off). Claude picks
+what is worth saying. Only the town's coordinates are sent out for it.
+
+**Mail and calendar** (`assistant/courier.rs`) are off until they are switched on in Settings. They
+use the connections the user's Claude account already has with Gmail and Google Calendar, so there is no
+further sign-in and no key on the disk. They are not in the conversation itself: their 60 tools would
+make the first answer take 3.4 s instead of 1.0 s (measured 2027-01-02). A second Claude Code with
+seven reading tools looks things up and hands over a few lines; everything that sends, changes or
+deletes is taken away from it and stopped by its gate as well. It connects when a conversation begins
+(3.3 s), and today's overview is looked up while Claude still talks about the weather.
 
 ## Connected apps
 
@@ -146,8 +179,14 @@ Measured 2026-12-26 on a laptop with an i7-1355U and no graphics card.
 - **Claude.** First words after 0.75 to 1.05 s with Sonnet and 0.7 to 1.2 s with Haiku when the
   process stays open; a new process adds about 0.6 s. Sonnet costs no noticeable time and is the
   better one with tools, so it is the one in use (`MODEL` in `assistant/mod.rs`).
-- **All together** about three seconds from the last word to the first spoken one, on a computer
-  busy with other work.
+- **All together**, estimated from the parts measured 2027-01-02 on the same laptop, on battery and
+  busy with other work: a request of three seconds is written down about 0.7 s after its last word
+  (0.25 s of silence, then 0.47 s), Claude's first words take 1.0 to 1.2 s and the voice 0.35 to 0.5 s
+  for a first sentence of at most ten words. That is a good two seconds with Claude and about 1.2 s
+  for what JarvOS does by itself; it was three seconds before. Settings shows the real figures.
+- **Threads.** The recognition uses two thirds of the processor, and threads that wait sleep instead
+  of spinning. On the busy laptop four seconds of speech took 0.43 s that way instead of 0.97 s with
+  half the processor and spinning threads (best of four runs each).
 - **The list of programs** comes from the shell's own Apps folder. PowerShell's `Get-StartApps`
   gives the same list but took 16 to 25 s here.
 

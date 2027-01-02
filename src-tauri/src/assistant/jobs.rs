@@ -128,7 +128,7 @@ impl Gate for JobGate {
             Output::Done(Ok(text)) => jobs.end(self.id, State::Done, text),
             Output::Done(Err(text)) => jobs.end(self.id, State::Failed, text),
             Output::Closed => jobs.end(self.id, State::Failed, "Claude Code stopped before it was done.".into()),
-            Output::Text(_) | Output::Tool(_) => {}
+            Output::Text(_) | Output::Tool(_) | Output::Servers(_) => {}
         }
     }
 }

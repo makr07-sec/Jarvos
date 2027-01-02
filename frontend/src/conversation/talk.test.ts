@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FORGET_MS, LISTEN_MS, Talk, type TalkView } from "./talk";
+import { FORGET_MS, LISTEN_MS, Talk, type Reply, type TalkView, type Timing } from "./talk";
 
 function stage(lang: "de" | "en" = "de") {
   const log: string[] = [];
@@ -8,6 +8,9 @@ function stage(lang: "de" | "en" = "de") {
   /** `slow`: the voice still gets the next sentence ready. */
   const speaker = { queue: [] as string[], lately: "", paused: false, slow: false };
   let openError: string | null = null;
+  /** What JarvOS answers by itself; everything else goes to Claude. */
+  const own: Record<string, Reply> = {};
+  const timings: Timing[] = [];
   const talk = new Talk(
     {
       ear: {
@@ -58,6 +61,7 @@ function stage(lang: "de" | "en" = "de") {
           log.push(`ask ${t}`);
           return Promise.resolve();
         },
+        reflex: (t) => Promise.resolve(own[t] ?? null),
         interrupt: () => log.push("interrupt"),
         answer: (id, yes) => log.push(`answer ${id} ${yes ? "yes" : "no"}`),
         close: () => log.push("close"),
@@ -69,6 +73,7 @@ function stage(lang: "de" | "en" = "de") {
       changed: (v) => {
         view = v;
       },
+      measured: (t) => timings.push(t),
       now: () => Date.now(),
     },
     lang,
@@ -84,6 +89,8 @@ function stage(lang: "de" | "en" = "de") {
     ear,
     speaker,
     wait,
+    own,
+    timings,
     view: () => view as TalkView,
     last: () => log[log.length - 1],
     failToOpen: (m: string) => {
@@ -137,6 +144,105 @@ describe("Talk", () => {
     await s.says("Und am Sonntag?");
     expect(s.log).toContain("ask Und am Sonntag?");
     expect(s.log).not.toContain("interrupt");
+  });
+
+  it("answers small things itself, without Claude", async () => {
+    const s = stage();
+    s.own["Wie spät ist es?"] = { text: "Es ist 9 Uhr 51.", speak: true };
+    s.own["Mach lauter."] = { text: "Lautstärke 40 %", speak: false };
+    s.talk.summon(false);
+    await s.says("Wie spät ist es?");
+    expect(s.view()).toMatchObject({ orb: "speaking", caption: "Es ist 9 Uhr 51." });
+    await s.spoken();
+    expect(s.view().orb).toBe("listening");
+    await s.says("Mach lauter.");
+    expect(s.view()).toMatchObject({ orb: "listening", caption: "Lautstärke 40 %" });
+    expect(s.log.filter((l) => l.startsWith("ask") || l === "interrupt")).toEqual([]);
+    await s.says("Und jetzt etwas Schweres.");
+    expect(s.log).toContain("ask Und jetzt etwas Schweres.");
+  });
+
+  it("drops its own answer when somebody goes on talking", async () => {
+    const s = stage();
+    s.own["Öffne Spotify"] = { text: "Spotify geht auf", speak: true };
+    s.talk.summon(false);
+    s.talk.heard("Öffne Spotify", 600);
+    s.talk.heard("Nein, lieber die Zeitung", 600);
+    await s.wait(10);
+    expect(s.speaker.queue).toEqual([]);
+    expect(s.log).toContain("ask Nein, lieber die Zeitung");
+  });
+
+  it("measures how long the user waited", async () => {
+    const s = stage();
+    s.talk.summon(false);
+    s.talk.heard("Erzähl etwas", 600, 900);
+    await s.wait(800);
+    s.talk.event({ kind: "text", text: "Es war" });
+    await s.wait(300);
+    s.talk.event({ kind: "text", text: " einmal. Und" });
+    expect(s.timings).toEqual([{ hear: 900, think: 800, speak: 300, own: false }]);
+    s.answers(" dann.");
+    await s.spoken();
+    await s.spoken();
+    s.own.Uhrzeit = { text: "9 Uhr.", speak: true };
+    s.talk.typed("Uhrzeit");
+    await s.wait(10);
+    expect(s.timings).toHaveLength(1);
+    await s.spoken();
+    s.talk.heard("Uhrzeit", 600, 700);
+    await s.wait(10);
+    expect(s.timings[1]).toMatchObject({ hear: 700, own: true });
+  });
+
+  it("carries out a routine by itself, and waits with it while somebody talks", async () => {
+    const s = stage();
+    s.talk.event({ kind: "timer", text: "Gib mir das Briefing", late: false, run: true });
+    await s.wait(10);
+    expect(s.log).toEqual(["show", "chime", "listen", "ask Gib mir das Briefing"]);
+    s.answers("Guten Morgen.");
+    await s.spoken();
+    expect(s.view().orb).toBe("listening");
+    await s.says("Wie ist das Wetter?");
+    s.talk.event({ kind: "timer", text: "Zeig die Termine", late: false, run: true });
+    await s.wait(10);
+    expect(s.log).not.toContain("ask Zeig die Termine");
+    s.answers("Schön.");
+    await s.spoken();
+    await s.wait(10);
+    expect(s.log).toContain("ask Zeig die Termine");
+    s.talk.event({ kind: "timer", text: "Noch etwas", late: false, run: true });
+    s.talk.dismiss();
+    await s.wait(10);
+    expect(s.last()).toBe("ask Noch etwas");
+  });
+
+  it("says a reminder before a routine that is due at the same moment", async () => {
+    const s = stage();
+    s.talk.summon(false);
+    s.speaker.slow = true;
+    s.talk.event({ kind: "timer", text: "Tabletten", late: false, run: false });
+    s.talk.event({ kind: "timer", text: "Gib mir das Briefing", late: false, run: true });
+    await s.wait(10);
+    expect(s.speaker.queue).toEqual(["Es ist so weit: Tabletten."]);
+    expect(s.log).not.toContain("ask Gib mir das Briefing");
+    s.talk.sentence(s.speaker.queue[0]);
+    await s.spoken();
+    await s.wait(10);
+    expect(s.last()).toBe("ask Gib mir das Briefing");
+  });
+
+  it("begins no waiting routine once it is replaced", async () => {
+    const s = stage();
+    s.talk.summon(false);
+    await s.says("Wie ist das Wetter?");
+    s.talk.event({ kind: "timer", text: "Gib mir das Briefing", late: false, run: true });
+    s.talk.dispose();
+    s.talk.dismiss();
+    s.talk.idle();
+    await s.wait(10);
+    expect(s.last()).toBe("hide");
+    expect(s.log).not.toContain("ask Gib mir das Briefing");
   });
 
   it("rests after silence and forgets much later", async () => {
@@ -335,9 +441,9 @@ describe("Talk", () => {
 
   it("announces timers and jobs, but doesn't talk over an answer", async () => {
     const s = stage();
-    s.talk.event({ kind: "timer", text: "Pasta", late: false });
+    s.talk.event({ kind: "timer", text: "Pasta", late: false, run: false });
     expect(s.speaker.queue).toEqual(["Es ist so weit: Pasta."]);
-    s.talk.event({ kind: "timer", text: "", late: true });
+    s.talk.event({ kind: "timer", text: "", late: true, run: false });
     expect(s.speaker.queue).toHaveLength(1);
     await s.spoken();
     expect(s.speaker.queue[0]).toContain("Während JarvOS aus war");
@@ -361,9 +467,9 @@ describe("Talk", () => {
     s.talk.summon(false);
     await s.says("Erzähl mir etwas");
     s.answers("Es war einmal. Und dann. Ende.");
-    s.talk.event({ kind: "timer", text: "Tee", late: false });
+    s.talk.event({ kind: "timer", text: "Tee", late: false, run: false });
     expect(s.speaker.queue).toEqual(["Es war einmal.", "Es ist so weit: Tee.", "Und dann.", "Ende."]);
-    s.talk.event({ kind: "timer", text: "Ei", late: false });
+    s.talk.event({ kind: "timer", text: "Ei", late: false, run: false });
     await s.says("Etwas anderes bitte");
     expect(s.speaker.queue).toEqual([]);
     s.answers("Gut.");
@@ -379,7 +485,7 @@ describe("Talk", () => {
     s.talk.summon(false);
     await s.says("Schreib Milch in eine Liste");
     s.talk.event({ kind: "text", text: "Ich lege sie an. Moment. Und" });
-    s.talk.event({ kind: "timer", text: "Tee", late: false });
+    s.talk.event({ kind: "timer", text: "Tee", late: false, run: false });
     s.talk.event({ kind: "ask", id: 7, question: QUESTION });
     s.talk.answer(true);
     expect(s.speaker.queue).toEqual([]);

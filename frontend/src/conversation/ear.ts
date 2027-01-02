@@ -2,9 +2,11 @@
 // each 32 ms step holds speech (src-tauri/src/speech/vad.rs), and hands over
 // what was said as text.
 //
-// Writing down a sentence takes about a second, so it starts at the first
-// short pause. If they go on, that text is thrown away; if not, it is ready
-// when the pause has become long enough.
+// Writing down a sentence takes up to a second, so it starts at the first short
+// pause. If not a word follows, the text is ready when the pause has become
+// long enough. If they go on, a longer piece is kept and only what comes after
+// it is still written down, so a long sentence takes no longer than a short
+// one; a short piece is thrown away and heard again as a whole.
 
 import { soundsUnfinished } from "./words";
 
@@ -22,6 +24,10 @@ const VOICE = 3;
 /** Kept from before the first sound. */
 const BEFORE = steps(480);
 const PAUSE = steps(380);
+/** The first short pause: writing down starts here. */
+const BREATH = steps(250);
+/** From this length on a piece is understood well enough on its own. */
+const PIECE = steps(2_600);
 /** This much silence ends a sentence that sounds complete ... */
 const DONE = steps(650);
 /** ... and this much one that breaks off. */
@@ -38,8 +44,9 @@ export interface EarDeps {
 export interface EarEvents {
   /** Somebody has been talking for a moment. */
   voice(): void;
-  /** They finished; "" when it held no words. `ms`: how long there was a voice. */
-  heard(text: string, ms: number): void;
+  /** They finished; "" when it held no words. `ms`: how long there was a voice,
+   *  `silent`: how long ago the last of it was. */
+  heard(text: string, ms: number, silent: number): void;
   /** Listening doesn't work. */
   failed(reason: unknown): void;
 }
@@ -52,6 +59,13 @@ function join(parts: Float32Array[]): Float32Array {
     at += p.length;
   }
   return out;
+}
+
+/** A piece that is being written down: `text` is null until it is there. */
+interface Draft {
+  text: string | null;
+  /** How many steps of the sound it holds. */
+  steps: number;
 }
 
 export class Ear {
@@ -68,8 +82,13 @@ export class Ear {
   private silent = 0;
   /** Nothing is added any more; only the text is still missing. */
   private full = false;
+  /** The user said that this is all. */
+  private over = false;
   /** The transcript belonging to the current pause. */
-  private draft: { text: string | null } | null = null;
+  private draft: Draft | null = null;
+  /** The pieces of this sentence from before, and how many steps they hold. */
+  private before: Draft[] = [];
+  private taken = 0;
 
   constructor(
     private readonly deps: EarDeps,
@@ -105,7 +124,7 @@ export class Ear {
   finish(): void {
     if (!this.hearing || this.full) return;
     this.full = true;
-    this.silent = DONE_UNFINISHED;
+    this.over = true;
     if (this.draft) this.settle();
     else this.write();
   }
@@ -124,7 +143,10 @@ export class Ear {
     this.voiced = 0;
     this.silent = 0;
     this.full = false;
+    this.over = false;
     this.draft = null;
+    this.before = [];
+    this.taken = 0;
   }
 
   private async work(): Promise<void> {
@@ -156,7 +178,7 @@ export class Ear {
       this.speaking = true;
       this.voiced++;
       this.silent = 0;
-      this.draft = null;
+      this.goOn();
       if (!this.told && this.voiced >= VOICE) {
         this.told = true;
         this.on.voice();
@@ -172,23 +194,35 @@ export class Ear {
         return;
       }
       this.speaking = false;
-      if (this.silent >= PAUSE && !this.draft) this.write();
+      if (this.silent >= BREATH && !this.draft) this.write();
     }
-    if (this.told && this.sound.length >= LONGEST) this.finish();
+    if (this.told && this.taken + this.sound.length >= LONGEST) this.finish();
     else this.settle();
   }
 
-  /** Starts writing down what was said up to now. */
+  /** They talk on after a pause: what was written down for it stays when it is
+   *  long enough, and the sound starts anew behind it. */
+  private goOn(): void {
+    const draft = this.draft;
+    this.draft = null;
+    if (!draft || draft.steps < PIECE) return;
+    this.before.push(draft);
+    this.taken += draft.steps;
+    this.sound = this.sound.slice(draft.steps);
+  }
+
+  /** Starts writing down what was said since the last piece. */
   private write(): void {
-    const draft: { text: string | null } = { text: null };
+    const draft: Draft = { text: null, steps: this.sound.length };
     this.draft = draft;
     this.deps.transcribe(join(this.sound)).then(
       (text) => {
         draft.text = text.trim();
-        if (this.draft === draft) this.settle();
+        // An earlier piece may be the last one that was missing.
+        if (this.draft === draft || this.before.includes(draft)) this.settle();
       },
       (e: unknown) => {
-        if (this.draft !== draft) return;
+        if (this.draft !== draft && !this.before.includes(draft)) return;
         this.stop();
         this.on.failed(e);
       },
@@ -197,11 +231,16 @@ export class Ear {
 
   /** Is the sentence over? */
   private settle(): void {
-    const text = this.draft?.text;
-    if (text === undefined || text === null) return;
-    if (this.silent < (soundsUnfinished(text) ? DONE_UNFINISHED : DONE)) return;
+    if (!this.draft) return;
+    const pieces = [...this.before, this.draft].map((d) => d.text);
+    if (pieces.includes(null)) return;
+    // A full stop in the middle only marks where they took a breath.
+    const last = pieces.length - 1;
+    const text = pieces.map((t, i) => (i < last ? (t ?? "").replace(/[.…]+$/, "") : t)).filter(Boolean).join(" ");
+    if (!this.over && this.silent < (soundsUnfinished(text) ? DONE_UNFINISHED : DONE)) return;
     const ms = this.voiced * STEP_MS;
+    const silent = this.silent * STEP_MS;
     this.reset();
-    this.on.heard(text, ms);
+    this.on.heard(text, ms, silent);
   }
 }

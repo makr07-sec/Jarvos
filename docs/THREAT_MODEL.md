@@ -156,6 +156,22 @@ file, note or picture of the screen can carry words meant for Claude.
   sends back is content like a web page: it marks the conversation as private, and an app's own
   words can't unlock anything, because whether a tool asks comes from its declared kind, and a tool
   that may delete or doesn't declare itself isn't offered.
+- **Mail and calendar** (`courier.rs`, off until switched on) are the likeliest way in for
+  attacker B: anyone can send a mail. They are read by a second Claude Code that has seven reading
+  tools, no web, no files and none of JarvOS's tools. Its gate is an allowlist in Rust, so a tool
+  Google adds later is refused too. What it hands over marks the conversation as private, so from
+  then on no address is opened without a yes that shows it in full.
+- **What JarvOS noticed about the user** could be planted by a page or a mail. So it is kept apart
+  from the memory, and a later conversation only learns that something is waiting, never its words.
+  It becomes a memory only after a yes to that sentence.
+- **Routines** run without anybody having just spoken. Setting one up that does something asks
+  first and shows the request word for word; when it runs, it passes the same gate as a spoken
+  request, and a question nobody answers is a no.
+- **Instant requests** (`reflex.rs`) come only from what the user said, never from content, and can do
+  nothing that Claude would have to ask for: time, timers, volume, music, and programs or skills
+  that are already in the list, by their exact name.
+- **The clipboard** is written only after a yes that shows the text, left out of its history and the
+  cloud, and never read.
 - **Downloads** (speech files) come from addresses in the code, are checked against SHA-256
   hashes in the code and only then unpacked and used.
 

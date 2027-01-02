@@ -7,24 +7,31 @@
 // decided in guard.rs and tools.rs, never in the webview.
 
 mod apps;
+mod briefing;
 mod command;
+mod courier;
 mod files;
 mod guard;
 mod jobs;
 mod memory;
 mod process;
 mod prompt;
+mod reflex;
 mod screen;
+mod sound;
 mod timers;
 mod tools;
 
 use crate::lang::{tr, trf};
 use crate::helveticlabs::{self, mcp};
-use crate::{claude, inbox, os, storage};
+use crate::{claude, connector, inbox, os, rewrite, storage};
+use briefing::{WishFile, Wishes};
+use courier::Courier;
 use guard::Places;
 use jobs::{Job, Jobs};
 use memory::{Fact, Memory};
 use process::{claude_program, Options, Output, Session};
+use reflex::{Hands, Music, Reflex, Reply, Sound};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -35,7 +42,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 use timers::{Timer, Timers};
-use tools::{App, Host, Question, Skill, Toolbox, BUILT_IN};
+use tools::{App, Calls, Host, Question, Skill, Toolbox, BUILT_IN};
 
 const EVENT: &str = "jarvos://assistant";
 /// Quick, and good with tools and spoken German; measured in docs/ASSISTANT.md.
@@ -43,6 +50,11 @@ const MODEL: &str = "sonnet";
 /// No answer to a yes/no question in this time counts as a no.
 const ANSWER_TIME: Duration = Duration::from_secs(60);
 const MAX_SAID_CHARS: usize = 4_000;
+/// A page for the briefing has to answer in this time, and isn't longer.
+const FETCH_TIME: Duration = Duration::from_secs(4);
+const MAX_PAGE_BYTES: usize = 1_000_000;
+/// What JarvOS did by itself and Claude hears about with the next message.
+const MAX_DID: usize = 6;
 
 /// Second net under guard.rs, inside Claude Code itself: its file tools and
 /// its search leave these out.
@@ -58,8 +70,11 @@ enum Event {
     Ask { id: u64, question: Question },
     /// The question is over: answered, timed out or the talk ended.
     AskOver { id: u64 },
-    Timer { text: String, late: bool },
+    /// `run`: a routine whose text is a request to carry out now.
+    Timer { text: String, late: bool, run: bool },
     Job { job: Job },
+    /// The list of timers changed without Claude.
+    Timers,
     Closed,
 }
 
@@ -78,7 +93,7 @@ impl Asks {
         }
     }
 
-    /// The talk ended or was interrupted: every open question is a no.
+    /// The talk ended or was interrupted: nobody answers any more.
     fn drop_all(&self) {
         if let Ok(mut open) = self.open.lock() {
             open.clear();
@@ -149,18 +164,19 @@ impl Host for Shell {
             Output::Tool(name) => Event::Tool { name },
             Output::Done(result) => Event::Done { error: result.err() },
             Output::Closed => Event::Closed,
+            Output::Servers(_) => return,
         });
     }
 
-    fn confirm(&self, question: Question) -> bool {
+    fn ask(&self, question: Question) -> Option<bool> {
         let id = self.asks.next.fetch_add(1, Ordering::Relaxed) + 1;
         let (tx, rx) = channel();
         match self.asks.open.lock() {
             Ok(mut open) => open.insert(id, tx),
-            Err(_) => return false,
+            Err(_) => return None,
         };
         self.emit(Event::Ask { id, question });
-        let yes = rx.recv_timeout(ANSWER_TIME).unwrap_or(false);
+        let yes = rx.recv_timeout(ANSWER_TIME).ok();
         self.asks.answer(id, false);
         self.emit(Event::AskOver { id });
         yes
@@ -168,6 +184,10 @@ impl Host for Shell {
 
     fn apps(&self) -> Vec<App> {
         apps::known()
+    }
+
+    fn apps_again(&self) -> Vec<App> {
+        apps::known_again()
     }
 
     fn start_app(&self, id: &str) -> Result<(), String> {
@@ -183,18 +203,11 @@ impl Host for Shell {
     }
 
     fn skills(&self) -> Vec<Skill> {
-        storage::read_json(&self.app, "skills.json").ok().flatten().map(|v| skills_from(&v)).unwrap_or_default()
+        saved_skills(&self.app)
     }
 
     fn run_skill(&self, skill: &Skill) -> Result<(), String> {
-        if skill.script {
-            return os::run_script_guarded(&crate::script_policy(&self.app), &skill.target);
-        }
-        if skill.target.starts_with("http") {
-            os::adapter().open_url(&skill.target)
-        } else {
-            os::adapter().launch_app(&skill.target)
-        }
+        run_skill(&self.app, skill)
     }
 
     fn screenshot(&self) -> Result<String, String> {
@@ -231,6 +244,126 @@ impl Host for Shell {
     fn call_app(&self, tool: &mcp::Tool, args: &Value) -> Result<mcp::Answer, String> {
         tauri::async_runtime::block_on(helveticlabs::hub(&self.app)?.call(tool, args))
     }
+
+    fn fetch(&self, url: &str) -> Result<String, String> {
+        tauri::async_runtime::block_on(fetch(url))
+    }
+
+    fn own_briefing(&self) -> Option<String> {
+        tauri::async_runtime::block_on(connector::briefing(&self.app))
+    }
+
+    fn start_mail(&self) {
+        let app = self.app.clone();
+        std::thread::spawn(move || courier(&app).and_then(|c| c.today()));
+    }
+
+    fn ask_mail(&self, question: Option<&str>) -> Result<String, String> {
+        let courier = courier(&self.app)?;
+        question.map_or_else(|| courier.today(), |q| courier.ask(q))
+    }
+
+    fn sound(&self, change: &Sound) -> Result<Option<u8>, String> {
+        sound::change(change)
+    }
+
+    fn music(&self, what: Music) -> Result<(), String> {
+        sound::music(what)
+    }
+
+    fn copy(&self, text: &str) -> Result<(), String> {
+        rewrite::put_on_clipboard(text)
+    }
+}
+
+/// Weather and headlines: a plain request without cookies or anything about
+/// the user.
+async fn fetch(url: &str) -> Result<String, String> {
+    let failed = |e: reqwest::Error| e.without_url().to_string();
+    let client = reqwest::Client::builder().https_only(true).timeout(FETCH_TIME).user_agent("JarvOS").build().map_err(failed)?;
+    let mut page = client.get(url).send().await.and_then(reqwest::Response::error_for_status).map_err(failed)?;
+    let mut bytes = Vec::new();
+    while let Some(part) = page.chunk().await.map_err(failed)? {
+        bytes.extend_from_slice(&part);
+        if bytes.len() > MAX_PAGE_BYTES {
+            return Err("That page is too long.".into());
+        }
+    }
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// The second Claude for mail and calendar, started when it isn't running.
+fn courier(app: &AppHandle) -> Result<Arc<Courier>, String> {
+    let state = app.state::<AssistantState>();
+    let parts = parts(app, &state)?;
+    if !parts.wishes.get().mail {
+        return Err("Mail and calendar are switched off in Settings.".into());
+    }
+    let mut courier = state.courier.lock().map_err(|e| e.to_string())?;
+    if let Some(running) = courier.as_ref().filter(|c| c.alive()) {
+        return Ok(running.clone());
+    }
+    let work = work_folder(app)?;
+    std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;
+    let started = Courier::start(&parts.places.home, work)?;
+    *courier = Some(started.clone());
+    Ok(started)
+}
+
+/// What JarvOS can do on its own (reflex.rs).
+struct Own {
+    app: AppHandle,
+    parts: Parts,
+}
+
+impl Hands for Own {
+    fn start_timer(&self, seconds: i64, text: &str) -> Result<(), String> {
+        self.parts.timers.after(seconds, text).map(|_| ())
+    }
+
+    fn timers(&self) -> Vec<Timer> {
+        self.parts.timers.all()
+    }
+
+    fn cancel_timer(&self, id: u32) -> Result<(), String> {
+        self.parts.timers.cancel(id).map(|_| ())
+    }
+
+    fn sound(&self, change: &Sound) -> Result<Option<u8>, String> {
+        sound::change(change)
+    }
+
+    fn music(&self, what: Music) -> Result<(), String> {
+        sound::music(what)
+    }
+
+    /// Only what needs no question and can't be mistaken.
+    fn open(&self, name: &str) -> Option<String> {
+        if let Some(skill) = saved_skills(&self.app).into_iter().find(|s| s.names.iter().any(|n| n.eq_ignore_ascii_case(name))) {
+            if skill.script || skill.asks {
+                return None;
+            }
+            return run_skill(&self.app, &skill).ok().map(|()| skill.names[0].clone());
+        }
+        let lower = name.to_lowercase();
+        let app = apps::known().into_iter().find(|a| a.name.to_lowercase() == lower)?;
+        os::adapter().launch_installed(&app.id).ok().map(|()| app.name)
+    }
+}
+
+fn saved_skills(app: &AppHandle) -> Vec<Skill> {
+    storage::read_json(app, "skills.json").ok().flatten().map(|v| skills_from(&v)).unwrap_or_default()
+}
+
+fn run_skill(app: &AppHandle, skill: &Skill) -> Result<(), String> {
+    if skill.script {
+        return os::run_script_guarded(&crate::script_policy(app), &skill.target);
+    }
+    if skill.target.starts_with("http") {
+        os::adapter().open_url(&skill.target)
+    } else {
+        os::adapter().launch_app(&skill.target)
+    }
 }
 
 /// The user's enabled skills without spoken parameters (Claude has its own
@@ -262,6 +395,9 @@ struct Talk {
 pub struct AssistantState {
     asks: Arc<Asks>,
     talk: Mutex<Option<Talk>>,
+    courier: Mutex<Option<Arc<Courier>>>,
+    /// What JarvOS did by itself since Claude's last message.
+    did: Mutex<Vec<String>>,
     parts: OnceLock<Option<Parts>>,
 }
 
@@ -270,6 +406,8 @@ struct Parts {
     places: Places,
     timers: Arc<Timers>,
     memory: Arc<Memory>,
+    noticed: Arc<Memory>,
+    wishes: Arc<WishFile>,
     jobs: Arc<Jobs>,
 }
 
@@ -283,6 +421,8 @@ fn parts(app: &AppHandle, state: &AssistantState) -> Result<Parts, String> {
             Some(Parts {
                 timers: Timers::start(data.join("assistant-timers.json"), Box::new(move |t| timer_due(&for_timers, &t))),
                 memory: Arc::new(Memory::new(data.join("assistant-memory.json"))),
+                noticed: Arc::new(Memory::noticed(data.join("assistant-noticed.json"))),
+                wishes: Arc::new(WishFile::new(data.join("assistant-briefing.json"))),
                 jobs: Jobs::new(places.clone(), Box::new(move |job| job_ended(&for_jobs, job))),
                 places,
             })
@@ -297,7 +437,7 @@ fn timer_due(app: &AppHandle, timer: &Timer) {
     // the user asked for this one.
     let heard = app.state::<AssistantState>().parts.get().and_then(Option::as_ref).is_some_and(|p| p.timers.is_listened());
     crate::toast(app, &if timer.text.is_empty() { tr("Your timer is over.", "Dein Timer ist abgelaufen.").to_string() } else { timer.text.clone() }, !heard);
-    let _ = app.emit(EVENT, Event::Timer { text: timer.text.clone(), late });
+    let _ = app.emit(EVENT, Event::Timer { text: timer.text.clone(), late, run: timer.run });
 }
 
 fn job_ended(app: &AppHandle, job: Job) {
@@ -350,6 +490,10 @@ fn begin(app: &AppHandle, state: &AssistantState) -> Result<Talk, String> {
         timers: parts.timers,
         memory: parts.memory,
         jobs: parts.jobs,
+        noticed: parts.noticed,
+        mail: parts.wishes.get().mail,
+        wishes: parts.wishes,
+        calls: Calls::default(),
         apps,
         private_seen: AtomicBool::new(false),
         looked: AtomicBool::new(false),
@@ -367,15 +511,18 @@ pub async fn assistant_open(app: AppHandle) -> Result<(), String> {
     owner_only(&app)?;
     let state = app.state::<AssistantState>();
     let mut talk = state.talk.lock().map_err(|e| e.to_string())?;
-    // Connected or disconnected since it began: Claude needs the new list.
-    let current = |t: &Talk| t.session.alive() && t.toolbox.apps == app_tools(&app);
+    // Connected, disconnected or switched on since it began: Claude needs the
+    // new list of tools.
+    let mail = parts(&app, &state)?.wishes.get().mail;
+    let current = |t: &Talk| t.session.alive() && t.toolbox.mail == mail && t.toolbox.apps == app_tools(&app);
     if !talk.as_ref().is_some_and(current) {
         *talk = None;
         *talk = Some(begin(&app, &state)?);
         // For the next conversation, if the last look is a while ago.
         helveticlabs::load_soon(&app);
-        // Takes a moment; ready before the first "open ...".
-        std::thread::spawn(apps::known);
+        // Connected before the first question about a mail: that takes seconds.
+        let app = app.clone();
+        std::thread::spawn(move || courier(&app).map(|_| ()));
     }
     Ok(())
 }
@@ -391,7 +538,30 @@ pub async fn assistant_say(app: AppHandle, text: String) -> Result<(), String> {
     let talk = state.talk.lock().map_err(|e| e.to_string())?;
     let talk = talk.as_ref().ok_or_else(|| tr("Claude Code stopped unexpectedly.", "Claude Code hat unerwartet aufgehört.").to_string())?;
     talk.toolbox.next_request();
-    talk.session.say(&prompt::stamp(&text))
+    let did = state.did.lock().map(|mut d| std::mem::take(&mut *d)).unwrap_or_default();
+    talk.session.say(&prompt::request(&text, &did))
+}
+
+/// A small, clear request JarvOS answers by itself, without Claude; null when
+/// Claude has to. Doesn't wait for Claude Code to start.
+#[tauri::command]
+pub async fn assistant_reflex(app: AppHandle, text: String, german: bool) -> Result<Option<Reply>, String> {
+    owner_only(&app)?;
+    let Some(wanted) = reflex::understand(&text) else { return Ok(None) };
+    let own = Own { parts: parts(&app, &app.state::<AssistantState>())?, app: app.clone() };
+    let timers = wanted.iter().any(|r| matches!(r, Reflex::Timer { .. } | Reflex::CancelTimer));
+    let reply = tauri::async_runtime::spawn_blocking(move || reflex::run(&wanted, german, &own)).await.map_err(|e| e.to_string())?;
+    if timers {
+        let _ = app.emit(EVENT, Event::Timers);
+    }
+    if let Some(reply) = &reply {
+        if let Ok(mut did) = app.state::<AssistantState>().did.lock() {
+            did.push(format!("\"{}\" -> {}", text.trim(), reply.text));
+            let old = did.len().saturating_sub(MAX_DID);
+            did.drain(..old);
+        }
+    }
+    Ok(reply)
 }
 
 /// The user spoke over the answer, or dismissed the orb. Open questions are a no.
@@ -402,6 +572,11 @@ pub async fn assistant_interrupt(app: AppHandle) {
     if let Ok(talk) = state.talk.lock() {
         if let Some(t) = talk.as_ref() {
             t.session.interrupt();
+        }
+    }
+    if let Ok(courier) = state.courier.lock() {
+        if let Some(c) = courier.as_ref() {
+            c.interrupt();
         }
     };
 }
@@ -418,6 +593,8 @@ pub async fn assistant_close(app: AppHandle) {
     state.asks.drop_all();
     let ended = state.talk.lock().ok().and_then(|mut t| t.take());
     drop(ended);
+    drop(state.courier.lock().ok().and_then(|mut c| c.take()));
+    state.did.lock().map(|mut did| did.clear()).unwrap_or_default();
 }
 
 /// The orb window hears timers and jobs from now on, or no longer.
@@ -432,14 +609,19 @@ pub fn assistant_listening(app: AppHandle, on: bool) -> Result<(), String> {
 pub fn start_timers(app: &AppHandle) {
     if owner_only(app).is_ok() {
         let _ = parts(app, &app.state::<AssistantState>());
+        // Takes seconds the first time; ready before the first "open ...".
+        std::thread::spawn(apps::known);
     }
 }
 
 #[derive(Serialize)]
 pub struct Overview {
     memory: Vec<Fact>,
+    /// Noticed by JarvOS, waiting for a yes.
+    noticed: Vec<Fact>,
     timers: Vec<Timer>,
     jobs: Vec<Job>,
+    wishes: Wishes,
 }
 
 /// For Settings: what JarvOS remembers and what is running.
@@ -447,7 +629,59 @@ pub struct Overview {
 pub fn assistant_overview(app: AppHandle) -> Result<Overview, String> {
     owner_only(&app)?;
     let parts = parts(&app, &app.state::<AssistantState>())?;
-    Ok(Overview { memory: parts.memory.all(), timers: parts.timers.all(), jobs: parts.jobs.all() })
+    Ok(Overview {
+        memory: parts.memory.all(),
+        noticed: parts.noticed.all(),
+        timers: parts.timers.all(),
+        jobs: parts.jobs.all(),
+        wishes: parts.wishes.get(),
+    })
+}
+
+/// Keeps or drops something JarvOS noticed; a click of the user in Settings.
+#[tauri::command]
+pub fn assistant_settle(app: AppHandle, text: String, keep: bool) -> Result<(), String> {
+    owner_only(&app)?;
+    let parts = parts(&app, &app.state::<AssistantState>())?;
+    if keep && parts.noticed.holds(&text) {
+        parts.memory.add(&text)?;
+    }
+    parts.noticed.remove(&text)
+}
+
+/// Removes a timer, reminder or routine; a click of the user in Settings.
+#[tauri::command]
+pub fn assistant_cancel_timer(app: AppHandle, id: u32) -> Result<(), String> {
+    owner_only(&app)?;
+    parts(&app, &app.state::<AssistantState>())?.timers.cancel(id).map(|_| ())
+}
+
+/// What the briefing may use; only what is given changes. An empty place
+/// removes it.
+#[tauri::command]
+pub async fn assistant_wish(app: AppHandle, mail: Option<bool>, news: Option<bool>, place: Option<String>) -> Result<Wishes, String> {
+    owner_only(&app)?;
+    let work = move || {
+        let state = app.state::<AssistantState>();
+        let parts = parts(&app, &state)?;
+        let place = match place.as_deref().map(str::trim) {
+            None => None,
+            Some("") => Some(None),
+            Some(name) => Some(Some(briefing::place_named(name, &|url: &str| tauri::async_runtime::block_on(fetch(url)))?)),
+        };
+        let wishes = parts.wishes.change(|w| {
+            w.mail = mail.unwrap_or(w.mail);
+            w.news = news.unwrap_or(w.news);
+            if let Some(place) = place {
+                w.place = place;
+            }
+        })?;
+        if !wishes.mail {
+            drop(state.courier.lock().ok().and_then(|mut c| c.take()));
+        }
+        Ok(wishes)
+    };
+    tauri::async_runtime::spawn_blocking(work).await.map_err(|e| e.to_string())?
 }
 
 /// A click of the user in Settings; Claude has no tool for this.

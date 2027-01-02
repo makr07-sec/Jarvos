@@ -69,6 +69,7 @@ vi.mock("./bridge", () => ({
   assistant: {
     open: () => Promise.resolve(),
     say: (text: string) => Promise.resolve(void shell.log.push(`say ${text}`)),
+    reflex: () => Promise.resolve(null),
     interrupt: () => shell.log.push("interrupt"),
     answer: (id: number, yes: boolean) => shell.log.push(`answer ${id} ${yes}`),
     close: () => shell.log.push("close"),

@@ -1,7 +1,7 @@
 // The conversation's side of src-tauri/src/assistant and src-tauri/src/speech.
 
 import { isTauri } from "../platform/platform";
-import type { AssistantEvent } from "./talk";
+import type { AssistantEvent, Reply } from "./talk";
 
 async function invoke<T>(cmd: string, args?: Record<string, unknown> | Uint8Array, headers?: Record<string, string>): Promise<T> {
   const { invoke } = await import("@tauri-apps/api/core");
@@ -61,6 +61,7 @@ export const onSpeechDownload = (cb: (p: SpeechProgress) => void) => on("jarvos:
 export const assistant = {
   open: () => invoke<void>("assistant_open"),
   say: (text: string) => invoke<void>("assistant_say", { text }),
+  reflex: (text: string, german: boolean) => invoke<Reply | null>("assistant_reflex", { text, german }),
   interrupt: () => void invoke("assistant_interrupt").catch(() => undefined),
   answer: (id: number, yes: boolean) => void invoke("assistant_answer", { id, yes }).catch(() => undefined),
   close: () => void invoke("assistant_close").catch(() => undefined),
@@ -70,14 +71,34 @@ export const assistant = {
 
 export const onAssistant = (cb: (e: AssistantEvent) => void) => on("jarvos://assistant", cb);
 
+/** What the briefing may use. */
+export interface Wishes {
+  /** Mail and calendar through the user's Claude account. */
+  mail: boolean;
+  news: boolean;
+  place: { name: string } | null;
+}
+
 export interface Overview {
   memory: { text: string; since: string }[];
-  timers: { id: number; due: number; text: string }[];
+  /** Noticed by JarvOS in a conversation; kept only after a yes. */
+  noticed: { text: string; since: string }[];
+  /** `repeat`: a routine; days from 1 = Monday. `run`: JarvOS does it itself. */
+  timers: { id: number; due: number; text: string; repeat?: { at: string; days: number[] }; run?: boolean }[];
   jobs: { id: number; title: string; folder: string; state: "running" | "done" | "failed" | "stopped"; result: string }[];
+  wishes: Wishes;
 }
 
 /** What JarvOS remembers and what is running, for Settings. */
 export const assistantOverview = () => invoke<Overview>("assistant_overview");
+
+/** Keeps or drops something JarvOS noticed. */
+export const assistantSettle = (text: string, keep: boolean) => invoke<void>("assistant_settle", { text, keep });
+
+export const assistantCancelTimer = (id: number) => invoke<void>("assistant_cancel_timer", { id });
+
+/** Changes only what is given; an empty place removes it. */
+export const assistantWish = (change: { mail?: boolean; news?: boolean; place?: string }) => invoke<Wishes>("assistant_wish", change);
 
 export const assistantForget = (text: string) => invoke<void>("assistant_forget", { text });
 

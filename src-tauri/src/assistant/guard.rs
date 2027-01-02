@@ -875,7 +875,7 @@ mod tests {
         assert_eq!(redact("//registry.npmjs.org/:_authToken:npm_abcdefghijklmnopqrst"), "//registry.npmjs.org/:_authToken:[key removed]");
         assert_eq!(redact("DB_PASSWORD=korrektpferd\n\"token\": \"abcdefgh1\", token: string"), "DB_PASSWORD=[key removed]\n\"token\": \"[key removed]\", token: string");
         assert_eq!(redact("Authorization: Bearer abcdefgh.ijk"), "Authorization: Bearer [key removed]");
-        assert_eq!(redact("a\n-----BEGIN PRIVATE KEY-----\nMIIabc\n-----END PRIVATE KEY-----\nb"), "a\n[key removed]\nb");
+        assert_eq!(redact("a\n-----BEGIN PRIVATE KEY-----\nMIIabc\n-----END PRIVATE KEY-----\nb"), "a\n[key removed]\nb"); // product-check: ok, made up
         assert_eq!(redact("Umbau der Küche: 12'000 Franken (Stand 26.12.)"), "Umbau der Küche: 12'000 Franken (Stand 26.12.)");
     }
 

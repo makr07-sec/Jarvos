@@ -1,6 +1,20 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { assistantForget, assistantOverview, onAssistant, onSpeechDownload, speech, speechDownload, speechStatus, type Overview, type SpeechProgress } from "../conversation/bridge";
+import {
+  assistantCancelTimer,
+  assistantForget,
+  assistantOverview,
+  assistantSettle,
+  assistantWish,
+  onAssistant,
+  onSpeechDownload,
+  speech,
+  speechDownload,
+  speechStatus,
+  type Overview,
+  type SpeechProgress,
+} from "../conversation/bridge";
+import { remember } from "../conversation/speed";
 import type { AssistantEvent } from "../conversation/talk";
 import { translator } from "../i18n/ui";
 import { normalizeConfig } from "../platform/platform";
@@ -14,6 +28,9 @@ vi.mock("../conversation/bridge", () => ({
   onSpeechDownload: vi.fn(),
   assistantOverview: vi.fn(),
   assistantForget: vi.fn(),
+  assistantSettle: vi.fn(),
+  assistantCancelTimer: vi.fn(),
+  assistantWish: vi.fn(),
   onAssistant: vi.fn(),
 }));
 const played = vi.hoisted(() => vi.fn());
@@ -24,7 +41,7 @@ vi.mock("../conversation/player", () => ({
   },
 }));
 
-const NOTHING: Overview = { memory: [], timers: [], jobs: [] };
+const NOTHING: Overview = { memory: [], noticed: [], timers: [], jobs: [], wishes: { mail: false, news: true, place: null } };
 const READY = { supported: true, installed: true, downloading: false, present: 748e6, total: 748e6 };
 const OVER: SpeechProgress = { done: 0, total: 0, over: true, error: null };
 const EMPTY = { ...READY, installed: false, present: 0 };
@@ -56,6 +73,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  window.localStorage.clear();
 });
 
 describe("Settings: conversation", () => {
@@ -106,6 +124,62 @@ describe("Settings: conversation", () => {
     expect(persist).not.toHaveBeenCalled();
   });
 
+  it("mail and calendar are off until they are switched on", async () => {
+    vi.mocked(assistantWish).mockResolvedValue({ mail: true, news: true, place: null });
+    open({}, "de");
+    const mail = await screen.findByLabelText("Gmail und Google-Kalender");
+    expect(mail).toHaveProperty("checked", false);
+    expect(screen.getByText(/Es sendet, ändert und löscht nie eine Mail/)).toBeDefined();
+    fireEvent.click(mail);
+    await waitFor(() => expect(mail).toHaveProperty("checked", true));
+    expect(assistantWish).toHaveBeenCalledWith({ mail: true });
+  });
+
+  it("saves the town, or says that it doesn't exist", async () => {
+    vi.mocked(assistantWish).mockRejectedValueOnce("That place wasn't found.").mockResolvedValue({ mail: false, news: true, place: { name: "Basel" } });
+    open();
+    const town = await screen.findByLabelText("Town for the weather");
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save).toHaveProperty("disabled", true);
+    fireEvent.change(town, { target: { value: "Zugg" } });
+    fireEvent.click(save);
+    expect(await screen.findByText("That place wasn't found.")).toBeDefined();
+    expect(town).toHaveProperty("value", "Zugg");
+    fireEvent.change(town, { target: { value: "basel" } });
+    fireEvent.click(save);
+    await waitFor(() => expect(town).toHaveProperty("value", "Basel"));
+    expect(assistantWish).toHaveBeenLastCalledWith({ place: "basel" });
+  });
+
+  it("asks whether to keep what it noticed, and deletes a routine", async () => {
+    const day = { at: "07:00", days: [1, 2, 3, 4, 5] };
+    vi.mocked(assistantOverview).mockResolvedValue({
+      ...NOTHING,
+      noticed: [{ text: "Ich wohne in Basel.", since: "2027-01-02" }],
+      timers: [
+        { id: 4, due: 1_800_000_000, text: "Gib mir das Briefing", repeat: day, run: true },
+        { id: 5, due: 1_800_000_000, text: "Kehricht", repeat: { at: "18:00", days: [1, 4] } },
+      ],
+    });
+    open({}, "de");
+    expect(await screen.findByText("Werktags 07:00 – Gib mir das Briefing (macht JarvOS von selbst)")).toBeDefined();
+    expect(screen.getByText("Mo, Do 18:00 – Kehricht")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Behalten: Ich wohne in Basel." }));
+    await waitFor(() => expect(assistantSettle).toHaveBeenCalledWith("Ich wohne in Basel.", true));
+    fireEvent.click(screen.getByRole("button", { name: "Verwerfen: Ich wohne in Basel." }));
+    await waitFor(() => expect(assistantSettle).toHaveBeenCalledWith("Ich wohne in Basel.", false));
+    fireEvent.click(screen.getByRole("button", { name: "Löschen: Kehricht" }));
+    await waitFor(() => expect(assistantCancelTimer).toHaveBeenCalledWith(5));
+  });
+
+  it("shows how fast it answers", async () => {
+    remember({ hear: 800, think: 900, speak: 300, own: false });
+    remember({ hear: 700, think: 10, speak: 160, own: true });
+    open({}, "de");
+    expect(await screen.findByText("Mit Claude: 2.0 s (hören 0.8, denken 0.9, sprechen 0.3)")).toBeDefined();
+    expect(screen.getByText("Von selbst: 0.9 s (hören 0.7, denken 0.0, sprechen 0.2)")).toBeDefined();
+  });
+
   it("switches off back to the state before", async () => {
     open({ claude_mode: "always", claude_via: "claude_code" });
     const on = await screen.findByLabelText("Talk with Claude");
@@ -139,7 +213,7 @@ describe("Settings: conversation", () => {
   it("shows timers and jobs, and looks again when one ends", async () => {
     const job = { id: 1, title: "Run the tests", folder: "C:/x" };
     vi.mocked(assistantOverview).mockResolvedValueOnce({
-      memory: [],
+      ...NOTHING,
       timers: [{ id: 1, due: 1_800_000_000, text: "Pasta" }],
       jobs: [{ ...job, state: "running", result: "" }],
     });

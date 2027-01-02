@@ -64,6 +64,73 @@ describe("Ear", () => {
     expect(events).toEqual(["voice", "heard Such die Datei von gestern."]);
   });
 
+  it("writes down a long sentence piece by piece", async () => {
+    const { ear, events, written, talk, quiet } = make(["Such mir bitte die Rechnung vom letzten Monat.", "und öffne sie danach."], 400);
+    ear.start();
+    await talk(3000);
+    await quiet(320);
+    await talk(900);
+    await quiet(1100);
+    expect(events).toEqual(["voice", "heard Such mir bitte die Rechnung vom letzten Monat und öffne sie danach."]);
+    // The second time only what came after the first piece.
+    expect(written).toHaveLength(2);
+    expect(written[1]).toBeLessThan(ms(900 + 320 + 300));
+  });
+
+  it("waits for the first piece when the second is there sooner", async () => {
+    const { ear, events, talk, quiet } = make(["Erstens", "zweitens."], 2000);
+    ear.start();
+    await talk(3000);
+    await quiet(320);
+    await talk(600);
+    await quiet(1000);
+    expect(events).toEqual(["voice"]);
+    await quiet(1500);
+    expect(events).toEqual(["voice", "heard Erstens zweitens."]);
+  });
+
+  it("ends a long sentence even when its first piece is written down last", async () => {
+    const heard: string[] = [];
+    const written: ((text: string) => void)[] = [];
+    const ear = new Ear(
+      { feed: (s) => Promise.resolve([s[0]]), transcribe: () => new Promise((done) => written.push(done)) },
+      { voice: () => {}, heard: (text) => heard.push(text), failed: () => {} },
+    );
+    ear.start();
+    const push = async (steps: number, speech: number) => {
+      for (let i = 0; i < steps; i++) {
+        ear.push(step(speech));
+        await vi.advanceTimersByTimeAsync(0);
+      }
+    };
+    await push(100, 1);
+    await push(10, 0);
+    await push(20, 1);
+    ear.finish();
+    expect(written).toHaveLength(2);
+    written[1]("zweitens.");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(heard).toEqual([]);
+    written[0]("Erstens");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(heard).toEqual(["Erstens zweitens."]);
+    expect(ear.hearing).toBe(false);
+  });
+
+  it("says how long ago the last word was", async () => {
+    const silent: number[] = [];
+    const ear = new Ear(
+      { feed: (s) => Promise.resolve([s[0]]), transcribe: () => Promise.resolve("Ja.") },
+      { voice: () => {}, heard: (_, __, ago) => silent.push(ago), failed: () => {} },
+    );
+    ear.start();
+    for (let i = 0; i < 60; i++) {
+      ear.push(step(i < 20 ? 1 : 0));
+      await vi.advanceTimersByTimeAsync(32);
+    }
+    expect(silent).toEqual([640]);
+  });
+
   it("waits longer when it breaks off", async () => {
     const { ear, events, talk, quiet } = make(["Stell einen Timer auf"]);
     ear.start();

@@ -3,6 +3,10 @@
 // handed in, so the whole flow is tested without a microphone or Claude.
 //
 // closed → listening → thinking → speaking → listening → ... → closed
+//
+// Small, clear requests (the time, a timer, louder, open a program) are
+// answered by JarvOS itself in src-tauri/src/assistant/reflex.rs, without
+// waiting for Claude.
 
 import type { OrbState } from "../types";
 import type { VoiceLang } from "../i18n/voice";
@@ -37,9 +41,30 @@ export type AssistantEvent =
   | { kind: "done"; error: string | null }
   | { kind: "ask"; id: number; question: Omit<Question, "id"> }
   | { kind: "ask_over"; id: number }
-  | { kind: "timer"; text: string; late: boolean }
+  /** `run`: a routine whose text is a request to carry out now. */
+  | { kind: "timer"; text: string; late: boolean; run: boolean }
   | { kind: "job"; job: { title: string; state: string; result: string } }
+  /** JarvOS changed the list of timers by itself; only Settings needs it. */
+  | { kind: "timers" }
   | { kind: "closed" };
+
+/** What JarvOS did by itself: said aloud, or only shown. */
+export interface Reply {
+  text: string;
+  speak: boolean;
+}
+
+/** From the last word to the first sound of the answer, in milliseconds. */
+export interface Timing {
+  /** Until the words were written down ... */
+  hear: number;
+  /** ... until the first words of the answer were there ... */
+  think: number;
+  /** ... and until they could be heard. */
+  speak: number;
+  /** Answered without Claude. */
+  own: boolean;
+}
 
 export interface TalkView {
   /** False between conversations. */
@@ -57,6 +82,8 @@ export interface TalkDeps {
   assistant: {
     open(): Promise<void>;
     say(text: string): Promise<void>;
+    /** Null when it takes Claude. */
+    reflex(text: string, german: boolean): Promise<Reply | null>;
     interrupt(): void;
     answer(id: number, yes: boolean): void;
     close(): void;
@@ -68,6 +95,8 @@ export interface TalkDeps {
   /** Something went wrong; a toast when the orb is hidden. */
   report(message: string): void;
   changed(view: TalkView): void;
+  /** How long the user waited for an answer. */
+  measured(timing: Timing): void;
   now(): number;
 }
 
@@ -97,6 +126,8 @@ const DOING: Record<string, { en: string; de: string }> = {
   write_file: { en: "Writing a file…", de: "Ich schreibe eine Datei…" },
   start_job: { en: "Preparing the job…", de: "Ich bereite den Auftrag vor…" },
   search_notes: { en: "Looking through your notes…", de: "Ich schaue in deinen Notizen nach…" },
+  briefing: { en: "Looking at your day…", de: "Ich schaue, was heute ansteht…" },
+  mail_and_calendar: { en: "Looking at mail and calendar…", de: "Ich schaue in Mails und Kalender…" },
 };
 
 export class Talk {
@@ -119,6 +150,10 @@ export class Talk {
   private news: string[] = [];
   /** Timers that come right after the current sentence. */
   private urgent: string[] = [];
+  /** Routines that wait until this is over. */
+  private routines: string[] = [];
+  /** When the last word of the request ended, and what has happened since. */
+  private clock: { said: number; heard: number; answer: number; own: boolean } | null = null;
   private opening: Promise<void> = Promise.resolve();
   private quiet: ReturnType<typeof setTimeout> | undefined;
   private forget: ReturnType<typeof setTimeout> | undefined;
@@ -156,6 +191,10 @@ export class Talk {
       this.listen();
       return;
     }
+    this.start(byVoice);
+  }
+
+  private start(byVoice: boolean): void {
     clearTimeout(this.forget);
     clearTimeout(this.quiet);
     this.deps.speaker.cut();
@@ -187,6 +226,9 @@ export class Talk {
   dispose(): void {
     this.mode = "closed";
     this.pending = false;
+    this.news = [];
+    this.urgent = [];
+    this.routines = [];
     this.turn++;
     clearTimeout(this.quiet);
     clearTimeout(this.forget);
@@ -198,6 +240,7 @@ export class Talk {
     // The question is on the screen, whether it was spoken yet or not.
     this.voiceAt = Number.POSITIVE_INFINITY;
     if (this.question) this.askedAt = this.deps.now();
+    this.clock = null;
     this.take(text.trim());
   }
 
@@ -224,7 +267,7 @@ export class Talk {
     }
   }
 
-  heard(raw: string, ms: number): void {
+  heard(raw: string, ms: number, silent = 0): void {
     if (this.mode === "closed" || this.mode === "ending") return;
     const text = withoutWakeWord(raw);
     const during = this.mode === "speaking" || this.voiceAt < this.spokeUntil;
@@ -234,6 +277,8 @@ export class Talk {
       this.goOn();
       return;
     }
+    const now = this.deps.now();
+    this.clock = { said: now - silent, heard: now, answer: 0, own: false };
     this.take(text);
   }
 
@@ -247,6 +292,7 @@ export class Talk {
     switch (e.kind) {
       case "text":
         if (!this.pending) break;
+        this.firstWords();
         this.doing = null;
         this.sentences.push(e.text).forEach((s) => this.speak(s));
         break;
@@ -269,7 +315,8 @@ export class Talk {
         this.done(e.error);
         break;
       case "timer":
-        this.tell(this.timerText(e.text, e.late), true);
+        if (e.run) this.carryOut(e.text);
+        else this.tell(this.timerText(e.text, e.late), true);
         break;
       case "job":
         this.tell(this.jobText(e.job));
@@ -287,6 +334,11 @@ export class Talk {
     this.urgent = this.urgent.filter((t) => t !== text);
     if (this.question && this.askedAt === 0 && text === this.question[this.view.lang]) this.askedAt = this.deps.now();
     if (this.mode === "closed") return;
+    const c = this.clock;
+    if (c && c.answer > 0) {
+      this.clock = null;
+      this.deps.measured({ hear: c.heard - c.said, think: c.answer - c.heard, speak: this.deps.now() - c.answer, own: c.own });
+    }
     if (this.mode !== "ending") this.mode = "speaking";
     this.show({ orb: this.question ? "awaiting" : this.mode === "ending" ? "error" : "speaking", caption: text });
   }
@@ -300,6 +352,7 @@ export class Talk {
     if (this.mode === "closed") {
       const news = this.news.shift();
       if (news !== undefined) this.say(news);
+      else this.nextRoutine();
       return;
     }
     this.spokeUntil = this.deps.now();
@@ -349,6 +402,36 @@ export class Talk {
     this.answered = false;
     this.think();
     const turn = ++this.turn;
+    this.deps.assistant
+      .reflex(text, this.view.lang === "de")
+      .catch(() => null)
+      .then((reply) => {
+        if (this.turn !== turn) return;
+        if (reply) this.didIt(reply);
+        else this.askClaude(text, turn);
+      });
+  }
+
+  /** JarvOS did it by itself. */
+  private didIt(reply: Reply): void {
+    this.pending = false;
+    if (this.clock) this.clock.own = true;
+    this.firstWords();
+    if (reply.speak) {
+      this.speak(reply.text);
+      return;
+    }
+    this.clock = null;
+    this.deps.chime();
+    this.show({ caption: reply.text });
+    this.next(true);
+  }
+
+  private firstWords(): void {
+    if (this.clock && this.clock.answer === 0) this.clock.answer = this.deps.now();
+  }
+
+  private askClaude(text: string, turn: number): void {
     // Starts Claude Code anew if it ended since.
     this.opening = this.opening.then(() => this.deps.assistant.open());
     this.opening
@@ -422,11 +505,34 @@ export class Talk {
     }
   }
 
-  /** After an answer: news that came meanwhile, else listen again. */
+  /** A routine is due: JarvOS does it as if the user had just said it, as
+   *  soon as nothing else is going on. A reminder that is about to be spoken
+   *  comes first. */
+  private carryOut(text: string): void {
+    const free = !this.deps.speaker.busy && (this.mode === "closed" || (this.mode === "listening" && !this.deps.ear.hearing));
+    if (!free) {
+      this.routines.push(text);
+      return;
+    }
+    this.clock = null;
+    if (this.mode === "closed") {
+      this.deps.show();
+      this.start(false);
+    }
+    this.request(text);
+  }
+
+  /** After an answer: news and routines that came meanwhile, else listen again. */
   private next(keepCaption = false): void {
     const news = this.news.shift();
     if (news !== undefined) {
       this.say(news);
+      return;
+    }
+    const routine = this.routines.shift();
+    if (routine !== undefined) {
+      this.clock = null;
+      this.request(routine);
       return;
     }
     this.listen(keepCaption);
@@ -472,6 +578,13 @@ export class Talk {
     this.forget = setTimeout(() => this.deps.assistant.close(), FORGET_MS);
     const news = this.news.shift();
     if (news !== undefined) this.say(news);
+    else this.nextRoutine();
+  }
+
+  /** Nothing is open: a routine that waited may begin. */
+  private nextRoutine(): void {
+    const routine = this.routines.shift();
+    if (routine !== undefined) this.carryOut(routine);
   }
 
   /** A job is announced as soon as nobody else is talking, a timer already

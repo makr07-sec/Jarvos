@@ -551,6 +551,11 @@ body {
   margin-top: 12px;
 }
 
+/* The tick stays next to its words in a narrow window. */
+.settings-talk-check {
+  flex-wrap: nowrap;
+}
+
 .settings-talk-rules {
   margin: 10px 0;
   padding-left: 18px;
@@ -578,6 +583,13 @@ body {
 
 .settings-talk-list button {
   flex: none;
+}
+
+.settings-talk-choice {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 /* Skill packs: long web addresses wrap instead of being cut off. */

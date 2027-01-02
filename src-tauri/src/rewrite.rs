@@ -177,6 +177,12 @@ fn open_clipboard() -> Result<Clipboard, String> {
     Clipboard::new().map_err(|e| trf!("Couldn't open the clipboard: {e}", "Die Zwischenablage liess sich nicht öffnen: {e}"))
 }
 
+/// A text the user wants to paste themselves, left out of the clipboard history
+/// and the cloud like everything JarvOS puts there.
+pub fn put_on_clipboard(text: &str) -> Result<(), String> {
+    quiet_set(&mut open_clipboard()?).text(text).map_err(|e| trf!("Couldn't use the clipboard: {e}", "Die Zwischenablage liess sich nicht benutzen: {e}"))
+}
+
 /// Clipboard text for a skill's {clipboard} placeholder. The webview asks for
 /// it only when such a skill runs (frontend/src/dispatch/dispatch.ts); no text
 /// on the clipboard (an image, nothing) reads as empty.

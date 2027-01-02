@@ -236,6 +236,15 @@ fn describe_status(status: u16) -> String {
     }
 }
 
+/// For the briefing of the spoken conversation; `None` when nothing is saved
+/// or it doesn't answer.
+pub async fn briefing(app: &AppHandle) -> Option<String> {
+    read_saved(app)?;
+    let lang = tr("en", "de").to_string();
+    let request = ConnectorRequest { action: Action::Briefing, lang, text: None, id: None, decision: None };
+    connector_call(app.clone(), request).await.ok().map(|reply| reply.speech)
+}
+
 #[tauri::command]
 pub async fn connector_call(app: AppHandle, request: ConnectorRequest) -> Result<ConnectorReply, String> {
     let saved = read_saved(&app).ok_or(not_set_up())?;

@@ -12,6 +12,7 @@ import { startCapture, type Capture } from "./capture";
 import { Ear } from "./ear";
 import { Player } from "./player";
 import { Speaker } from "./speaker";
+import { remember } from "./speed";
 import { Talk, type TalkView } from "./talk";
 
 const LANG_KEY = "jarvos.talk.lang";
@@ -43,7 +44,7 @@ function assemble(config: () => Config, onView: (view: TalkView) => void, onMic:
 
   const ear = new Ear(speech, {
     voice: () => talk.voice(),
-    heard: (text, ms) => talk.heard(text, ms),
+    heard: (text, ms, silent) => talk.heard(text, ms, silent),
     failed: (reason) => talk.earFailed(reason),
   });
   const player = new Player(speech.say);
@@ -89,6 +90,7 @@ function assemble(config: () => Config, onView: (view: TalkView) => void, onMic:
         view = next;
         onView(next);
       },
+      measured: remember,
       now: () => performance.now(),
     },
     savedLang(),
@@ -140,8 +142,9 @@ function assemble(config: () => Config, onView: (view: TalkView) => void, onMic:
       clearTimeout(retry);
       unlisten?.();
       assistant.listening(false);
-      talk.dismiss();
+      // First nothing more may begin, then the orb goes.
       talk.dispose();
+      talk.dismiss();
       ear.stop();
       speaker.cut();
       capture?.stop();

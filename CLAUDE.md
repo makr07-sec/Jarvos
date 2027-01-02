@@ -15,7 +15,9 @@ and notes search (`src-tauri/src/inbox.rs`, only with a user-supplied API key), 
 hidden developer options; no tools, every action still passes `decide()`), the owner-only spoken
 conversation (`src-tauri/src/assistant/`, `src-tauri/src/speech/`, `frontend/src/conversation/`:
 Claude Code with tools, every call checked in `assistant/guard.rs`; **what it may do is an owner
-decision, listed in `docs/ASSISTANT.md`: change it only on the owner's word**), the custom connection in
+decision, listed in `docs/ASSISTANT.md`: change it only on the owner's word**; its briefing asks
+Open-Meteo and the SRF or BBC feed, and Gmail and Google Calendar through the user's Claude account
+once switched on), the custom connection in
 the developer options (`src-tauri/src/connector.rs`: the user's own service at a saved address,
 contract in `docs/CONNECTOR.md`) and the update check (at launch and on request). Also: opt-in "rewrite selected
 text" global hotkey (`src-tauri/src/rewrite.rs`) and opt-in start at Windows sign-in (one HKCU Run
