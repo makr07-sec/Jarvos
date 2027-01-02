@@ -16,7 +16,7 @@ runs locally and nothing is kept as history. Most cases need a **real microphone
    `frontend/src/screens` and the tray menu in `src-tauri/src/main.rs`.
 2. **Update the plan in the same change that changes the UI.** A UI change without a plan change is
    incomplete.
-3. **IDs are stable.** New cases take the next free number (currently **TC-134**) and go in their
+3. **IDs are stable.** New cases take the next free number (currently **TC-138**) and go in their
    topical section. Numbers are never reused. A case retired while its code still exists is marked
    `**RETIRED —** reason`; a case whose code is deleted is removed.
 4. **Tauri commands with no UI caller** are marked `[IPC only]`.
@@ -46,7 +46,7 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | `screens/Settings.tsx` (Activation, Audio & Voice, Model), `src-tauri/src/autostart.rs` | TC-050 – TC-061, TC-117 |
 | `i18n/voice.ts`, `i18n/ui.ts`, `audio/stt.ts`, `audio/tts.ts`, `src-tauri/src/stt.rs`, `scripts/fetch-speech-models.mjs` (English and German) | TC-103 – TC-107, TC-120 – TC-121 |
 | `screens/Settings.tsx` (Rewrite-selection hotkey, SignalForge inbox), `src-tauri/src/rewrite.rs`, `src-tauri/src/inbox.rs`, `useJarvos.runRecall` | TC-078 – TC-084, TC-112 – TC-113 |
-| `screens/Settings.tsx` (Accessibility, Notifications, Logging, Backup, Reset, Diagnostics, About), `src-tauri/src/storage.rs` | TC-062 – TC-069 |
+| `screens/Settings.tsx` (World Monitor, Accessibility, Notifications, Logging, Backup, Reset, Diagnostics, About), `src-tauri/src/storage.rs` | TC-062 – TC-069, TC-137 |
 | `site/` (jarvos.app landing and legal pages), `frontend/scripts/build-site-pages.mjs` | TC-124 – TC-126, TC-128 – TC-132 |
 | Privacy and failure handling | TC-070 – TC-074, TC-133 |
 | `screens/Settings.tsx` (Claude, Developer options), `llm/brain.ts`, `llm/claude.ts`, `llm/prompt.ts`, `src-tauri/src/claude.rs` | TC-097 – TC-102 |
@@ -177,6 +177,7 @@ Tags: `[REQUIRES: …]` = needs something beyond the setup above.
 | TC-067 | **Reset to defaults** → **Confirm reset** | Everything back to defaults; skills cleared |
 | TC-068 | Diagnostics → **Copy diagnostics** | Text with versions and engine status, no transcript or personal data |
 | TC-069 | About | Speech recognition and spoken-reply engines named; links to the user guide, NOTICE, EULA, **Report an issue (GitHub)**; the licence note names the bundled speech models and says the wake-word models are for non-commercial use only |
+| TC-137 | Settings → World Monitor (below Skills): read the note, then press **Open World Monitor**. Repeat with the language **Deutsch** and at a 320 px wide window | Nothing opens before the click; the click opens `https://www.worldmonitor.app/` in the default browser, not in a JarvOS window. The note says third-party service, free for personal use only, its privacy rules apply. In German the button reads **World Monitor öffnen** and the note is German. Button and note wrap, nothing is cut off |
 
 ## 8. Privacy and failure handling
 
